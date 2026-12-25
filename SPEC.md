@@ -708,7 +708,7 @@ A = contour · G(amp.level) · gv · trem · gk · gp · gm · gu · (1 + 0.035�
 | CS | `EXP(0.001, 1)` s | `EXP(0.01, 10)` s | 1.2 | exponential | OM p.53: attack 1 ms–1 s, decay and release 10 ms–10 s. Target D |
 | MM | `EXP(0.001, 10)` s | `EXP(0.002, 20)` s | 1.3 | exponential | OM: 1 ms–10 s, 2 ms–20 s. Target D |
 | P6 | `EXP(0.001, 15)` s | `EXP(0.001, 15)` s | 1.3 | exponential | OM: 1 ms to more than 15 s. Target D |
-| PS | `EXP(0.001, 5)` s | `EXP(0.005, 10)` s | 1.1 | exponential | D (uncertain; the manual gives no times) |
+| PS | `EXP(0.001, 5)` s | `EXP(0.005, 10)` s | 1.1 | exponential | D (uncertain; the manual gives no times). The reference has no release knob, only a switch Damped / Half damped / Release (OM p.10); the continuous release is an extension. The three switch positions correspond to release positions 0, 0.5 and the decay position |
 
 Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupiter-8, Memorymoog: keyboard follow), by `2^(0.05·v·tdev)` (R-E20), by its matrix factor (R-M2) and, for Envelopes 1 and 2, by the macro factors of R-E21. The result is clamped to 0.0005 s … 60 s. The delay time `env.delay` takes its matrix factor only.
 
@@ -1414,7 +1414,7 @@ The PS-3300 is built differently from the other eight: three complete polyphonic
 - **Dividers:** the PS oscillator style (R-E5) keeps twelve master phases per layer and starts every note phase-locked to its pitch class, with tuning deviations per pitch class. The twelve temperament controls are `p.scale{k}`.
 - **Three units:** inside one layer, Oscillators 1 to 3 in PS style stand for the three units' signal generators, sharing one filter and one envelope (the shortcut used by the recipe A.9). For two units with independent filters, envelopes and resonators, both layers are used in key mode Layer. A third independent unit is not available.
 - **Full polyphony:** 16 voices per layer instead of 48 keys. This is the main shortcut, taken for the processor budget.
-- **Per-unit blocks:** PS filter style (Core C), PS envelope style with the release set by its control, resonators, tremolo by `amp.lfoDepth`, keyboard balances by `kbd.*`.
+- **Per-unit blocks:** PS filter style (Core C), PS envelope style with a continuous release control in place of the reference's three-position release switch (an extension), resonators, tremolo by `amp.lfoDepth`, keyboard balances by `kbd.*`.
 - **Mixer section:** the sample-and-hold is the LFO waveform Sample; the general envelope generator is a ramp or an envelope with Single trigger; the two modulation generators are LFOs in PS style.
 - Not carried over: patch points and external signals, the voltage processors, the X-Y manipulator, the third independent unit.
 
