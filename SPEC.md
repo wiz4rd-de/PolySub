@@ -16,7 +16,7 @@ Status: draft for the owner's approval. No plugin code exists yet. Building star
 
 **Assumptions the owner should check before approving.** They are built as written.
 
-1. The user interface is built natively with JUCE, not as a web view. Reason: the template (`add_template_plugin` in AudioPluginsCore 2.0.0) compiles with `JUCE_WEB_BROWSER=0`, and a native UI is the lightest on the host. The sound engine is a separate C++ library without JUCE, so a later web version can reuse the engine; its user interface would then be written again.
+1. The user interface is built natively with JUCE, not as a web view (confirmed by the owner). Reason: the template (`add_template_plugin` in AudioPluginsCore 2.0.0) compiles with `JUCE_WEB_BROWSER=0`, and a native UI is the lightest on the host. The sound engine is a separate C++ library without JUCE, so a later web version can reuse the engine; its user interface would then be written again.
 2. Every stage has its own selector for the character of one of the nine reference synths: each of the three oscillators, the filter, each of the five envelopes and each of the five LFOs. Oscillator 1 can be J8, Oscillator 2 J6 and Oscillator 3 OB. The two layers are independent.
 3. The nine styles are labelled `J8, J6, P5, OB, M12, CS, MM, P6, PS` in the interface, with the full wording "in the style of …" in the tooltip. This replaces the city-and-year names of the clickable draft.
 4. The PS-3300's three units and full 48-key polyphony are covered by two layers of 16 voices each and the divider oscillator style, not by a third layer or 48 voices.
