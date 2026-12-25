@@ -496,9 +496,9 @@ Right-click or Shift+F10 on any control opens: the parameter name and value (dis
 
 **F-6 Assign modulation by dragging.** 1. The player clicks a source chip; it lights, and every control that is a matrix destination shows a ring. 2. The player drags vertically on a destination control. If a slot with this source and destination exists, its amount is edited; otherwise the first slot with Source None is taken, set to this source and destination with curve Linear, and its amount follows the drag. The control's own value does not move. 3. Releasing ends the gesture as one undo step. An amount of exactly 0 at release clears a slot that this gesture created. 4. Clicking the chip again, clicking empty space or pressing Escape leaves assign mode. If all 20 slots are in use, the status line shows "All 20 slots are in use." and nothing changes.
 
-**F-7 Edit the matrix.** In the Matrix view the player sets Source, Destination, Amount and Curve of a row directly. Clear sets the row to None, None, 0, Linear. Two rows may have the same source and destination; their effects add.
+**F-7 Edit the matrix.** In the Matrix view the player sets Source, Destination, Amount and Curve of a row directly. Clear sets the row to None, None, 0, Linear. Two rows can have the same source and destination; their effects add.
 
-**F-8 Learn a MIDI controller.** 1. The player chooses Learn MIDI controller on a control. The control pulses and the status line shows "Move a controller…". 2. The first controller message with a number that is not reserved creates the entry (controller, parameter) and ends learning. An existing entry for that controller number is replaced; a parameter may be driven by several controllers. 3. Escape, a click elsewhere, or 30 s without a message ends learning without change.
+**F-8 Learn a MIDI controller.** 1. The player chooses Learn MIDI controller on a control. The control pulses and the status line shows "Move a controller…". 2. The first controller message with a number that is not reserved creates the entry (controller, parameter) and ends learning. An existing entry for that controller number is replaced; several controllers can drive the same parameter. 3. Escape, a click elsewhere, or 30 s without a message ends learning without change.
 
 **F-9 Change a depth curve.** 1. The player picks a curve in the context menu of a depth control or in a matrix row. 2. The curve parameter changes; the control's position stays where it is and the sounding depth changes to the new law (R-M3). The value shown in the status line is recomputed.
 
@@ -577,7 +577,7 @@ f_n  = fi / (1 + v·τh·fi)        clamped to 0.01 Hz … 0.45·fo
 - **Drift:** per voice and oscillator, a value that moves in straight segments of 2 s from its current value to a new target drawn uniformly in ± drift·v cents.
 - With pwMax = 1.00 the pulse becomes a constant at `pw` = 1 and vanishes behind the DC blocker of R-E6. That is intended.
 - **PS style (divider):** spread and drift are drawn per pitch class (12 values per layer), not per voice and oscillator, so all PS-style oscillators of one pitch class share one deviation. The layer keeps 12 master phases `M_k`, k = 0…11, in double precision, each advancing at the frequency of pitch class k in the octave of notes 120–131, computed from R-E3 without `bend`, `mod`, `uni`, `fine` and `beat`. When a note starts on a free voice, each oscillator's phase is set to `frac(M_k / 2^j)`, with k and j the pitch class and the number of octaves below notes 120–131 of the oscillator's unmodulated pitch rounded to a semitone. Octaves of the same pitch class therefore start phase-locked and stay locked as long as nothing modulates them differently (OM PS-3300: one set of twelve oscillators with dividers).
-- **Mixed styles.** The three oscillators may have three different styles. The sub-oscillator is clocked by Oscillator 1's phase (R-E6) and therefore follows Oscillator 1's style in pitch stability. Sync resets Oscillator 2's phase at Oscillator 1's wraps whatever the two styles are; a PS-style Oscillator 2 gets its divider start phase and is then reset by the first wrap. Cross-modulation uses the source's signal as it is; the styles of source and destination play no part.
+- **Mixed styles.** The three oscillators can have three different styles. The sub-oscillator is clocked by Oscillator 1's phase (R-E6) and therefore follows Oscillator 1's style in pitch stability. Sync resets Oscillator 2's phase at Oscillator 1's wraps whatever the two styles are; a PS-style Oscillator 2 gets its divider start phase and is then reset by the first wrap. Cross-modulation uses the source's signal as it is; the styles of source and destination play no part.
 - **Style change while notes sound:** the constants change at the next control step. Phases are not touched. The PS start-phase rule applies to notes that start after the change.
 
 **R-E6 Sub-oscillator, noise, mixer.**
@@ -632,6 +632,7 @@ Resonance position: `r = clamp(flt.reso + matrix Resonance + 0.5·m2, 0, 1)`, m2
   - Small-signal response, with `X = 1/(1 + s)`, s = jf/fc: `H = g_in · Σ a_i·X^i / (1 + k·X^4)`. It self-oscillates at fc when k ≥ 4.
 - **Core B, two-pole state-variable:** `hp = g_in·x − Vs·tanh(bp/Vs)/Q − lp`, `bp' = ω·hp`, `lp' = ω·bp`, g_in = 1. Outputs: LP2 = lp, HP2 = hp, BP2 = bp/Q, Notch = lp + hp. It does not self-oscillate.
 - **Core C, Sallen-Key low-pass:** `y1' = ω·(x + K·Vs·tanh((y1 − y2)/Vs) − y1)`, `y2' = ω·(y1 − y2)`, output y2. Small-signal: `H = 1/(s² + (2 − K)·s + 1)`.
+- White noise with an RMS of 10⁻⁵ from the voice's generator is added to x in every core, so that a self-oscillating filter starts without an input signal.
 - All cores are solved as zero-delay-feedback systems at `fo` (§14 gives the latitude for the solver). The stated small-signal responses hold within ±0.5 dB for inputs of 0.01 peak, from 20 Hz to 0.25·fo.
 
 *Modes of Core A* (derived from the pole-mixing network of the Matrix-12, SM Xpander p.26–27: the output is a weighted sum of the input node and the four section outputs, which gives fifteen responses from one four-pole filter; the weights are D, computed from the transfer functions):
@@ -788,7 +789,7 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
 
 - **Ring modulator** (`ring.on`; OM CS-80 p.53: ring modulator on the summed signal with SPEED, MODULATION and an attack/decay envelope on the speed): `out = x·((1 − d) + d·sin(2π·θ))`, d = `ring.depth`, θ' = `ring.speed · 2^(ring.envDepth·ar)`. `ar` rises linearly from its current value to 1 in `ring.attack`, then falls with `ar' = −ar/(ring.decay/5)`; it starts when a note starts while no other key of the layer is held. Ranges are D.
 - **Resonators** (`res.on`; OM PS-3300: three band-pass resonators per unit, modulated by a triangle generator): per channel, three band-pass filters (state-variable, Q = 5, peak gain 1) in parallel at `f_i = res.f{i} · 2^(±res.depth·tri)`, tri a triangle LFO (−1…+1) at `res.rate`, with the sign + for resonators 1 and 3 and − for resonator 2. `out = (1 − mix)·x + 1.5·mix·(bp1 + bp2 + bp3)`. Q, sign pattern and gains are D.
-- **Effect slots 1 and 2** (`fx{k}.type`). The two slots are identical and run in series; the same effect may be chosen in both. s = `fx{k}.speed`, d = `fx{k}.depth`. Every wet path is a delay line with at least linear interpolation, followed by a two-pole low-pass at 9 kHz. `m` is the mono sum (L + R)/2 of the slot's input. `out = (1 − fx.mix)·x + fx.mix·y`, y as below.
+- **Effect slots 1 and 2** (`fx{k}.type`). The two slots are identical and run in series; the same effect can be chosen in both. s = `fx{k}.speed`, d = `fx{k}.depth`. Every wet path is a delay line with at least linear interpolation, followed by a two-pole low-pass at 9 kHz. `m` is the mono sum (L + R)/2 of the slot's input. `out = (1 − fx.mix)·x + fx.mix·y`, y as below.
 
 | Effect | Modulation | Delay | Output y | Source of the choice |
 | --- | --- | --- | --- | --- |
@@ -973,7 +974,7 @@ The 47 destinations of the Matrix-12 (OM p.143–146) are all present; Pitch, Su
 | All three oscillator levels, sub, noise and `amp.sine` at 0 | The voice is silent; envelopes and voice allocation work as usual |
 | Oscillator with no waveform switched on | Silent; it still works as sync master and its phase still drives the sub-oscillator |
 | Cross-modulation source oscillator with no waveform on | The oscillator part of the modulation is 0 |
-| Resonance at 1 with a self-oscillating style and all levels 0 | The filter oscillates at fc as a sine-like tone, started by the noise floor of the variation generator (an input of 10⁻⁵ RMS white noise is always added before the filter) |
+| Resonance at 1 with a self-oscillating style and all levels 0 | The filter oscillates at fc as a sine-like tone, started by the noise floor of R-E9 |
 | Cutoff modulation beyond the clamp | fc stays at the clamp; no instability, no NaN |
 | Any parameter automated at audio-block rate between its extremes | No NaN, no infinity, output within ±1.0, no allocation |
 | Style, mode or effect type automated every block | As above; the fades of R-E9 and R-E18 restart with each change |
@@ -1126,11 +1127,11 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E7.3 | Given `xmod.lin` on, `xmod.oscAmt` 1 and a source at a constant +0.5 (forced), then f1 is multiplied by 3.0 ± 0.1 %; given `toFlt` on and m = 0.2, fc rises by one octave ± 0.1 % |
 | AC-E8.1 | Given the 6 dB and the 12 dB high-pass (Q for r = 0, 0.5, 1), then the response at 0.25, 0.5, 1, 2 and 4 × fh is within ±0.5 dB of R-E8; with `hpf.link` on and `flt.envAmt` +2 octaves at e1 = 1, fh rises by 2 octaves |
 | AC-E9.1 | Given each filter style, each mode it offers, r = 0 and r = 0.5, then the small-signal response at nine frequencies from fc/16 to 16·fc is within ±0.5 dB of R-E9 (fc = 1 kHz) |
-| AC-E9.2 | Given J6, P5, OB (LP4), M12, MM and P6 with no input signal: at the style's self-oscillation position + 0.03 the output after 2 s holds a tone within ±50 cents of fc at more than −40 dBFS; at that position − 0.05 it is below −80 dBFS. Given J8, CS, PS and OB (LP2) at r = 1: below −80 dBFS |
+| AC-E9.2 | Given J6, P5, OB (LP4), M12, MM and P6 with no input signal: at the style's self-oscillation position + 0.03 (at most 1) the output after 2 s holds a tone within ±50 cents of fc at more than −40 dBFS; at that position − 0.05 it is below −80 dBFS. Given J8, CS, PS and OB (LP2) at r = 1: below −80 dBFS |
 | AC-E9.3 | Given each term of the cutoff equation alone at two values (envelope amount, LFO depth with each curve, key tracking, velocity, bend, pressure, both keyboard scalings, cross-modulation, matrix, macros 1 and 5), then fc read through the test interface is within 0.1 % of R-E9, and the clamps hold |
 | AC-E9.4 | Given style CS with `flt.mode` LP4, HP3, BP4 and Phase, then the responses are those of LP2, HP2, BP2 and Notch; given style PS, every mode gives the LP2 response of Core C; `flt.mode` keeps its value |
 | AC-E9.5 | Given a held note, when the style changes from J8 to CS, then the voice output falls to 0 and returns within 10 ms ± one control step, and no two successive output samples differ by more than 0.05; when it changes from J8 to P5, there is no fade and the filter state is continuous |
-| AC-E9.6 | Given style OB and a 110 Hz sawtooth with fc = 2 kHz: in LP2 the output RMS at r = 0.8 is higher than at r = 0; in LP4 it is lower. Given style MM with three oscillators at level 1, the filter output's total harmonic distortion for a 110 Hz sine input of amplitude 3 exceeds 5 %; for amplitude 0.05 it is below 0.5 % |
+| AC-E9.6 | Given style OB and a 110 Hz sawtooth with fc = 2 kHz: in LP2 the output RMS at r = 0.8 is higher than at r = 0; in LP4 it is lower. Given style MM, fc = 5 kHz, r = 0 and a 110 Hz sine injected at the filter input, the total harmonic distortion at the filter output exceeds 5 % for an amplitude of 3 and is below 0.5 % for an amplitude of 0.05 |
 | AC-E10.1 | Given `amp.velAmt` 0.5 and velocity 64 (Linear curve), then the gain factor is 0.752 ± 0.002; given `amp.lfoDepth` at depth 0.5, the level swings between 0.5 and 1; `kbd.levelHigh` +1 at note 96 gives +12 dB ± 0.1; `press.level` 1 without pressure gives −12 dB ± 0.1 |
 | AC-E10.2 | Given `amp.pan` −1, 0, +1, then left/right gains are (1, 0), (0.707, 0.707), (0, 1) ± 0.001; with `amp.spread` 1 voices 0 and 1 sit at −1/8 and +1/8 |
 | AC-E10.3 | Given `amp.sine` at 1 and the filter closed (cutoff 20 Hz, all levels 0), then the output is a sine at Oscillator 1's pitch; given `amp.envMode` Gate, the level rises and falls in 2 ms ramps |
@@ -1298,3 +1299,184 @@ Not latitude: parameters, laws, constants, rules, texts quoted in §5, file form
 - **Repository content at the end:** the plugin in `plugins/PolySub/` (engine library, plugin, editor, tests, factory presets), the example plugins removed, `docs/PARAMETERS.md` (generated), `docs/LICENSES.md`, `DECISIONS.md`, `PLAN.md`, `REPORT.md`.
 - **Seed data:** the 16 factory presets of Appendix A.
 - **Checks that stay with the owner after the build:** (1) the three benchmarks on the Core i7-4770; (2) listening to the nine pure combinations and saying which stage misses its reference most (P); (3) loading the plugin in the owner's host.
+
+## Appendix A. Pure recipes and factory presets
+
+A recipe is written as differences from the Init patch (all defaults of §4). "Styles: X" means that All styles is set to X for the layer, which also sets the effect chain (R-E18). Values with a unit are parameter values; values written "x = …" are positions of controls whose value depends on the style. Each recipe uses layer A only and leaves layer B at Init, except CS. The settings aim at one typical sound of the reference and are D; the owner's listening decides whether they stay (P).
+
+The **signature checks** belong to AC-X2.1.
+
+### A.1 `J8 Pure` — category Brass
+
+Styles: J8. `osc1.level` 0.7, `osc2.level` 0.7, `osc2.fine` +6 cents, `flt.mode` LP4, `flt.cutoff` 800 Hz, `flt.reso` 0.2, `flt.envAmt` +4 octaves, `flt.keyTrack` 70 %, `env1.attack` x = 0.25, `env1.decay` x = 0.55, `env1.sustain` 0.4, `env1.release` x = 0.45, `env2.attack` x = 0.05, `env2.decay` x = 0.5, `env2.sustain` 0.8, `env2.release` x = 0.45, `voice.count` 8, `glide.curve` Exponential.
+
+Signature: two sawtooth oscillators 6 cents apart; with `flt.reso` set to 1 and the oscillator levels to 0 the output stays below −80 dBFS (no self-oscillation); no effect is on.
+
+### A.2 `J6 Pure` — category Pad
+
+Styles: J6. `osc1.pulse` on, `osc1.pw` 0.5, `osc1.pwmSrc` LFO 1, `osc1.pwmDepth` 0.4, `sub.level` 0.5, `flt.cutoff` 1.2 kHz, `flt.reso` 0.15, `flt.envAmt` +3 octaves, `flt.keyTrack` 50 %, Envelopes 1 and 2 both: attack x = 0.1, decay x = 0.5, sustain 0.6, release x = 0.4 (the reference has one envelope), `lfo1.rate` x = 0.6, `lfo1.delay` x = 0.3, `lfo1.retrig` Single, `voice.count` 6. Effect: slot 1 J6 Chorus I at speed 0.5, depth 0.5, mix 1.
+
+Signature: only Oscillator 1 and the sub-oscillator sound (`osc2.level` = `osc3.level` = 0); all voices have zero pitch deviation; left/right correlation below 0.9; with `flt.reso` 1 and all levels 0 the filter oscillates.
+
+### A.3 `P5 Pure` — category Keys
+
+Styles: P5. `osc1.level` 0.8, `osc2.level` 0.8, `osc2.fine` +8 cents, `flt.cutoff` 600 Hz, `flt.reso` 0.25, `flt.envAmt` +4.5 octaves, `flt.keyTrack` 100 %, `env1.decay` x = 0.5, `env1.sustain` 0.3, `env1.release` x = 0.45, `env2.decay` x = 0.5, `env2.sustain` 0.8, `env2.release` x = 0.45, `xmod.src` Osc 2, `vib.wheel` x = 0.4, `voice.count` 5.
+
+Signature: five voices; with `flt.reso` 0.75 and all levels 0 the filter oscillates, with 0.6 it does not.
+
+### A.4 `OB Pure` — category Brass
+
+Styles: OB. `osc1.level` 0.8, `osc2.level` 0.8, `osc2.fine` +10 cents, `flt.mode` LP2, `flt.cutoff` 1.5 kHz, `flt.reso` 0.3, `flt.envAmt` +3 octaves, `flt.keyTrack` 100 %, `env1.attack` x = 0.05, `env1.decay` x = 0.55, `env1.sustain` 0.5, `env1.release` x = 0.5, `env2.attack` x = 0.02, `env2.decay` x = 0.55, `env2.release` x = 0.5, `amp.spread` 0.6, `lfo1.wave` Sine, `glide.curve` Linear, `voice.count` 8.
+
+Signature: the filter runs on Core B (two poles); the eight voices sit at eight different pan positions; raising `flt.reso` from 0 to 0.8 raises the output level.
+
+### A.5 `M12 Pure` — category Pad
+
+Styles: M12. `osc1.level` 0.7, `osc2.saw` off, `osc2.pulse` on, `osc2.pw` 0.3, `osc2.fine` +4 cents, `osc2.level` 0.7, `flt.mode` LP4, `flt.cutoff` 900 Hz, `flt.reso` 0.2, `flt.envAmt` +3 octaves, `env1.attack` x = 0.35, `env1.decay` x = 0.6, `env1.release` x = 0.5, `env2.attack` x = 0.3, `env2.release` x = 0.5, `voice.count` 12, matrix: slot 01 Velocity → Cutoff +0.3 Linear; slot 02 Pressure → Cutoff +0.2 Linear; slot 03 LFO 2 → Osc 2 pulse width +0.3 Linear; slot 04 Mod wheel → LFO 1 Amp +1.0 Linear, with `lfo1.amp` 0, `osc.lfoDepth` x = 0.4.
+
+Signature: twelve voices; the attack of Envelope 2 is a straight line; four matrix slots are in use.
+
+### A.6 `CS Pure` — category Strings (both layers)
+
+`p.keyMode` Layer. Both layers, Styles: CS, with: `osc1.pulse` on, `osc1.pw` 0.6, `osc1.pwmSrc` LFO 2, `osc1.pwmDepth` 0.3, `lfo2.rate` x = 0.1, `hpf.mode` 12 dB, `hpf.cutoff` 80 Hz, `hpf.reso` 0.2, `hpf.link` on, `flt.mode` LP2, `flt.cutoff` 2 kHz, `flt.reso` 0.3, `flt.envAmt` +2.5 octaves, `flt.velAmt` +1.5 octaves, `env1.init` 0.3, `env1.attack` x = 0.3, `env1.decay` x = 0.5, `env1.sustain` 0.23, `env1.release` x = 0.4, `env2.attack` x = 0.15, `env2.decay` x = 0.5, `env2.sustain` 0.8, `env2.release` x = 0.5, `amp.velAmt` 0.6, `press.cutoff` +1 octave, `press.level` 0.3, `vib.press` x = 0.3, `glide.curve` Linear, `voice.count` 8. Layer B in addition: `layer.detune` +8 cents. Effect on both layers: slot 1 CS Chorus.
+
+Signature: one key sounds two voices (one per layer), 8 cents apart; both filters (high-pass 12 dB and low-pass 12 dB) move with Envelope 1; polyphonic pressure on one key brightens only that key; with `flt.reso` 1 there is no self-oscillation.
+
+### A.7 `MM Pure` — category Bass
+
+Styles: MM. `osc1.feet` 16′, `osc1.level` 0.8, `osc2.level` 0.8, `osc2.fine` +7 cents, `osc3.saw` off, `osc3.pulse` on, `osc3.level` 0.8, `osc3.fine` −7 cents, `flt.cutoff` 500 Hz, `flt.reso` 0.2, `flt.envAmt` +4 octaves, `flt.keyTrack` 67 %, `env1.decay` x = 0.5, `env1.sustain` 0.3, `env1.release` x = 0.4, `env2.decay` x = 0.5, `env2.sustain` 0.9, `env2.release` x = 0.4, `xmod.src` Osc 3, `glide.curve` Linear, `voice.count` 6.
+
+Signature: three oscillators sound, six voices, and the signal at the filter input of a held note peaks above 2.0.
+
+### A.8 `P6 Pure` — category Strings
+
+Styles: P6. `sub.level` 0.4, `flt.cutoff` 1 kHz, `flt.reso` 0.2, `flt.envAmt` +3.5 octaves, `flt.keyTrack` 100 %, Envelopes 1 and 2 both: attack x = 0.05, decay x = 0.5, sustain 0.5, release x = 0.45 (the reference has one envelope), `lfo1.delay` x = 0.3, `voice.count` 6. Effect: slot 1 P6 Ensemble at speed 0.5, depth 0.6, mix 1.
+
+Signature: one oscillator and the sub-oscillator sound; left/right correlation below 0.9; with `flt.reso` 1 and all levels 0 the filter oscillates.
+
+### A.9 `PS Pure` — category Organ
+
+Styles: PS. `osc1.level` 0.8, `osc2.feet` 4′, `osc2.level` 0.5, `flt.mode` LP2, `flt.cutoff` 1.2 kHz, `flt.reso` 0.4, `flt.keyTrack` 100 %, `flt.lfoDepth` x = 0.15, `env2.attack` x = 0.2, `env2.release` x = 0.35, `voice.count` 16, `voice.assign` Reset, `res.f1` 400 Hz, `res.f2` 1.2 kHz, `res.f3` 2.8 kHz, `res.mix` 0.5, `res.rate` 0.5 Hz, `res.depth` 0.3 octaves (the resonators are switched on by Styles: PS).
+
+Signature: sixteen voices; notes an octave apart keep their phase relation (AC-E5.2); the resonators are on and no slot effect is on; with `flt.reso` 1 there is no self-oscillation.
+
+### A.10 Hybrids
+
+Each is a pure recipe plus changes.
+
+| Name | Category | Base | Changes |
+| --- | --- | --- | --- |
+| `Juno into OB` | Pad | A.2 | `flt.style` OB, `flt.mode` LP2, `env1.style` CS, `env2.style` CS (the owner's example: J6 oscillator, OB filter, CS envelopes) |
+| `Twin DCO` | Keys | A.1 | `osc1.style` J6, `osc2.style` J6 (the owner's example: two J6 oscillators in an otherwise J8 voice) |
+| `Three makers` | Lead | A.7 | `osc1.style` J8, `osc2.style` J6, `osc3.style` OB, `env1.style` P5, `env2.style` P5 (the owner's example: three oscillators of three makers into the MM filter) |
+| `Moog ensemble` | Strings | A.7 | `osc1.feet` 8′, `env1.style` CS, `env2.style` CS, `env2.attack` x = 0.3, `env2.release` x = 0.5, `fx1.type` P6 Ensemble |
+| `Prophet sync delay` | Lead | A.3 | `osc.sync` on, `osc2.semi` +7, `xmod.envAmt` +0.4, `xmod.toOsc2` on, `dly.on` on, `dly.sync` on, `dly.note` 1/8, `dly.feel` Dotted, `dly.feedback` 40 %, `dly.decay` 0.5, `dly.mix` 0.3 |
+| `PS resonator pad` | Pad | A.9 | `flt.style` M12, `flt.mode` BP2, `fx1.type` J6 Chorus II, `env2.attack` x = 0.4, `env2.release` x = 0.55 |
+
+`Init` has the category Other. All sixteen have the author "PolySub" and an empty comment.
+
+## Appendix B. Stage by synth
+
+### B.1 The matrix
+
+Each cell says what the reference has at that stage and where its values are defined. "—" means the reference does not have the stage; the note below the table says what PolySub does then.
+
+| Stage | J8 | J6 | P5 | OB | M12 | CS | MM | P6 | PS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Oscillators on the reference | 2 VCO | 1 DCO | 2 VCO | 2 VCO | 2 VCO | 1 VCO per channel, 2 channels | 3 VCO | 1 VCO | dividers, 3 units |
+| Oscillator character | R-E5 row J8 | R-E5 row J6 | R-E5 row P5 | R-E5 row OB | R-E5 row M12 | R-E5 row CS | R-E5 row MM | R-E5 row P6 | R-E5 row PS and the divider rule |
+| Waveforms on the reference | tri, saw, pulse, square; sine and noise on VCO 2 | saw, pulse | saw, pulse; tri on B | saw, pulse | tri, saw, pulse | saw, pulse, sine after the filter | tri, saw, pulse | saw, pulse | six waveform modes |
+| Sub-oscillator | — | square −1 octave | — | — | — | — | — | square −1 or −2 octaves | — |
+| Noise | white (as VCO 2 waveform) | white | white | white | white | white | pink | — | white and pink (in MG-1) |
+| Sync | 2 to 1 | — | A to B | 2 to 1 | 2 to 1 | — | 2 to 1 | — | — |
+| Cross-modulation | VCO 2 → VCO 1 | — | Poly-Mod | F-ENV → Osc 2 | FM → VCO 1 or filter | — | Voice Modulation | — | — |
+| High-pass | 6 dB | 6 dB, 4 steps | — | — | modes of the filter | 12 dB resonant | — | — | — |
+| Filter | R-E9 row J8: 4 OTA sections, 12/24 dB | row J6: same core, oscillates | row P5: 4-pole | row OB: 2-pole or 4-pole | row M12: 4-pole, 15 modes | row CS: 2-pole state-variable | row MM: ladder | row P6: 4-pole | row PS: Sallen-Key 2-pole |
+| Envelopes on the reference | 2 ADSR | 1 ADSR | 2 ADSR | 2 ADSR | 5 DADSR | filter: IL, AL, A, D, R; amp: ADSR | 2 ADSR with switches | 1 ADSR | A, D, S and a release switch |
+| Envelope character | R-E11 row J8 | row J6 | row P5 | row OB | row M12 | row CS | row MM | row P6 | row PS |
+| LFO | R-E12 row J8; sine, saw, square, random; delay | row J6; triangle; delay | row P5; saw, tri, square | row OB; sine, square, S&H | row M12; 7 shapes, 5 LFOs | row CS; sine, saw, inverted saw, square, noise | row MM; tri, saws, square, S&H | row P6; triangle; delay | row PS; six shapes incl. noise |
+| Amplifier contour | envelope 2 | envelope or gate | envelope 2 | envelope 2 | envelope 2 (two amplifiers in series) | own ADSR | envelope 2 | envelope or gate | own envelope |
+| Effects | — | Chorus I, II, I+II | — | — | — | chorus, tremolo, ring modulator | — | chorus, phase, ensemble | three resonators |
+| Voices on the reference | 8 | 6 | 5 | 8 | 12 | 8 | 6 | 6 | 48 keys |
+| Unison / chord | unison | — | unison | unison, chord | unison | — | 1–6 voice mono, chord | unison, chord | — |
+| Glide | exponential | — (106: yes) | in unison | linear, quantised | lag, equal time | linear, glissando | linear | — | — |
+| Arpeggiator | up, down, up/down, random | up, up/down, down | — | — | — | — | several modes | up, down, up/down | — |
+| Layers on the reference | split, dual | — | — | split, double | 6 zones | 2 channels | — | — | 3 units |
+
+**A stage the reference lacks.** Oscillator, filter, envelope and LFO exist on all nine, so their style selectors always do something. Where a reference lacks a block (sub-oscillator on the J8, cross-modulation on the J6, effects on the P5), the block is a part of PolySub that this reference's recipe leaves off; it stays available in every combination. Choosing a style never switches a block off, with one exception: All styles sets the effect chain to the reference's own effects, or to none (R-E18).
+
+**Counts are not part of a style.** The number of oscillators, envelopes and voices is the same in every style. A recipe sets the levels and `voice.count` to match its reference (Appendix A).
+
+### B.2 How the PS-3300 fits
+
+The PS-3300 is built differently from the other eight: three complete polyphonic units, every key with its own filter and envelope in each unit, and oscillators that are dividers from twelve master oscillators.
+
+- **Dividers:** the PS oscillator style (R-E5) keeps twelve master phases per layer and starts every note phase-locked to its pitch class, with tuning deviations per pitch class. The twelve temperament controls are `p.scale{k}`.
+- **Three units:** inside one layer, Oscillators 1 to 3 in PS style stand for the three units' signal generators, sharing one filter and one envelope (the shortcut used by the recipe A.9). For two units with independent filters, envelopes and resonators, both layers are used in key mode Layer. A third independent unit is not available.
+- **Full polyphony:** 16 voices per layer instead of 48 keys. This is the main shortcut, taken for the processor budget.
+- **Per-unit blocks:** PS filter style (Core C), PS envelope style with the release set by its control, resonators, tremolo by `amp.lfoDepth`, keyboard balances by `kbd.*`.
+- **Mixer section:** the sample-and-hold is the LFO waveform Sample; the general envelope generator is a ramp or an envelope with Single trigger; the two modulation generators are LFOs in PS style.
+- Not carried over: patch points and external signals, the voltage processors, the X-Y manipulator, the third independent unit.
+
+### B.3 What is not carried over from the references
+
+| Reference | Not carried over | What to use |
+| --- | --- | --- |
+| Jupiter-8 | Arpeggio modes "hold lower/upper" as such; external clock and trigger jacks; the four fixed steps of amplifier LFO depth | `p.arp.target` and latch; host tempo; continuous `amp.lfoDepth` |
+| Juno-6/60/106 | The four fixed high-pass positions and the bass boost at position 0; DCO range limited to 16′–4′ | Continuous `hpf.cutoff`; five ranges |
+| Prophet-5 | A-440 tone; the release switch; wheel-mod source mix as one knob; sync direction (A slaved to B) | Release control; Mod wheel → LFO Amp in the matrix and LFO waveform Noise; here Oscillator 2 is the slave |
+| OB-Xa | One shared pulse-width control; portamento offset; program split/double memories | Two pulse-width controls; presets store key mode and both layers |
+| Matrix-12 | Zones 3–6 and multi patches; external trigger; the limit of six sources per destination | Two layers with their own MIDI channel; no limit |
+| CS-80 | External input to the sub-oscillator; the ribbon as hardware; preset tabs and memory panels; sustain modes as such | Pitch bend; presets; `voice.damp` |
+| Memorymoog | Arpeggiator modes beyond R-A1 and auto-trigger (the owner's decision); program sequences; the Plus sequencer (the owner's decision); footswitch assignments | Arpeggiator of R-A1; presets |
+| Polysix | Arpeggiator range "full"; the amplifier attenuator in dB steps | Range 1–4; `amp.level` |
+| PS-3300 | See B.2 | |
+
+## Appendix C. Optional features for the owner to decide
+
+None of these is built unless the owner moves it into scope before the build starts. C.1 lists features that exist only on other synths of the feature table (`/mnt/project-files/reference/classic-polysynths.xlsx`, 66 synths; many cells of that table are uncertain, so the synths named are examples, not a verified list). C.2 lists later additions that came up in the project.
+
+### C.1 Found only on other synths
+
+| Feature | Example synths in the table | Effort if added |
+| --- | --- | --- |
+| Ring modulator per voice (oscillator 1 × oscillator 2 before the filter) | Elka Synthex | Small: one more mixer source |
+| Flanger as an effect | Korg Trident | Small: one more slot effect |
+| Graphic or tone equaliser after the voices | Korg PS-3200, Rhodes Chroma | Small |
+| Band-pass filter with 6 dB slopes as its own filter type | Elka Synthex | None: BP2 of the 15 modes already gives it |
+| Non-resonant 24 dB high-pass | Roland Jupiter-6, Vermona Tiracon | Small: one more `hpf.mode` |
+| Dedicated pitch envelope | Sequential Max, Six-Trak, Yamaha GX-1 | None: Envelope 3 to Pitch in the matrix; a panel shortcut would be small |
+| Multi-segment or ADR/DADR-only envelopes | Rhodes Chroma, Vermona Tiracon | DADR exists; more segments would be medium |
+| Joystick with X/Y modulation | Elka Synthex, Korg Trident, Poly-61 | Small: two more matrix sources fed by two controllers |
+| External audio input through filter and effects | Akai AX60, AX73, VX600 | Medium: needs an input bus, which is fixed after the first release |
+| Twelve multitimbral parts | several late-1980s models | Large: against the two-layer design |
+| Sequencer with up to 8 tracks or 128 steps | Roland JX-3P and others | Large; see C.2 |
+
+### C.2 Later additions named in the project
+
+| Feature | Status |
+| --- | --- |
+| Step sequencer | Taken out of the first version by the owner; a candidate for a later one |
+| Dragging the envelope points in the envelope drawing, and cutoff and resonance in the filter display | Wanted by the owner, not necessarily in the first version. The drawings of §5.3 are read-only in this spec. Adding it later changes no parameter |
+| Colour themes and alternative control looks | Later option; prepared by R-U6 |
+| Web version | Later; prepared by the JUCE-free engine library (§9.4) |
+| More arpeggiator modes (as played, first-to-last) | Left out by the owner |
+| MPE | Not discussed; would fit the polyphonic pressure path |
+
+## Appendix D. Sources
+
+Project files, read for this spec. Page numbers are PDF pages unless marked "printed".
+
+| Reference | Document | Pages used |
+| --- | --- | --- |
+| Jupiter-8 | Owner's manual; Service notes, 2nd edition | OM p.30–31 (specifications). SN p.12, 33–37, 46 (as analysed for the owner's VSX-8) |
+| Juno-6/60/106 | Owner's manuals; Juno-60 service notes | Juno-60 OM p.34–35 (specifications); SN p.9 |
+| Prophet-5 | Operation manual CM1000D (2/82); Service manual TM1000D.2 | OM printed p.17–20, 24–25, 38; SM p.2-8, 2-9, 3-17 |
+| OB-Xa | Owner's manual, 3rd edition; Service manual, 3rd edition | OM p.15–19; SM p.44 |
+| Matrix-12 | Owner's manual, 1st edition; Xpander service manual | OM printed p.10, 108–146; SM printed p.18–28 |
+| CS-80 | Owner's manual; Service manual | OM p.53 (specifications); SM p.41–42 |
+| Memorymoog | Owner's manual; Service information; Memorymoog Plus sequencer operation | OM specifications and panel chapters; SM p.18–24; sequencer manual p.2–6 |
+| Polysix | Owner's manual; Service manual | OM whole; SM p.2, 6–9 |
+| PS-3300 | Owner's manual (Japanese/English); PS-3200 service notes; schematics | OM p.13–28, 44 (specifications); schematics p.2, 8, 11–14 |
+
+Further inputs: the owner's decisions in the project chat of 25 December 2026; the findings document "Service Manuals der sieben Referenzmodelle"; the clickable draft "PolySub – Oberfläche"; the feature table of 66 synths; the specs of the owner's VSX-8 and VJN6 for control laws that proved right there (no code was taken). Most service manuals are scans of schematics; where a value could not be read from them it is tagged D or LIT in the rules.
