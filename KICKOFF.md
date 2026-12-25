@@ -2,6 +2,7 @@ Build the plugin specified in SPEC.md. Work fully autonomously from start to fin
 
 ## Source of truth
 - SPEC.md defines the product. Build exactly what it specifies: no extra features, screens, parameters or settings.
+- SPEC.md §5 describes the interface that the owner approved as a clickable mockup, in words and with measurements. The mockup itself is an illustration; the build needs only the spec, and where the two differ the spec holds.
 - Section 14 (Implementer's latitude) lists what is yours to decide. Everything else is decided, including every item marked D or P.
 - This repository is the AudioPluginsTemplate. Read README.md, docs/ADDING_A_PLUGIN.md, docs/REALTIME_RULES.md and docs/FIXED_DECISIONS.md before you start, and follow them. Take no source code from any other project.
 

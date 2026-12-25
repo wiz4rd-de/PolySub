@@ -18,7 +18,7 @@ Status: draft for the owner's approval. No plugin code exists yet. Building star
 
 1. The user interface is built natively with JUCE, not as a web view (confirmed by the owner). Reason: the template (`add_template_plugin` in AudioPluginsCore 2.0.0) compiles with `JUCE_WEB_BROWSER=0`, and a native UI is the lightest on the host. The sound engine is a separate C++ library without JUCE, so a later web version can reuse the engine; its user interface would then be written again.
 2. Every stage has its own selector for the character of one of the nine reference synths: each of the three oscillators, the filter, each of the five envelopes and each of the five LFOs. Oscillator 1 can be J8, Oscillator 2 J6 and Oscillator 3 OB. The two layers are independent.
-3. The nine styles are labelled `J8, J6, P5, OB, M12, CS, MM, P6, PS` in the interface, with the full wording "in the style of …" in the tooltip. This replaces the city-and-year names of the clickable draft.
+3. The nine styles are labelled `J8, J6, P5, OB, M12, CS, MM, P6, PS` in the interface, with the reference named in the chooser and in the tooltip. The interface calls a style a "character" (approved with the mockup).
 4. The PS-3300's three units and full 48-key polyphony are covered by two layers of 16 voices each and the divider oscillator style, not by a third layer or 48 voices.
 5. The Matrix-12's six zones are covered by the two layers, each with its own MIDI channel setting.
 6. There is no step sequencer in the first version (the owner's decision). The arpeggiator has the modes up, down, up/down and random; up/down comes in an exclusive and an inclusive version (the owner's decision).
@@ -26,9 +26,11 @@ Status: draft for the owner's approval. No plugin code exists yet. Building star
 8. Every modulation matrix slot has the same curve choice as the LFO depth controls (P: the owner asked for the choice on LFO depth; extending it to all slots is this spec's proposal).
 9. Effects are chosen by effect, not by synth (the owner's decision): a layer has a ring modulator (CS-80), resonators (PS-3300), two effect slots that each hold one of the Juno, Polysix or CS-80 modulation effects, and a delay, in this fixed order. Two slots and the fixed order are this spec's proposal (P).
 10. The plugin identity follows the owner's earlier plugins: company "Marco Funk", manufacturer code `Mfnk`, plugin code `Psub`, bundle prefix `com.marcofunk`.
-11. One control, "All styles", sets every stage of the selected layer to one synth and loads that synth's effects, or none if it has none (P).
+11. One row of nine buttons, "Set all to", sets every stage of the selected layer to one synth and loads that synth's effects, or none if it has none (approved with the mockup).
 12. The nine pure combinations are the reference presets and the listening tests (P): each recipe of Appendix A uses the components of one synth only.
 13. Delay: feedback sets how many repeats are heard, decay sets how quickly the repeats get darker (confirmed by the owner). Dotted note values in the synced mode are an addition (P). There is no reverb (the owner's decision).
+14. The interface follows the clickable mockup that the owner approved on 25 December 2026 (https://claude.ai/artifact/RTR7SrvjqabyWCgJBwAEM8). §5 describes it in words and lists where this spec goes beyond it.
+15. Dragging in the drawings is part of the first version (R-U10): the points of the envelope drawings, the cutoff, resonance and high-pass points of the filter display, and the points of the tracking generators. The owner asked for it "not necessarily in the first shot" and then approved the mockup that has it; it adds no parameter. If it is to wait, R-U10, F-15 and AC-U10 are removed and the drawings stay read-only.
 
 ## 1. Overview
 
@@ -45,11 +47,13 @@ The core loop: pick a preset or a starting recipe, play it, turn a few macro kno
 - **Voice** — one note's worth of signal path inside a layer. Each layer has 16.
 - **Key mode** — how keys reach the layers: Single (A only), Layer (A and B on every key) or Split.
 - **Stage** — one block of the signal or modulation path that has a style selector: an oscillator, the filter, an envelope, an LFO.
-- **Style** — the named set of laws and constants that gives a stage the character of one reference synth. Every stage offers the same nine styles.
+- **Style** — the named set of laws and constants that gives a stage the character of one reference synth. Every stage offers the same nine styles. The interface calls it a character.
 - **Pure combination** — a layer whose stages all use the same style.
+- **All styles** — the action that sets every stage of one layer to the same style and the effect chain to that synth's effects (F-5). In the interface: the row "Set all to".
 - **Filter mode** — the response of the main filter (for example LP4 or BP2), chosen separately from the Filter style.
 - **Recipe** — the settings that give the typical sound of one reference synth. Each of the nine recipes ships as a factory preset and can be loaded into one layer.
-- **Control** — one knob, selector, switch or stepper in the interface. Each control belongs to exactly one parameter.
+- **Control** — one knob, slider, selector, switch, button or draggable point in the interface. Each control belongs to exactly one parameter.
+- **Handle** — a point in a drawing that is dragged to set one or two parameters (R-U10).
 - **Parameter** — one stored, automatable value with a fixed ID. All parameters are listed in §4.
 - **Position** — the normalised value x of a parameter, 0 to 1. Host automation and MIDI controllers address the position.
 - **Law** — the function from position to the value used by the engine.
@@ -90,11 +94,11 @@ x is the position (0…1). Laws:
 
 Defaults are given as values, not positions. "Smoothed" parameters (all `LIN`, `EXP`, `POW`, `BIP`, `GAIN` parameters except envelope, ramp and lag times) are smoothed as in R-E1; all others take effect at the next control step. Every parameter is a host parameter and can be automated and assigned to a MIDI controller. `CHOICE`, `INT` and `SW` parameters are reported to the host as discrete.
 
-The column **Panel** names the place in the interface where the control sits (§5).
+The heading of each table, and the column **Panel** in §4.3, name the place in the interface where the controls sit (§5).
 
 ### 4.2 Layer parameters
 
-**Oscillators (panel OSC)**
+**Oscillators (panel Oscillators)**
 
 | ID | Control | Law | Default |
 | --- | --- | --- | --- |
@@ -124,7 +128,7 @@ The column **Panel** names the place in the interface where the control sits (§
 | `noise.level` | Noise level | `GAIN` | 0 |
 | `noise.color` | Noise colour | `CHOICE(White, Pink)` | White |
 
-**Cross-modulation (panel XMOD)**
+**Cross-modulation (tab Cross-mod)**
 
 | ID | Control | Law | Default |
 | --- | --- | --- | --- |
@@ -136,7 +140,7 @@ The column **Panel** names the place in the interface where the control sits (§
 | `xmod.lin` | Linear instead of exponential frequency modulation | `SW` | off |
 | `xmod.toOsc1`, `xmod.toOsc2`, `xmod.toPw1`, `xmod.toPw2`, `xmod.toFlt` | Destination switches | `SW` | off |
 
-**High-pass filter and filter (panel FILTER)**
+**High-pass filter and filter (panel Filter)**
 
 | ID | Control | Law | Default |
 | --- | --- | --- | --- |
@@ -155,7 +159,7 @@ The column **Panel** names the place in the interface where the control sits (§
 | `flt.keyTrack` | Key tracking | `LIN(0 %, 150 %)` | 50 % |
 | `flt.velAmt` | Velocity to cutoff | `BIP(1; 5 octaves)` | 0 |
 
-**Amplifier (panel AMP)**
+**Amplifier (panel Amp)**
 
 | ID | Control | Law | Default |
 | --- | --- | --- | --- |
@@ -168,7 +172,7 @@ The column **Panel** names the place in the interface where the control sits (§
 | `amp.spread` | Stereo spread of the voices | `LIN(0, 1)` | 0 |
 | `amp.sine` | Sine of Oscillator 1 added after the filter | `GAIN` | 0 |
 
-**Envelopes (panel ENV), n = 1…5.** Envelope 1 is wired to the filter and Envelope 2 to the amplifier by default; all five are matrix sources.
+**Envelopes (tab Envelopes), n = 1…5.** Envelope 1 is wired to the filter and Envelope 2 to the amplifier by default; all five are matrix sources.
 
 | ID | Control | Law | Default |
 | --- | --- | --- | --- |
@@ -186,7 +190,7 @@ The column **Panel** names the place in the interface where the control sits (§
 | `env{n}.gated` | LFO trigger only while the key is held | `SW` | on |
 | `env{n}.keyFollow` | Times get shorter up the keyboard | `LIN(0, 1)` | 0 |
 
-**LFOs (panel LFO), n = 1…5**
+**LFOs (tab LFOs), n = 1…5**
 
 | ID | Control | Law | Default |
 | --- | --- | --- | --- |
@@ -203,7 +207,7 @@ The column **Panel** names the place in the interface where the control sits (§
 | `lfo{n}.amp` | Output level | `LIN(0, 1)` | 1 |
 | `lfo{n}.lag` | Smooths the waveform | `SW` | off |
 
-**Vibrato and touch (panel PERFORM)**
+**Vibrato and touch (tab Perform)**
 
 | ID | Control | Law | Default |
 | --- | --- | --- | --- |
@@ -222,7 +226,7 @@ The column **Panel** names the place in the interface where the control sits (§
 | `kbd.brillLow`, `kbd.brillHigh` | Keyboard scaling of the cutoff toward the low and the high end | `BIP(1; 1)` | 0 |
 | `kbd.levelLow`, `kbd.levelHigh` | Keyboard scaling of the level toward the low and the high end | `BIP(1; 1)` | 0 |
 
-**Voices and glide (panel VOICE)**
+**Voices and glide (tab Voice)**
 
 | ID | Control | Law | Default |
 | --- | --- | --- | --- |
@@ -241,7 +245,7 @@ The column **Panel** names the place in the interface where the control sits (§
 | `glide.curve` | Glide curve | `CHOICE(Linear, Exponential, Equal time)` | Exponential |
 | `glide.gliss` | Glide in semitone steps | `SW` | off |
 
-**Modifiers (panel MODIFIERS)**
+**Modifiers (tab Modifiers)**
 
 | ID | Control | Law | Default |
 | --- | --- | --- | --- |
@@ -255,7 +259,7 @@ The column **Panel** names the place in the interface where the control sits (§
 | `lag.mode` | Lag mode | `CHOICE(Linear, Exponential, Equal time)` | Linear |
 | `lag.legato` | Lag only on tied notes | `SW` | off |
 
-**Modulation matrix (view MATRIX), nn = 01…20**
+**Modulation matrix (Matrix view), nn = 01…20**
 
 | ID | Control | Law | Default |
 | --- | --- | --- | --- |
@@ -264,7 +268,7 @@ The column **Panel** names the place in the interface where the control sits (§
 | `mx{nn}.amt` | Amount | `BIP(1; 1)` | 0 |
 | `mx{nn}.curve` | Depth curve | `CURVE` | Linear |
 
-**Layer effects (panel EFFECTS)**, in signal order
+**Layer effects (tab Effects)**, in signal order
 
 | ID | Control | Law | Default |
 | --- | --- | --- | --- |
@@ -292,7 +296,7 @@ The column **Panel** names the place in the interface where the control sits (§
 | `dly.decay` | Decay: treble loss per repeat | `LIN(0, 1)` (R-E18) | 0.3 |
 | `dly.mix` | Delay mix | `LIN(0, 1)` | 0.3 |
 
-**Layer output (panel LAYER)**
+**Layer output (tab Voice, group Layer)**
 
 | ID | Control | Law | Default |
 | --- | --- | --- | --- |
@@ -368,81 +372,144 @@ The host state holds: state version, the patch (as §4.5), the settings of §4.6
 
 The editor has a fixed logical size of 1280 × 800 px, drawn at the interface scale of §4.6. It is not freely resizable. All text is English.
 
+**Basis.** The owner approved the clickable mockup of 25 December 2026 (https://claude.ai/artifact/RTR7SrvjqabyWCgJBwAEM8). It is the reference for the layout, the proportions, the grouping of controls, the wording and the look of the drawings. This section states in words everything the build needs. Where the mockup and this spec differ, this spec holds. The known differences are: the mockup shows 8 of the 12 categories, sample sounds with other names, simplified laws and a pretended MIDI learn; and it leaves out the Save button, the CPU, MIDI and level meters, the patch information, the chord display with Learn chord, the `ramp{n}.gated` switches, the menu entries "Enter value…" and "Copy to other layer", and the Save, Settings, Tuning and About dialogs.
+
+**Wording.** The interface says "character" where this spec says "style": the selectors read "Osc 1 character", "Filter character", "Env 2 character", "LFO 3 character". Rules, parameter IDs and preset files keep the word style.
+
+**Measurements of the mockup**, at 100 % scale, to be kept within ± 8 px:
+
+| Area | Size |
+| --- | --- |
+| Header | 56 px high |
+| Status line | 28 px high |
+| Sound view, top area | 348 px high: Oscillators 664 px wide (each oscillator column 172 px), Filter 408 px, Amp 160 px |
+| Sound view, tab area | boxes 230 px high. Envelopes and LFOs: two boxes of 620 px. Effects: 192, 192, 196, 196 and 440 px. Perform: 446, 240, 190 and 348 px. Voice: 548, 300 and 384 px. Modifiers: 360, 680 (three drawings of 200 px) and 192 px |
+| Play view | Browser 384 px wide, Arpeggiator 352 px wide, keyboard 120 px high |
+| Matrix view | "Set on the panel" 352 px wide, the slots take the rest |
+| Character chooser | 872 px wide, cards with drawings of 230 × 64 px |
+| Controls | knob 52 px wide (72 px in the tab area), character selector 28 px high, switches and waveform buttons 26 px high, curve buttons 24 px high, source chips 36 px high; panels with 8 px corner radius and 10 px padding |
+
 ### 5.1 Frame (always visible)
 
 **Header**, top, 56 px high, left to right:
 
 1. The word mark "PolySub". Clicking it opens About (§5.10).
-2. Preset field: the patch name, followed by " •" while the patch differs from the loaded preset. Clicking it switches to the Play view and puts the focus in the search field. Left of it are the buttons Previous and Next (step through the current result list of the browser, wrapping at the ends), right of it Save (F-3).
-3. Undo and Redo buttons (R-U7).
-4. Layer selector: two buttons A and B. The selected layer is the one the Sound and Matrix views show. A layer that the key mode does not play (B in Single) is still selectable and editable; its button carries the label "off".
-5. Key mode selector (`p.keyMode`), split point (`p.split`, shown as a note name, C4 = 60; visible only in Split), `p.balance`, `p.volume`.
-6. View tabs: Play, Sound, Matrix.
-7. Meter group: number of sounding voices as "n/32", the CPU load of the audio callback in percent (averaged over 1 s), a MIDI activity dot that lights for 100 ms on any incoming MIDI message, and a stereo peak meter with a clip mark that holds for 2 s.
+2. View tabs: Play, Sound, Matrix.
+3. Preset field: the buttons Previous and Next (step through the current result list of the browser, wrapping at the ends) on either side of the patch name, which is followed by " •" while the patch differs from the loaded preset. Clicking the name switches to the Play view and puts the focus in the search field. Right of Next sits Save (F-3).
+4. Undo and Redo buttons (R-U7), drawn at 40 % opacity while there is nothing to undo or redo.
+5. Layer selector with the caption "Layer": two buttons A and B. The selected layer is the one the Sound and Matrix views show. A layer that the key mode does not play (B in Single) is still selectable and editable; its button reads "B off".
+6. Key mode selector (`p.keyMode`, three-way switch), then the knobs Split (`p.split`, shown as a note name, C4 = 60; present only in Split), A/B (`p.balance`; present only in Layer and Split) and Volume (`p.volume`). These two knobs are the only controls of the interface that come and go with a setting.
+7. Meter group: number of sounding voices as "Voices n/32", the CPU load of the audio callback in percent (averaged over 1 s), a MIDI activity dot that lights for 100 ms on any incoming MIDI message, and a stereo peak meter with a clip mark that holds for 2 s.
 8. Menu button with the entries: Settings…, MIDI controllers…, Tuning…, Init patch, Copy layer A to B, Copy layer B to A, Swap layers, Import preset…, Export preset…, About.
 
-**Status line**, bottom, 28 px high: left, the name of the control under the pointer or with keyboard focus, its value with unit, and "CC n" if a controller is assigned; right, a one-line hint for the current context (for example "Drag on a control to set the amount" in assign mode). When no control is addressed it shows the patch name and category.
+**Status line**, bottom, 28 px high.
+
+- Left: the name of the control under the pointer or with keyboard focus and its value with unit; for a depth control with a curve, then ", <curve name in lower case> curve"; then ", CC n" if a controller is assigned. For a character selector the value is the label and the reference name ("J6, Roland Juno-6/60"). When no control is addressed it shows the patch name and category.
+- Right: a one-line hint for the current context:
+
+| Context | Text |
+| --- | --- |
+| Sound view, nothing else going on | "Drag to turn, Shift for fine, double-click to reset, right-click for MIDI CC" |
+| Assign mode (F-6) | "Drag up or down on a ringed control to set the amount. Escape ends." |
+| During an assign drag | "<source> → <destination>, <amount with sign> %" |
+| Pointer on a character selector | "Click to choose one of nine characters" |
+| Pointer on a Set all button (§5.3) | "Sets every stage and the effects to the <reference name>. Knob positions stay." |
+| Pointer on a handle of a drawing (R-U10) | the handle's text of R-U10 |
+| MIDI learn (F-8) | "Move a controller…" |
+| Any other context | empty |
 
 ### 5.2 Play view
 
 Three columns above an on-screen keyboard.
 
-- **Browser** (left, 400 px): search field; a row of category chips (All plus the twelve categories of §4.4); two source chips, Factory and User; the result list. Each row shows name, category and "F" or "U". The list is sorted by name, case-insensitive, factory and user mixed. Search matches a substring of name, author or comment, case-insensitive, with diacritics folded. Selecting a row (click, or Up/Down then Enter) loads the preset (F-2). A user row has a context menu with Rename, Delete and Show file.
+- **Browser** (left): search field (accessible name "Search sounds"); a row of category chips (All plus the twelve categories of §4.4); two source chips, Factory and User; the result list. Each row shows the name, the category, the character summary and "F" or "U". The character summary is computed from the stages of the layers that the preset's key mode plays (layer A in Single, both otherwise), in the order Oscillator 1 to 3, filter, Envelope 1 to 5, LFO 1 to 5, layer A before layer B: "all <label>" when they all have the same style, otherwise the distinct labels in the order of their first appearance, separated by spaces. The list is sorted by name, case-insensitive, factory and user mixed. Search matches a substring of name, author, comment or character summary, case-insensitive, with diacritics folded, so "J6" finds every preset that uses a J6 stage. Selecting a row (click, or Up/Down then Enter) loads the preset (F-2). A user row has a context menu with Rename, Delete and Show file.
   - Empty: with no user presets and the User chip alone active, the list shows "No user presets yet. Save a patch to create one."
-  - No match: "No preset matches '<text>'."
+  - No match: "No sound matches. Try another word or category."
   - Overflow: the list scrolls; names longer than the row are cut with an ellipsis and shown in full as a tooltip.
   - Error: files that cannot be read are skipped; if any were skipped the list ends with the row "n files could not be read", whose tooltip names them.
-- **Macros and start** (centre, 480 px): the eight macro knobs in two rows of four, labelled Brightness, Bite, Rise, Tail, Filter push, Beating, Drift, Effect (R-E21). Below them the button "Start from…" (F-4) and the patch information: name, category, author and comment, each editable in place.
-- **Arpeggiator** (right, 400 px): all `p.arp.*` controls and `p.tempo` (shown greyed with the host tempo while a host tempo is available). While the arpeggiator runs, a row of dots shows the pattern length and the playing position.
+- **Sound** (centre), top to bottom:
+  - The patch name as a heading, and the patch information: category, author and comment, each editable in place (the name too).
+  - The summary of the selected layer: eight rows "Osc 1", "Osc 2", "Osc 3", "Filter", "Env 1", "Env 2", "LFO 1", "Effect", each with the label of its style; an oscillator whose level is 0 reads "off"; the Effect row shows the name of `fx1.type`. Clicking the summary opens the Sound view (accessible name "Open the Sound view").
+  - The eight macro knobs in two rows of four, labelled Brightness, Bite, Rise, Tail, Filter push, Beating, Drift, Effect (R-E21).
+  - The row "Start from one synth": nine buttons labelled J8, J6, P5, OB, M12, CS, MM, P6, PS, each with the tooltip and accessible name "Start from <reference name>" (F-4).
+- **Arpeggiator** (right): the switches Arpeggiator (`p.arp.on`) and Latch; the five modes as five buttons in a row (`p.arp.mode`); the note-order drawing; "Octaves" as a four-way switch 1 to 4 (`p.arp.range`); "Rate" as a two-way switch Free, Synced (`p.arp.sync`) with the note-value list (`p.arp.div`, dimmed in Free); "Plays layer" as a three-way switch A, B, Both (`p.arp.target`); the knobs Speed (`p.arp.rate`, dimmed in Synced), Gate (`p.arp.gate`) and Tempo (`p.tempo`, shown dimmed with the host tempo while a host tempo is available). With the arpeggiator off the whole column is drawn at 75 % opacity and stays operable.
+  - **Note-order drawing.** It shows the pattern of R-A1 as one bar per step, time from left to right, pitch from bottom to top, each bar as wide as the gate length. It uses the notes in the arpeggiator's list or, while the list has fewer than two notes, the example C4, E4, G4. It shows two cycles of the pattern, at least 8 and at most 48 steps; the first cycle in the accent highlight colour, the repetition darker. Below it the caption reads "Your keys, n steps, then repeats" or "Example C E G, n steps, then repeats", n being the length of one cycle. In Random mode the bars show the ascending pattern in a fixed shuffled order (step i shows note number (7·i + 3 + (i mod 3)) mod n) and the caption ends ", random order" in place of ", n steps, then repeats". While the arpeggiator plays in a mode other than Random, the bar of the sounding step is drawn in the text colour.
 - **Keyboard** (bottom, 120 px): 61 keys C1 to C6 (notes 36 to 96), a pitch-bend strip that springs back, a mod-wheel strip that stays, and a Hold button (equal to the sustain pedal). Clicking a key plays it with a velocity from 20 at the top edge of the key to 127 at its bottom edge. Keys played by MIDI or the arpeggiator are shown pressed. The computer keyboard plays notes while the keyboard has focus: the row A W S E D F T G Y H U J K is C to C, Z and X shift the octave down and up within C0 to C7, velocity 100.
 
 ### 5.3 Sound view
 
-Shows the selected layer. Above the top area, at the left, sits the selector **All styles** (P): it shows the common style when every stage of the layer has the same style and "Mixed" otherwise. Choosing a style there sets `osc{1…3}.style`, `flt.style`, `env{1…5}.style` and `lfo{1…5}.style` of the selected layer to it and sets the effect chain to that synth's effects (R-E18, last table), as one undo step, and changes nothing else.
+Shows the selected layer. From top to bottom: the Set all row, the top area, the tab area, the modulation strip.
 
-- **Top area** (360 px high), three panels left to right, all controls visible without scrolling:
-  - **OSC**: three columns for Oscillators 1 to 3, each with its own style chooser (§5.5) at the top and all other `osc{n}.*` controls; a fourth column with `sub.*`, `noise.*`, `osc.sync`, `osc.lfoDepth`, `osc.envDepth`. Each oscillator column shows a small drawing of one cycle of its summed waveform, updated when a waveform switch or the pulse width changes.
-  - **FILTER**: `hpf.*`, the Filter style chooser, `flt.*`, and a response display: the magnitude response from 20 Hz to 20 kHz (logarithmic) and −48 to +24 dB of the high-pass and the filter in series, computed from the small-signal formulas of R-E8 and R-E9 for the current positions without modulation, redrawn at most 30 times per second.
-  - **AMP**: `amp.*` and `layer.*`.
-- **Tab area** (296 px high) with seven tabs; the selected tab is remembered per instance:
-  - **ENV**: an envelope selector 1 to 5 (with the fixed captions "1 Filter" and "2 Amp", each tab also showing its style label); the style chooser and the 12 other controls of the selected envelope; a drawing of its shape for a 1 s key press, computed from R-E11.
-  - **LFO**: an LFO selector 1 to 5 (each tab showing its style label); the style chooser and the 11 other controls of the selected LFO; a drawing of two cycles of its waveform.
-  - **XMOD**: all `xmod.*` controls.
-  - **EFFECTS**: five boxes in signal order from left to right: Ring modulator (`ring.*`), Resonators (`res.*`), Effect 1 and Effect 2 (`fx{k}.*`), Delay (`dly.*`). Each box has its on switch or type selector at the top. The type selector of a slot lists the effects grouped under the headings J6, P6 and CS. In the Delay box, `dly.time` is dimmed while `dly.sync` is on, and `dly.note` and `dly.feel` are dimmed while it is off; next to them the box shows the resulting delay time in ms.
-  - **PERFORM**: `vib.*`, `bend.*`, `press.*`, `kbd.*`.
-  - **VOICE**: `voice.*`, `glide.*`, and the chord display with the button Learn chord (F-10).
-  - **MODIFIERS**: `ramp{n}.*`, `trk{n}.*` (with a five-point line drawing per tracking generator), `lag.*`.
-- **Modulation strip** (44 px high): one chip per matrix source in the order of R-M1, without None. Each chip shows the source name, a colour (§11) and the number of slots that use it in this layer. Clicking a chip starts assign mode for that source (F-6). A chip's context menu lists its slots as "→ destination, amount" with Remove for each.
+**Set all row.** At the left the text "Characters:" followed by "All <reference name without the maker>" (for example "All Jupiter-8") when every stage of the layer has the same style, and "Mixed" otherwise. Then the caption "Set all to" and nine buttons J8, J6, P5, OB, M12, CS, MM, P6, PS, each with the tooltip "Set every stage to <reference name>". The button of the common style is lit; none is lit when the layer is Mixed. Pressing a button performs All styles (§2, F-5).
 
-A control that is a matrix destination in at least one slot shows one coloured dot per source (at most four dots, then "+n"). In assign mode it shows a ring whose arc is the amount of the active source.
+**Top area**, three panels left to right, all controls visible without scrolling:
 
-A control that has no effect with the current settings (for example `hpf.reso` at 6 dB, `p.split` outside Split, `osc{n}.pw` with the pulse off, `fx{k}.speed` with the slot's type Off, a filter mode the style does not offer) is drawn dimmed. It stays operable and keeps its value (R-U3).
+- **Oscillators.** Three columns titled "Osc 1", "Osc 2", "Osc 3" and a fourth column.
+  - Each oscillator column, top to bottom: the title with the character selector (§5.5); a drawing of two cycles of the summed waveform at the current pulse width (in the secondary text colour when the oscillator's level is 0); four waveform buttons with icons for sawtooth, pulse, triangle and sine; "Range" (`osc{n}.feet`); the knobs Semi, Fine, Width (`pw`), PWM (`pwmDepth`) and Level; "PWM from" (`pwmSrc`). Width, PWM and PWM from are dimmed while the pulse is off, PWM also while PWM from is Off.
+  - The fourth column: the button **Routing** (tooltip "Which modulation each oscillator follows"); the switch Sync 2 to 1; the knobs Sub and Noise with the selectors for the sub octave and the noise colour; the knobs "LFO pitch" (`osc.lfoDepth`) and "Env pitch" (`osc.envDepth`); below LFO pitch the curve button "Curve: <name>" (§5.12).
+  - While Routing is lit, the waveform drawing of each oscillator column is replaced by that oscillator's routing switches: LFO (`lfoSw`), Env (`envSw`), Bend (`bendSw`), and for Oscillators 2 and 3 also Keys (`kbd`) and Low (`low`). Pressing Routing again brings the drawings back. Routing is a display state of the instance, not a parameter.
+- **Filter.** The title with the character selector; the mode selector (`flt.mode`), in which a mode the current style does not offer reads "<mode> (plays as <fallback>)" with the fallback of R-E9; the response display; the knobs Cutoff, Resonance, Envelope (`flt.envAmt`), LFO 1 (`flt.lfoDepth`), Keys (`flt.keyTrack`), Velocity (`flt.velAmt`), High-pass (`hpf.cutoff`) and HP reso (`hpf.reso`, dimmed at 6 dB); the two-way switches for the high-pass slope (6 dB, 12 dB) and the filter envelope (Env 1, Env 2); the switch "Moves with filter" (`hpf.link`); the curve button "LFO curve: <name>".
+  - **Response display.** The magnitude response from 20 Hz to 20 kHz (logarithmic, with grid lines labelled 100, 1k and 10k) and from −48 to +24 dB (with a line at 0 dB) of the high-pass and the filter in series, computed from the small-signal formulas of R-E8 and R-E9 for the current positions without modulation, redrawn at most 30 times per second. It carries the two handles of R-U10. While the style plays a fallback mode, the display shows the text "<label> plays this as <fallback>".
+- **Amp.** The two-way switch "Amplifier follows" (Env 2, Gate); the knobs Level, Velocity, Pan, Spread, LFO 1 (`amp.lfoDepth`) and Sine; the curve button "LFO curve: <name>".
+
+**Tab area** with seven tabs named Envelopes, LFOs, Effects, Cross-mod, Perform, Voice, Modifiers. The selected tab, the pages of Envelopes and LFOs and the Routing state are kept while the plugin instance lives, also when the editor is closed and opened again; they are not part of the saved state. A new instance starts with Envelopes, page "1 + 2" on both, and Routing off.
+
+- **Envelopes.** A page switch with the positions "1 + 2", "3 + 4" and "5" shows two envelopes side by side (one on the last page). Each envelope box holds:
+  - The title "Envelope n" and its use: for Envelope 1 "Filter" while `flt.envSrc` is Env 1; for Envelope 2 "Amp" while `amp.envMode` is Env 2, "Filter" while only `flt.envSrc` is Env 2, "Filter and amp" while both hold; in every other case "Free source".
+  - The character selector and the line "Attack up to <t>, decay and release up to <t>", the times of the current style at position 1 (R-E11).
+  - The envelope drawing with its four handles (R-U10) and the segment letters Dl, A, D, S, R under the segments that are wide enough.
+  - The knobs Delay, Attack, Decay, Sustain, Release, Peak (`amp`), Start (`init`, shown as "−n %") and Key follow; the selectors for mode and trigger; the switches "From zero" (`reset`) and "Held only" (`gated`, dimmed while the trigger is Single or Multi).
+- **LFOs.** The same page switch. Each LFO box holds: the title "LFO n" and its use ("Wired to pitch, cutoff and level" for LFO 1, "Free source" for the others); the character selector and the line "<lowest rate> to <highest rate>" of the current style (R-E12); a drawing of two cycles of the waveform, scaled by Level and shifted by Start phase; eight waveform buttons with icons; the knobs Rate (dimmed while synced), Delay, Level and Start phase (dimmed while Retrigger is Off); the switch "Sync to tempo" with the note-value list (dimmed while not synced); the selectors Retrigger and scope; the switch Smooth (`lag`); the selector "Sample" (`sampleSrc`, dimmed unless the waveform is Sample).
+- **Effects.** Five boxes in signal order from left to right, each with its on switch or type selector at the top; the controls of a box are dimmed while it is off.
+  - Ring modulator: the knobs Speed, Depth, Envelope, Attack, Decay.
+  - Resonators: the knobs Peak 1, Peak 2, Peak 3, Intensity, Rate, Depth.
+  - Effect 1 and Effect 2: the type selector as one list (Off, J6 Chorus I, J6 Chorus II, J6 Chorus I+II, P6 Chorus, P6 Phase, P6 Ensemble, CS Chorus, CS Tremolo); one line that describes the chosen type, in the same order: "Nothing in this slot", "Juno chorus, slow", "Juno chorus, faster", "Both buttons: a quick shimmer", "Polysix chorus", "Polysix phaser", "Polysix ensemble, three voices", "CS-80 chorus", "CS-80 tremolo, left and right"; the knobs Speed, Depth, Mix.
+  - Delay: the two-way switch Free, Synced (`dly.sync`); the resulting delay time as "<n> ms", in Synced followed by " at <tempo> BPM"; a drawing of the repeats (one bar for the direct sound and one per repeat at its time within 2.5 s, as high as its level and darker with each repeat according to Decay; repeats below 1.5 % of the direct level are not drawn); the caption "Note, when synced" with the three-way switches 1/4, 1/8, 1/16 and Straight, Triplet, Dotted (both dimmed in Free); the knobs Time (dimmed in Synced), Feedback, Decay, Mix.
+- **Cross-mod.** "From": the two-way switch Osc 2, Osc 3 and the knobs Oscillator (`xmod.oscAmt`) and Env 1 (`xmod.envAmt`). "Behaviour": the switches "Shaped by Env 1", "Invert", "Linear FM". "To": the switches "Osc 1 pitch", "Osc 2 pitch", "Osc 1 pulse width", "Osc 2 pulse width", "Filter cutoff". Below them one sentence: "<Osc 2 or Osc 3> and Env 1 move: <the switched-on targets, separated by commas>." or, with no target on, "Nothing connected yet. Switch on at least one target." At the right a drawing captioned "Osc 1 with this setting": five cycles of Oscillator 1's first switched-on waveform (in the order pulse, triangle, sine, sawtooth) with its pitch or pulse width moved by a sine of the oscillator amount, as far as "Osc 1 pitch" or "Osc 1 pulse width" are on. The drawing is an illustration; it is not computed from the engine.
+- **Perform.** Four groups. "Vibrato": the knobs Rate, "Always on" (`vib.depth`), "From wheel", "From pressure", "Rise time", the selector Waveform, and the note "The three depths share one fader curve. Right-click a depth to change it." "Pitch bend": the knobs Up, Down, "To cutoff". "Pressure": the knobs "To cutoff", "To level". "Across the keyboard": the knobs "Cutoff low", "Cutoff high", "Level low", "Level high" and the note "Tilts cutoff and level toward the low and the high keys."
+- **Voice.** Three groups. "Voices": the three-way switch Poly, Solo, Unison; the selectors Assignment (dimmed outside Poly) and Note priority (dimmed in Poly); the knobs Voices, Variation, "Unison voices" and "Unison detune" (both dimmed outside Unison); the switches Legato (dimmed in Poly), "Damp old notes" and "Chord memory"; the chord display with the button Learn chord (F-10). "Glide": the three-way switch Off, On, Legato; the knob Time, the curve selector and the switch "Semitone steps" (all three dimmed while glide is Off). "Layer A" or "Layer B": the knobs Level, Pan, Transpose, Detune and the selector "MIDI channel" (`layer.*`).
+- **Modifiers.** "Ramps": four columns, each with the knob "Ramp n" (`time`), its trigger selector and its switch "Held only" (`gated`, dimmed while the trigger is Single or Multi), and the note "Each rises from 0 to full once per note." Three boxes "Track 1" to "Track 3", each with its input selector and a drawing of the five points joined by straight lines; the five points are the controls of `trk{n}.p1` … `p5` (R-U10). "Lag": the knob Time, the selectors for input and mode, the switch "Tied notes only".
+
+**Modulation strip**, under the tab area: the caption "Modulate with" and a row of source chips. Always shown, in this order: Env 1, Env 2, LFO 1, LFO 2, Velocity, Pressure, Mod wheel, Key. After them, in the order of R-M1: every other source that at least one slot of this layer uses, and the source of the running assign mode; the row holds at most 12 chips. Then the button "n more", which opens a popup with the remaining sources as chips, n being their number. Each chip shows a dot in the source's colour (§11), the source name and the number of slots that use it in this layer (nothing at 0). Clicking a chip starts assign mode for that source (F-6) and closes the popup. A chip's context menu lists its slots as "→ destination, amount" with Remove for each.
+
+A control that is a matrix destination in at least one slot shows one coloured dot per source (at most four dots, then "+n"). In assign mode it shows a ring whose arc is the amount of the active source, and every control that is not a matrix destination is dimmed.
+
+A control that has no effect with the current settings (the cases named above) is drawn dimmed, at 42 % opacity. It stays operable and keeps its value (R-U3).
 
 ### 5.4 Matrix view
 
-Shows the selected layer.
+Shows the selected layer. Its heading is "Modulation matrix" with the count "n of 20 in use".
 
-- **Slots**: a table of 20 rows with the columns number, Source, Destination, Amount (bipolar slider with value in the destination's unit, R-M2), Curve, and Clear. Unused rows show "—" in Source and Destination. Rows keep their slot number; there is no sorting.
-- **Panel routes**: a read-only list of the panel depth controls whose value is not zero, written as "LFO 1 → Pitch, ±300 cents (Cubic)". Its entries are: `osc.lfoDepth`, `osc.envDepth`, `osc{n}.pwmDepth` with their source, `xmod.oscAmt` and `xmod.envAmt` with their destinations, `flt.envAmt`, `flt.lfoDepth`, `flt.keyTrack`, `flt.velAmt`, `amp.lfoDepth`, `amp.velAmt`, `vib.depth`, `vib.wheel`, `vib.press`, `bend.flt`, `press.cutoff`, `press.level`, the four `kbd.*`. Clicking an entry opens the Sound view with that control focused.
+- **Slots**: a table of 20 rows with the columns number, Source, Destination, Amount (bipolar slider with value in the destination's unit, R-M2), Curve, and Clear. Unused rows show "—" in Source and Destination and are drawn at 60 % opacity. Rows keep their slot number; there is no sorting. A used row shows a dot in its source's colour.
+- **Set on the panel**: a read-only list under the line "Connections made with the knobs of the Sound view. Click one to go there." It holds the panel depth controls whose value is not zero, written as "LFO 1 → Pitch, ±3.00 st (Cubic)" with the value in the format of R-U4. Its entries are: `osc.lfoDepth`, `osc.envDepth`, `osc{n}.pwmDepth` with their source (only while the pulse is on and the source is not Off), `xmod.oscAmt` and `xmod.envAmt` with their destinations, `flt.envAmt`, `flt.lfoDepth`, `flt.keyTrack`, `flt.velAmt`, `amp.lfoDepth`, `amp.velAmt`, `vib.depth`, `vib.wheel`, `vib.press`, `bend.flt`, `press.cutoff`, `press.level`, the four `kbd.*`. Clicking an entry opens the Sound view, with the tab that holds the control, and puts the focus on that control.
   - Empty: "No panel modulation is active."
 
-### 5.5 Style chooser
+### 5.5 Character chooser
 
-A button that shows the label of the current style (for example "J6"). Clicking it opens a popup with nine cards in a 3 × 3 grid. Each card shows the label, the line "in the style of the <reference name>" and one sentence from the table below. The current style is marked. Clicking a card selects the style and closes the popup; Escape closes without change. The popup has the footer line "A style changes how this block behaves. All control positions stay as they are."
+Every stage has a character selector: a filled accent button that shows the label of the current style (for example "J6") and a small arrow. Its accessible name is "<stage> character: <label>, in the style of the <reference name>". Clicking it opens the chooser: a popup titled "<stage> character" (for example "Env 2 character") with a Close button and nine cards in a 3 × 3 grid, in the order J8, J6, P5, OB, M12, CS, MM, P6, PS. The current style's card is marked. Clicking a card selects the style and closes the popup; Close, Escape and a click outside close it without change. The footer line reads "A character changes how this block behaves. All control positions stay as they are."
+
+Each card shows, top to bottom:
+
+1. The label and the reference name.
+2. For filter, envelope and LFO a drawing of what that style does with the layer's current positions: for the filter, the response display of §5.3 computed with that style; for an envelope, its shape (R-U10, without handles) computed with that style's time laws; for an LFO, its current waveform at the frequency that style gives the current rate position, showing `clamp(1.6·√f, 0.4, 14)` cycles for f in Hz. Oscillator cards have no drawing.
+3. One sentence from the table below.
+4. One line of facts, computed from the tables of §7.1:
+   - Oscillator: "Drift ±<drift> cents" with the drift of R-E5, or "Drift none" for J6.
+   - Filter: "Never self-oscillates" for J8, CS and PS; "Self-oscillates near the top" for J6; "Self-oscillates from 70 %" for P5; "4-pole oscillates from 93 %" for OB; "Self-oscillates at the very top" for M12; "Self-oscillates from 80 %" for MM; "Self-oscillates from 89 %" for P6 (the thresholds of R-E9).
+   - Envelope: "Attack to <longest attack of that style>, here <attack of that style at the current position>".
+   - LFO: "<lowest rate> to <highest rate>, here <rate of that style at the current position>".
 
 | Label | Reference name | Oscillator | Filter | Envelope | LFO |
 | --- | --- | --- | --- | --- | --- |
-| J8 | Roland Jupiter-8 | Stable VCOs with a little drift | 4-pole low-pass that rings but never howls, with a 2-pole tap | Fast and snappy, up to 6 s attack | 0.03 to 30 Hz, delay up to 4 s |
-| J6 | Roland Juno-6/60 | Perfectly stable DCO, sub locked to the oscillator | 4-pole low-pass that self-oscillates cleanly | Soft slider law, up to 3 s attack | 0.3 to 20 Hz, delay up to 2 s |
-| P5 | Sequential Prophet-5 | Lively VCOs | 4-pole low-pass, thins the bass as resonance rises | Very wide time range, up to 30 s | 0.04 to 20 Hz |
-| OB | Oberheim OB-Xa | Loosely tuned VCOs, wide and fat | 2-pole filter that gets louder with resonance, or 4-pole | Punchy, up to 10 s attack | 0.1 to 20 Hz |
-| M12 | Oberheim Matrix-12 | Auto-tuned VCOs, nearly perfect pitch | 4-pole core with all 15 modes, clean | Computed envelopes with straight attack | 0.05 to 40 Hz, computed |
-| CS | Yamaha CS-80 | Individually tuned voices, clearly uneven | Gentle 2-pole filter, resonance never takes over | Short attack range, long decays | 0.7 to 60 Hz |
-| MM | Moog Memorymoog | Drifting VCOs, strong low end | Ladder filter, saturates when driven | Up to 10 s attack, 20 s decay | 0.1 to 100 Hz |
-| P6 | Korg Polysix | Steady VCO, pulse can close completely | Bright 4-pole low-pass, self-oscillates | Even time range up to 15 s | 0.03 to 50 Hz, delay up to 8 s |
-| PS | Korg PS-3300 | Divider oscillators, octaves locked in phase | 2-pole low-pass with a rough peak, no self-oscillation | Slow and organ-like | 0.1 to 100 Hz |
-
-The popup shows the sentence of the stage it belongs to.
+| J8 | Roland Jupiter-8 | Stable VCOs with a little drift | Rings but never howls, 4-pole with a 2-pole tap | Fast and snappy | Slow to fast, long delay |
+| J6 | Roland Juno-6/60 | Perfectly stable DCO, sub locked to the oscillator | 4-pole, self-oscillates cleanly | Soft slider law | Musical range, short delay |
+| P5 | Sequential Prophet-5 | Lively VCOs | 4-pole, thins the bass as resonance rises | Very wide time range | Slow to fast |
+| OB | Oberheim OB-Xa | Loosely tuned VCOs, wide and fat | 2-pole that gets louder with resonance, or 4-pole | Punchy | Slow to fast |
+| M12 | Oberheim Matrix-12 | Auto-tuned VCOs, nearly perfect pitch | 4-pole core with all 15 modes, clean | Computed, with a straight attack | Computed, very even |
+| CS | Yamaha CS-80 | Individually tuned voices, clearly uneven | Gentle 2-pole, resonance never takes over | Short attacks, long decays | Fast, reaches a growl |
+| MM | Moog Memorymoog | Drifting VCOs, strong low end | Ladder, saturates when driven | Slow and heavy when you want it | Reaches the audio range |
+| P6 | Korg Polysix | Steady VCO, pulse can close completely | Bright 4-pole, self-oscillates | Even time range | Very slow to fast, longest delay |
+| PS | Korg PS-3300 | Divider oscillators, octaves locked in phase | 2-pole with a rough peak, no self-oscillation | Slow and organ-like | Reaches the audio range |
 
 ### 5.6 Save dialog
 
@@ -454,9 +521,9 @@ One control per row of §4.6 except the CC map, plus the read-only paths of the 
 
 ### 5.8 MIDI controllers dialog
 
-A table with one row per CC map entry: controller number, parameter name with layer, the last received value, and Remove. Above it: Learn… (F-8 without a preselected control: the next control touched is the target), Reset to defaults, Clear all. Sorted by controller number.
+Title "MIDI controllers", a Close button. A table with one row per CC map entry: "CC n", the parameter name, "Layer A", "Layer B" or "Patch", the last received value, and Remove. Above it: Learn… (F-8 without a preselected control: the next control touched is the target), Reset to defaults, Clear all. Sorted by controller number; the table scrolls beyond 420 px. Below it the line "Right-click any knob, switch or list to assign a controller. Controllers 1, 4, 11 and 64 have fixed jobs."
 
-- Empty: "No controllers assigned. Right-click any control and choose Learn MIDI controller."
+- Empty: "No controllers assigned."
 
 ### 5.9 Messages
 
@@ -470,7 +537,7 @@ Shown as a modal box with one OK button unless stated.
 | Save over an existing user preset | "A preset named '<name>' already exists." Buttons Replace, Cancel |
 | Delete a user preset | "Delete the preset '<name>'? This cannot be undone." Buttons Delete, Cancel |
 | Save with a factory preset's name | allowed; it creates a user preset of the same name |
-| Init patch, Copy layer, Swap layers, Start from… | no question; the action can be undone (R-U7) |
+| Init patch, Copy layer, Swap layers, Start from one synth, Set all to | no question; the action can be undone (R-U7) |
 | Learn: controller is reserved (R-C1) | status line: "CC <n> is reserved and cannot be assigned." |
 
 ### 5.10 Tuning and About
@@ -480,7 +547,13 @@ Shown as a modal box with one OK button unless stated.
 
 ### 5.11 Context menu of a control
 
-Right-click or Shift+F10 on any control opens: the parameter name and value (disabled header); Enter value…; Reset to default; Learn MIDI controller; Remove MIDI controller (only if assigned, with the number); for a depth control with a curve, the sub-menu Depth curve with the four curves; Copy to other layer (layer parameters only); and, if the parameter is a matrix destination, Add modulation… which opens the Matrix view with the first free slot preset to this destination.
+Right-click or Shift+F10 on any control opens: the parameter name (disabled header); Enter value…; Reset to default; Learn MIDI CC; Remove CC n (only if a controller is assigned); for a depth control with a curve, Depth curve…, which opens the Fader curve dialog (§5.12); Copy to other layer (layer parameters only); and, if the parameter is a matrix destination, Add modulation…, which opens the Matrix view with the first free slot preset to this destination.
+
+### 5.12 Fader curve dialog
+
+Opened by a curve button of the Sound view (§5.3) or by Depth curve… (§5.11). Title "Fader curve: <control name>", a Close button. Four cards in a row: Linear, Soft, Quadratic, Cubic. Each card shows its curve from position 0 to 1, a dot at the control's current position, and below it the depth that this curve gives at that position, in the format of R-U4. The card of the current curve is marked. Clicking a card sets the curve parameter (F-9); the dialog stays open, so that the curves can be compared by ear. Close, Escape or a click outside closes it. Below the cards the line "The fader stays at <ten times the position, one decimal> of 10. The depth changes."
+
+The three curve buttons read "Curve: <name>" (`osc.lfoCurve`) and "LFO curve: <name>" (`flt.lfoCurve`, `amp.lfoCurve`). `vib.curve` has no button; its dialog opens from the context menu of any of the three vibrato depth knobs. The matrix rows have a plain selector for their curve.
 
 ## 6. Flows
 
@@ -490,17 +563,17 @@ Right-click or Shift+F10 on any control opens: the parameter name and value (dis
 
 **F-3 Save a preset.** 1. Save opens the Save dialog. 2. Save writes the file. If a user preset with the same file name exists, the Replace question appears; Cancel returns to the dialog with the fields kept. 3. On success the dialog closes, the browser list is refreshed and the modified mark disappears. On a write error the message appears and the dialog stays open. Cancel or Escape closes the dialog without saving.
 
-**F-4 Start from a recipe.** 1. "Start from…" opens a popup with the nine recipes, labelled as in §5.5 with the reference name. 2. Choosing one loads the recipe's layer settings (Appendix A) into the selected layer only: all layer parameters of that layer are set to the recipe's values. For the CS recipe, which uses both layers, both layers and `p.keyMode` are set. 3. The patch name does not change; the modified mark appears. Escape closes the popup without change.
+**F-4 Start from one synth.** 1. The player presses one of the nine buttons of "Start from one synth" on the Play view (§5.2). 2. The recipe of that synth (Appendix A) is loaded into the selected layer only: all layer parameters of that layer are set to the recipe's values. For the CS recipe, which uses both layers, both layers and `p.keyMode` are set. 3. The patch name does not change; the modified mark appears. No question is asked; the action is one undo step.
 
-**F-5 Change a style.** 1. The player opens the style chooser of a stage and picks a card, or picks a style in All styles (§5.3), which does the same for every stage of the layer at once. 2. The style parameter changes at the next control step. No other parameter changes. Sounding voices keep sounding under the new laws without a restart (R-E5, R-E9, R-E11). 3. Controls that the new style makes ineffective are dimmed; values shown in units (times, frequencies) are recomputed.
+**F-5 Change a style.** 1. The player opens the character chooser of a stage (§5.5) and picks a card, or presses a Set all button (§5.3). A Set all button performs All styles: it sets `osc{1…3}.style`, `flt.style`, `env{1…5}.style` and `lfo{1…5}.style` of the selected layer to that style and the effect chain to that synth's effects (R-E18, last table), as one undo step, and changes nothing else. 2. The style parameters change at the next control step. No other parameter changes. Sounding voices keep sounding under the new laws without a restart (R-E5, R-E9, R-E11). 3. Controls that the new style makes ineffective are dimmed; values shown in units (times, frequencies), the drawings and the info lines are recomputed.
 
 **F-6 Assign modulation by dragging.** 1. The player clicks a source chip; it lights, and every control that is a matrix destination shows a ring. 2. The player drags vertically on a destination control. If a slot with this source and destination exists, its amount is edited; otherwise the first slot with Source None is taken, set to this source and destination with curve Linear, and its amount follows the drag. The control's own value does not move. 3. Releasing ends the gesture as one undo step. An amount of exactly 0 at release clears a slot that this gesture created. 4. Clicking the chip again, clicking empty space or pressing Escape leaves assign mode. If all 20 slots are in use, the status line shows "All 20 slots are in use." and nothing changes.
 
 **F-7 Edit the matrix.** In the Matrix view the player sets Source, Destination, Amount and Curve of a row directly. Clear sets the row to None, None, 0, Linear. Two rows can have the same source and destination; their effects add.
 
-**F-8 Learn a MIDI controller.** 1. The player chooses Learn MIDI controller on a control. The control pulses and the status line shows "Move a controller…". 2. The first controller message with a number that is not reserved creates the entry (controller, parameter) and ends learning. An existing entry for that controller number is replaced; several controllers can drive the same parameter. 3. Escape, a click elsewhere, or 30 s without a message ends learning without change.
+**F-8 Learn a MIDI controller.** 1. The player chooses Learn MIDI CC on a control. The control pulses and the status line shows "Move a controller…". 2. The first controller message with a number that is not reserved creates the entry (controller, parameter) and ends learning. An existing entry for that controller number is replaced; several controllers can drive the same parameter. 3. Escape, a click elsewhere, or 30 s without a message ends learning without change.
 
-**F-9 Change a depth curve.** 1. The player picks a curve in the context menu of a depth control or in a matrix row. 2. The curve parameter changes; the control's position stays where it is and the sounding depth changes to the new law (R-M3). The value shown in the status line is recomputed.
+**F-9 Change a depth curve.** 1. The player opens the Fader curve dialog (§5.12) and clicks a card, or picks a curve in a matrix row. 2. The curve parameter changes; the control's position stays where it is and the sounding depth changes to the new law (R-M3). The curve button, the cards of the dialog and the value in the status line are recomputed.
 
 **F-10 Learn a chord.** 1. The player presses Learn chord; the button lights. 2. The player presses 1 to 8 keys. When all keys are up again, the pressed notes, as semitone offsets from the lowest, become the layer's chord; `voice.chord` switches on and the button goes dark. More than 8 keys: the 8 lowest count. 3. Pressing the button again before any key cancels.
 
@@ -510,7 +583,9 @@ Right-click or Shift+F10 on any control opens: the parameter name and value (dis
 
 **F-13 Import and export.** Import preset… opens a file chooser for `.polysub` files and loads the chosen file as in F-2 without copying it to the preset folder. Dropping one `.polysub` file on the editor does the same; dropping several loads the first. Export preset… opens a save chooser and writes the current patch to the chosen path.
 
-**F-14 Keyboard operation.** Tab and Shift+Tab move the focus through all controls of the current view in reading order, then the header. The keys of R-U2 change the focused control. Ctrl/Cmd+1, 2, 3 select the views, Ctrl/Cmd+L toggles the layer, Ctrl/Cmd+S saves, Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z undo and redo. Every action of this spec can be reached without a pointing device; drag assignment has the keyboard equivalent "Add modulation…" of §5.11.
+**F-14 Keyboard operation.** Tab and Shift+Tab move the focus through all controls of the current view in reading order, then the header. The keys of R-U2 change the focused control. Ctrl/Cmd+1, 2, 3 select the views, Ctrl/Cmd+L toggles the layer, Ctrl/Cmd+S saves, Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z undo and redo. Every action of this spec can be reached without a pointing device; drag assignment has the keyboard equivalent "Add modulation…" of §5.11. The handles of the envelope drawings and of the filter display are not in the Tab order, because the knobs beside them set the same parameters; the tracking points are, and are operated like knobs (R-U2).
+
+**F-15 Shape a sound in a drawing.** 1. The player presses a handle of an envelope drawing, of the filter display or of a tracking drawing (R-U10) and drags. 2. The parameters of that handle follow the pointer; their knobs turn with it; a tooltip next to the handle and the status line show the values; in an envelope drawing the dashed limit line appears. 3. Releasing ends the gesture as one undo step. A press and release without movement changes nothing and creates no undo step.
 
 ## 7. Rules
 
@@ -927,17 +1002,17 @@ The 47 destinations of the Matrix-12 (OM p.143–146) are all present; Pitch, Su
 
 ### 7.5 Interface
 
-**R-U1 One control per parameter.** Every parameter of §4.2 and §4.3 has exactly one control, in the panel named in §4 and §5. Continuous parameters are knobs (in the header and the matrix: horizontal sliders); `CHOICE` parameters are selectors (two or three choices: a segmented switch; more: a drop-down list); `SW` parameters are toggle buttons; `INT` parameters are steppers with a number. Each control has a visible label.
+**R-U1 One control per parameter.** Every parameter of §4.2 and §4.3 has exactly one control, in the place named in §4 and §5. Continuous parameters are knobs (in the matrix: horizontal sliders); `CHOICE` parameters are selectors (two or three choices: a multi-way switch; more: a drop-down list); `SW` parameters are toggle buttons; `INT` parameters are knobs that step in whole numbers. Each control has a visible label. Where §5 names another form (the mode buttons and multi-way switches of the arpeggiator, the Free/Synced switches, the waveform buttons with icons, the character selectors, the curve buttons and the Fader curve dialog, the tracking points), §5 holds. The envelope and filter handles of R-U10 are a second way to set parameters that have their own knob. The Routing button, the page switches and the selected tab are display states of the instance, not parameters.
 
 **R-U2 Operating a control.**
 
 - Knob or slider: dragging 200 px moves the position from 0 to 1 (vertical for knobs); with Shift held 2,000 px. The mouse wheel changes the position by 0.01 per notch, with Shift by 0.001. A double click sets the default. With keyboard focus: Up/Right +0.01, Down/Left −0.01, with Shift ±0.001, Page Up/Down ±0.1, Home and End the ends, Delete the default, Enter opens "Enter value…".
 - "Enter value…" accepts a number in the unit the control shows (Hz, kHz, ms, s, cents, semitones, octaves, %, dB) and sets the nearest position; an unreadable entry leaves the value unchanged.
-- Selectors and steppers: a click opens the list or steps; Up/Down change the choice; the mouse wheel steps.
+- Selectors: a click opens the list, a click on a position of a multi-way switch selects it; Up/Down change the choice; the mouse wheel steps.
 - Toggle buttons: click or Space.
 - Every gesture is one host gesture (begin, changes, end) and one undo step.
 
-**R-U3 Styles never change the set of controls.** No control appears, disappears or moves when a style or a mode changes, and no position changes. Controls without effect are dimmed and stay operable (§5.3).
+**R-U3 Styles never change the set of controls.** No control appears, disappears or moves when a style or a filter mode changes, and no position changes. Controls without effect are dimmed and stay operable (§5.3). The only controls that come and go with a setting are the header knobs Split and A/B (§5.1). Routing (§5.3) swaps the waveform drawings of the oscillator columns for the routing switches at the player's request; it depends on no parameter.
 
 **R-U4 Value display.** The status line shows the value in engine units, computed with the current style and curve: times in ms below 1 s and in s above, with three significant digits; frequencies in Hz below 1 kHz and kHz above; depths in cents below 100 cents and in semitones above; ratios in %.
 
@@ -948,6 +1023,26 @@ The 47 destinations of the Matrix-12 (OM p.143–146) are all present; Pitch, Su
 **R-U7 Undo.** The plugin keeps the last 100 undo steps per instance: control gestures made in the editor, matrix assignments, preset loads, recipe loads, Init, Copy and Swap layer, chord learning. Parameter changes from the host or from MIDI controllers are not undo steps. Undo and Redo restore the affected values and report them to the host as parameter changes. A new step clears the redo list. The history is not saved in the state.
 
 **R-U8 Modified mark.** The patch counts as modified from the first change of any parameter or patch datum after a load or save, whatever the origin of the change, until the next load or successful save.
+
+**R-U9 Character chooser.** Every style parameter is operated through the character selector and the chooser of §5.5. The drawings and the fact lines on the cards are computed from the same tables as the engine (R-E5, R-E9, R-E11, R-E12) and from the layer's current positions, not from numbers of their own. Opening the chooser changes nothing; picking a card changes only that style parameter.
+
+**R-U10 Drawings with handles.** The envelope drawings, the filter response display and the tracking drawings carry handles that are dragged with the pointer.
+
+- *All handles.* A handle is a circle of 6 px radius (8 px while dragged) with a hit area of at least 24 × 24 px. On the press the handle keeps its offset from the pointer; parameters change only when the pointer moves. A drag is one host gesture (begin at the first change, end at the release) for each parameter it changes, and one undo step in total. While the pointer is on a handle or drags it, the status line shows the handle's text; during the drag the same text stands next to the handle inside the drawing. Values are clamped to positions 0 to 1.
+- *Envelope drawing.* It shows the output of R-E11 for the current positions and the current style, without modulation: a level axis with the base line at output 0, the top line at output 1 and a lower band down to output −1 for a negative start level; and a time axis on which a segment of t seconds is `c·∛t` px wide, with the same c for delay, attack, decay and release, so that 10 ms and 10 s are both visible. c is the largest value up to 76 px (at a drawing width of 588 px, in proportion at other widths) with which the shape fits the drawing. The sustain plateau has a fixed width and stands for no time; in the mode DADR there is none. While a handle is dragged c is frozen, so the picture does not rescale under the pointer; it is fitted again at the release.
+
+  | Handle | Sits at | Sideways sets | Up and down sets | Text |
+  | --- | --- | --- | --- | --- |
+  | Start | the end of the delay, at the start level | `env{n}.delay` | `env{n}.init`: `clamp(−o/max(amp, 0.05), 0, 1)` | "Delay <value> · Start <value>" |
+  | Peak | the end of the attack | `env{n}.attack` | `env{n}.amp`: `clamp(o, 0, 1)` | "Attack <value> · Peak <value>" |
+  | Corner | the end of the decay, at the sustain level | `env{n}.decay` | `env{n}.sustain`: `clamp((o/max(amp, 0.02) + I)/(1 + I), 0, 1)`, I = `env{n}.init` | "Decay <value> · Sustain <value>" |
+  | End | the end of the release | `env{n}.release` | nothing | "Release <value>" |
+
+  o is the output level under the handle. Sideways, the width w of the handle's segment gives the time `(w/c)³` s, and the parameter is set to the position at which its law, with the envelope's current style, gives that time. While a handle is dragged, a dashed vertical line with the caption "<label> limit" (for example "CS limit") marks where the handle's segment ends at position 1, if that lies inside the drawing. The Start handle is drawn filled when the envelope's style is M12 or CS and hollow for the other seven; when hollow, its status text ends with " (added by PolySub, not on the original <label>)". The other three handles are always filled, in the envelope's source colour.
+- *Filter response display.* The filter handle sits at the cutoff position across the width (position 0 at the left edge, 1 at the right, which equals the frequency axis) and at the resonance position between the lower limit (0) and the upper limit (1) of its travel; dragging it sets `flt.cutoff` and `flt.reso`. Its text is "Cutoff <value> · Resonance <value>", followed on hover by ". Drag sideways for cutoff, up for resonance." The high-pass handle sits at the frequency of `hpf.cutoff` on the same axis (at the left edge for frequencies below 20 Hz) and, at 12 dB, at the height of `hpf.reso`, otherwise on the lower limit; dragging it sideways sets `hpf.cutoff` (to position 0 when it reaches the left edge), and at 12 dB dragging it up and down sets `hpf.reso`. Its text is "High-pass <value>", at 12 dB followed by " · Resonance <value>", and on hover by ". Drag sideways."
+- *Tracking drawings.* The five points of a tracking generator stand at five fixed, evenly spaced horizontal places. Dragging a point up and down sets `trk{n}.p{j}`. The points are the controls of these parameters (R-U1): they take keyboard focus and the keys of R-U2, the context menu of §5.11, and show their name and value in the status line.
+
+**R-U11 Derived texts and drawings.** These parts of the interface are computed from parameters and patch data, store nothing of their own, and follow every change within 50 ms (R-U5): the text and the lit button of the Set all row; the use captions and info lines of the envelope and LFO boxes; the waveform, envelope, LFO, filter, delay-repeat and cross-mod drawings; the cross-mod sentence; the resulting delay time; the "(plays as …)" entries of the filter mode list; the chips of the modulation strip and their counts; the dots and rings on destination controls; "n of 20 in use" and "Set on the panel" in the Matrix view; the character summary of the browser rows and the layer summary of the Play view; the note-order drawing and its caption.
 
 ### 7.6 Presets and state
 
@@ -1040,7 +1135,7 @@ Set through the template's variables before the first build and never changed af
 
 ### 9.5 Accessibility
 
-Full keyboard operation (F-14) with a visible focus ring; every control exposes its name and value text through the platform accessibility interface of JUCE; text contrast at least 4.5:1 against its background; every control is at least 24 × 24 px at 100 % scale; no information is carried by colour alone (source dots also show the source's initial letters in the tooltip and in the Matrix view).
+Full keyboard operation (F-14) with a visible focus ring (the envelope and filter handles are the one exception: their parameters are reached through the knobs); every control exposes its name and value text through the platform accessibility interface of JUCE; text contrast at least 4.5:1 against its background; every control is at least 24 × 24 px at 100 % scale; no information is carried by colour alone (source dots also show the source's initial letters in the tooltip and in the Matrix view).
 
 ### 9.6 Licences and other
 
@@ -1053,22 +1148,26 @@ None. The plugin uses no online service and needs no credentials. The host is th
 
 ## 11. Visual direction
 
-- **Basis:** the clickable draft "PolySub – Oberfläche" (three views, signal path from left to right, modulation strip, dark panel). The interface is flat and calm: no photo-realistic hardware, no wood, no screws.
-- **Colours** (theme Standard, as named theme values, R-U6): window `#16191a`, panel `#232728`, raised element `#33383a`, line `#45494b`, text `#f1efe9`, secondary text `#b9bcb8`, accent `#17666f`, accent highlight `#8fd6dd`, warning (clip mark) `#ff9350`.
-- **Source colours** on chips, dots and rings: Env 1 `#ff9350`, Env 2 `#62c9ff`, Env 3–5 `#ffb98a`, LFO 1 `#cbe14e`, LFO 2 `#ff8dc0`, LFO 3–5 `#e3ee9a`, Velocity and Release velocity `#bca8ff`, Pressure `#ffd75e`, Mod wheel, Bend and Pedals `#6be3b9`, Key, Lag, Tracks, Ramps and Vibrato `#8fd6dd`.
+- **Basis:** the clickable mockup approved by the owner (§5): three views, the signal path from left to right, the tab area and the modulation strip below it, a dark panel. The interface is flat and calm: no photo-realistic hardware, no wood, no screws.
+- **Colours** (theme Standard, as named theme values, R-U6): window `#16191a`, panel `#232728`, inset (drawings, switch troughs) `#191c1d`, raised element `#33383a`, chip `#2d3234`, line `#45494b`, text `#f1efe9`, secondary text `#b9bcb8`, accent `#17666f`, accent highlight `#8fd6dd`, warning (clip mark) `#ff9350`.
+- **Source colours** on chips, dots, rings and on the envelope and LFO drawings: Env 1 `#ff9350`, Env 2 `#62c9ff`, Env 3–5 `#ffb98a`, LFO 1 `#cbe14e`, LFO 2 `#ff8dc0`, LFO 3–5 `#e3ee9a`, Velocity and Release velocity `#bca8ff`, Pressure `#ffd75e`, Mod wheel, Bend and Pedals `#6be3b9`, Key, Lag, Tracks, Ramps and Vibrato `#8fd6dd`.
 - **Type:** Barlow Semi Condensed (SIL Open Font License), bundled; labels 12 px, values 13 px, headings 15 px at 100 % scale.
-- **Controls:** knobs are a ring with a pointer line and a value arc; the arc of a bipolar control starts at 12 o'clock. Style choosers look different from ordinary selectors: a filled accent button with the style label, so that the nine-way character choice is recognisable at a glance in every panel.
+- **Controls:** knobs are a ring with a pointer line and a value arc; the arc of a bipolar control starts at 12 o'clock. Character selectors look different from ordinary selectors: a filled accent button with the style label and a small arrow, so that the nine-way choice is recognisable at a glance in every panel. Waveforms are chosen with icon buttons. Drawings stand on the inset colour; their handles are circles in the drawing's colour, hollow for the Start handle of an envelope whose reference has no such control (R-U10). Dimmed controls are drawn at 42 % opacity.
 - **Tone of text:** short, plain, musician's words ("Cutoff", "Resonance", "Glide"), sentence case, no jargon from circuit design.
 
-**What changes against the clickable draft.**
+**What the approved mockup changed against the first clickable draft.**
 
-1. The header badge "Original / Free" and the chooser for a whole model are gone. In their place every stage has its own style chooser, and the Sound view has the All styles selector.
-2. Style labels are the short codes J8 to PS with the reference named in the chooser, not city-and-year names.
-3. The effects panel no longer has one selector (Off/Chorus/Ensemble/Phaser/Flanger/Resonator). It has five boxes: ring modulator, resonators, two effect slots with named effects, and the delay. There is no flanger.
-4. The top area of the Sound view holds oscillators, filters and amplifier; envelopes, LFOs, cross-modulation, effects, performance, voice settings and modifiers are tabs below it, because five envelopes and five LFOs do not fit a single row.
-5. The modulation strip shows all 27 sources, not seven.
-6. All labels are English.
-7. Unchanged: the three views Play, Sound and Matrix, layers A and B, the eight macros with their names, the preset search by name and category, assign-by-drag with rings and dots.
+1. The header badge "Original / Free" and the chooser for a whole model are gone. Every stage has its own character selector, and the Sound view has the row "Set all to" with nine buttons.
+2. The labels are the short codes J8 to PS with the reference named in the chooser, not city-and-year names. The interface says "character".
+3. The top area of the Sound view holds oscillators, filters and amplifier. Envelopes, LFOs, effects, cross-modulation, performance, voice settings and modifiers are tabs below it; envelopes and LFOs are shown two at a time.
+4. The effects are five boxes: ring modulator, resonators, two effect slots with named effects, and the delay with a drawing of its repeats. There is no flanger and no reverb.
+5. The modulation strip shows eight main sources, the sources in use, and the rest behind "n more".
+6. The cards of the chooser draw what each character does with the current settings.
+7. The envelope, filter and tracking drawings have handles that are dragged.
+8. The curve of an LFO depth has a visible button and a dialog that shows the four curves with the resulting depth.
+9. The Play view has "Start from one synth" as nine buttons, a summary of the selected layer, and a drawing of the arpeggiator's note order.
+10. All labels are English.
+11. Unchanged: the three views Play, Sound and Matrix, layers A and B, the eight macros with their names, the preset search, assign-by-drag with rings and dots.
 
 ## 12. Out of scope
 
@@ -1208,16 +1307,29 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 
 | ID | Criterion |
 | --- | --- |
-| AC-U1.1 | Given the editor, when every view and tab (and both envelope and LFO selectors' positions) is visited, then every parameter ID has exactly one control, in the panel named in §5, fully inside the 1280 × 800 area, at least 24 × 24 px, with a label |
+| AC-U1.1 | Given the editor, when every view and tab is visited (all three pages of Envelopes and LFOs, Routing off and on, the key modes Single, Layer and Split, the Tuning and Fader curve dialogs), then every parameter ID has exactly one control (for `trk{n}.p{j}` its point, for the curve parameters the control named in §5.12), in the place named in §4 and §5, fully inside the 1280 × 800 area, at least 24 × 24 px, with a label; and the areas of the measurement table in §5 have their sizes within ± 8 px |
 | AC-U2.1 | Given a knob at position 0.5: a 100 px upward drag gives 1.0; with Shift 0.55; a wheel notch +0.01; a double click the default; Page Up +0.1; "Enter value…" with "440 Hz" on `flt.cutoff` sets 440 Hz; an unreadable entry changes nothing; each gesture sends one begin and one end to the host |
 | AC-U3.1 | Given the Sound view, when every style selector and `flt.mode` is stepped through all its values, then the number, IDs and bounds of all controls and the positions of all other parameters stay the same |
 | AC-U3.2 | Given `hpf.mode` 6 dB, then `hpf.reso` is drawn dimmed and still changes when operated |
+| AC-U3.3 | Given the key mode Single, then the header shows neither Split nor A/B; in Layer it shows A/B; in Split it shows both; with Routing lit each oscillator column shows its routing switches in place of its waveform drawing and all other controls keep their bounds |
 | AC-U4.1 | Given `env1.attack` at position 0.5, then the status line shows the time of the envelope's current style (77.5 ms for J8, 31.6 ms for CS) and changes when the style changes |
 | AC-U5.1 | Given the open editor, when the host changes a parameter, then its control shows the new value within 50 ms; with Animations off no control pulses |
 | AC-U6.1 | Given the source code, then no colour, font size or line width literal appears in interface code outside the theme table (checked by a script in CI) |
 | AC-U7.1 | Given three control gestures, a preset load and a matrix assignment, then five Undo steps restore the starting state exactly and five Redo steps the end state; a host automation change creates no undo step; after 101 steps the first cannot be undone |
 | AC-U8.1 | Given a loaded preset, when any parameter changes (by control, host or controller), then the header shows the modified mark; after Save it is gone |
-| AC-U9.1 | Given the style chooser of each stage, then it shows nine cards with the labels, reference names and that stage's sentences of §5.5, and the All styles selector shows "Mixed" as soon as one stage differs |
+| AC-U9.1 | Given the character chooser of each of the 14 stages, then it is titled "<stage> character", shows nine cards in the order of §5.5 with the labels, reference names, that stage's sentences and fact lines, a drawing on filter, envelope and LFO cards and none on oscillator cards, and the footer line of §5.5; opening and closing it without a pick changes no parameter |
+| AC-U9.2 | Given `env1.attack` at position 0.5, then the J8 card of the Env 1 chooser reads "Attack to 6.00 s, here 77.5 ms" and the CS card "Attack to 1.00 s, here 31.6 ms"; the drawing of each filter card equals the response display of §5.3 computed with that card's style and the current positions |
+| AC-U10.1 | Given Envelope 2 with style J8, when the Peak handle is dragged 20 px to the left and 10 px down, then only `env2.attack` and `env2.amp` change and both decrease, their knobs show the new values, the host receives one begin and one end gesture for each of the two parameters, and one Undo restores both; a press and release without movement changes nothing and creates no undo step |
+| AC-U10.2 | Given a drag of the Corner handle to the right, then the Peak handle keeps its place during the drag (the time scale is frozen), a dashed line captioned "J8 limit" appears where the decay segment ends at position 1 if that lies inside the drawing, `env2.decay` stops at position 1 when the pointer goes beyond it, and after the release the shape again fits the drawing |
+| AC-U10.3 | Given each handle of an envelope with any of the nine styles, random positions and `env.amp` at 0.2 or more, when the handle is dragged by (+15 px, −8 px) and back by (−15 px, +8 px) in one gesture, then every position is within 0.005 of its start; the Start handle is filled for M12 and CS and hollow for the other seven, and its status text then ends with "(added by PolySub, not on the original <label>)" |
+| AC-U10.4 | Given the filter display, when the filter handle is dragged to the horizontal centre and to its upper limit, then `flt.cutoff` is at position 0.5 (632 Hz) and `flt.reso` at 1; when the high-pass handle is dragged at 6 dB, then only `hpf.cutoff` changes; at 12 dB dragging it up changes `hpf.reso`; at the left edge `hpf.cutoff` is at position 0 |
+| AC-U10.5 | Given Track 2, when its third point is dragged to the top, then `trk2.p3` is 1 and no other parameter changes; with keyboard focus on the point, Up raises it by 0.01 and Shift+F10 opens its context menu |
+| AC-U11.1 | Given the factory bank, then the browser row of `J6 Pure` shows "all J6", a hybrid shows its distinct labels in the order of §5.2, and the search text "ob" lists exactly the presets whose name, author, comment or character summary contain it |
+| AC-U11.2 | Given a layer whose 14 stages are J6, then the Set all row reads "Characters: All Juno-6/60" and J6 is lit; after `lfo3.style` changes to P5 it reads "Characters: Mixed" and no button is lit; the change shows within 50 ms |
+| AC-U11.3 | Given the arpeggiator list C4, E4, G4 and range 1: Up/Down exclusive draws 8 bars for two cycles of C E G E with the caption "Your keys, 4 steps, then repeats"; Up/Down inclusive draws 12 bars with "6 steps"; Random ends the caption with ", random order"; with an empty list the caption starts "Example C E G" |
+| AC-U11.4 | Given `dly.sync` Synced, 1/8, Dotted at 120 BPM, then the Delay box shows "375 ms at 120 BPM"; given `flt.style` CS and `flt.mode` LP4, then the mode list reads "LP4 (plays as LP2)" and the display shows "CS plays this as LP2" |
+| AC-U11.5 | Given a layer whose slots use only Ramp 2 and LFO 4, then the strip shows Env 1, Env 2, LFO 1, LFO 2, Velocity, Pressure, Mod wheel, Key, Ramp 2, LFO 4 and the button "17 more", and the chips of Ramp 2 and LFO 4 show their counts |
+| AC-U11.6 | Given `flt.envSrc` Env 2 and `amp.envMode` Env 2, then Envelope 1 is captioned "Free source" and Envelope 2 "Filter and amp"; with `amp.envMode` Gate, Envelope 2 is captioned "Filter" |
 
 ### 13.7 Presets and state
 
@@ -1236,17 +1348,19 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-F1.1 | Given no settings file and no preset folder, when the editor opens, then it shows Init, layer A, the Play view and the full list; nothing is written to disk; a note sounds |
 | AC-F2.1 | Given a held chord, when a preset is selected, then the old sound ends within 10 ms, the name changes, no key sounds until pressed again, and Undo restores the previous patch |
 | AC-F3.1 | Given the Save dialog: an empty name disables Save; an existing name asks to replace; Cancel keeps the old file; a write-protected folder shows the message and keeps the dialog open |
-| AC-F4.1 | Given layer B selected, when the recipe P5 is chosen in "Start from…", then every `b.` parameter equals Appendix A.3, `a.` parameters are unchanged and the name is unchanged; the CS recipe sets both layers and Key mode Layer |
+| AC-F4.1 | Given layer B selected, when the button P5 of "Start from one synth" is pressed, then every `b.` parameter equals Appendix A.3, `a.` parameters are unchanged and the name is unchanged; the button CS sets both layers and Key mode Layer; one Undo restores the patch |
 | AC-F5.1 | Given a held note, when a style card is clicked, then only that style parameter changes and the note keeps sounding |
+| AC-F5.2 | Given a layer with mixed styles and a held note, when the Set all button CS is pressed, then its 14 style parameters are CS, the effect chain equals the CS row of the table in R-E18, no other parameter has changed, the note keeps sounding, and one Undo restores all of it |
 | AC-F6.1 | Given assign mode for LFO 2, when the Cutoff knob is dragged up by 50 px, then the first free slot holds LFO 2, Cutoff, amount +0.25, Linear, the cutoff position is unchanged and the knob shows a ring and a dot; a drag back to 0 clears the slot; with 20 used slots the status line shows the message |
 | AC-F7.1 | Given the Matrix view, when a row is edited and cleared, then the parameters follow and the cleared row is None, None, 0, Linear |
 | AC-F8.1 | Given Learn on `a.amp.pan`, when controller 20 arrives, then the map holds (20, `a.amp.pan`) and the dialog lists it; Escape or 30 s without a message ends learning unchanged |
-| AC-F9.1 | Given `osc.lfoDepth` at 0.5 with Cubic, when Quadratic is chosen in its context menu, then the position is still 0.5 and the status line changes from 150 to 300 cents |
+| AC-F9.1 | Given `osc.lfoDepth` at 0.5 with Cubic, when the button "Curve: Cubic" is pressed and the card Quadratic is clicked, then the position is still 0.5, the depth changes from 150 to 300 cents, the button reads "Curve: Quadratic", the dialog stays open with the line "The fader stays at 5.0 of 10. The depth changes." and its four cards show the depths 600, 424.3, 300 and 150 cents in the format of R-U4; the same dialog opens from "Depth curve…" on `vib.wheel` and then sets `vib.curve` |
 | AC-F10.1 | Given Learn chord, when keys 60, 63, 67 are pressed and released, then the chord is 0, 3, 7 and `voice.chord` is on |
 | AC-F11.1 | Given different layers, then Copy A to B makes all `b.` parameters equal `a.`, Swap exchanges them, Init loads Init, and each is one undo step |
 | AC-F12.1 | Given a user preset, then Rename changes its file name and list entry, and Delete removes the file after the question; a factory row has neither command |
 | AC-F13.1 | Given a `.polysub` file dropped on the editor, then it loads without being copied to the preset folder; Export writes a file that loads to the same patch |
 | AC-F14.1 | Given only the keyboard, then Tab reaches every control of every view, the shortcuts of F-14 work, and a modulation can be assigned through "Add modulation…" |
+| AC-F15.1 | Given the filter handle is dragged, then during the drag the Cutoff and Resonance knobs turn with it and the status line reads "Cutoff <value> · Resonance <value>"; after the release one Undo restores both parameters |
 
 ### 13.9 Style combinations and pure combinations
 
@@ -1272,7 +1386,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-N5.1 | Given every control, then the accessibility interface reports its name and its value text |
 | AC-N6.1 | Given any parameter driven to random values every block for 60 s with 32 voices, including styles, modes and effect types, then the output stays finite and within ±1.0 |
 
-Traceability: R-E1–E21 → AC-E1–E21; R-M1–M3 → AC-M; R-A1, R-A2 → AC-A; R-C1–C7 → AC-C; R-U1–U8 → AC-U1–U8 (R-U3 also AC-X); R-P1–P4 → AC-P; F-1–F-14 → AC-F1–F14; §4 → AC-D; §9 → AC-N.
+Traceability: R-E1–E21 → AC-E1–E21; R-M1–M3 → AC-M; R-A1, R-A2 → AC-A; R-C1–C7 → AC-C; R-U1–U11 → AC-U1–U11 (R-U3 also AC-X); R-P1–P4 → AC-P; F-1–F-15 → AC-F1–F15; §4 → AC-D; §9 → AC-N.
 
 ## 14. Implementer's latitude
 
@@ -1285,7 +1399,7 @@ Free to decide, as long as every acceptance criterion holds:
 - **Math functions:** own approximations of `tanh`, `exp2`, `sin` and others, as long as the pitch and response tolerances hold.
 - **SIMD beyond the minimum:** wider groups, run-time selection of AVX2, layout of voice data. Extra audio threads are not allowed.
 - **Envelope and LFO stepping:** closed-form steps or per-sample integration, within the time tolerances.
-- **Layout inside the areas of §5:** exact positions, sizes and spacing of controls within their panel, the drawing of knobs and selectors within §11, icons, pointer shapes, the look of pulses and fades.
+- **Layout inside the areas of §5:** exact positions and spacing of controls within their panel, as close to the approved mockup as the measurements of §5 and the completeness rule R-U1 allow, the drawing of knobs and selectors within §11, icons, pointer shapes, the look of pulses and fades.
 - **Texts not given here:** tooltips of ordinary controls, hint lines, the wording of the two notices in the browser beyond the quoted ones.
 - **Tests:** how each criterion is automated, test data and helper tools.
 - **Order of work** and the content of PLAN.md.
@@ -1457,7 +1571,7 @@ None of these is built unless the owner moves it into scope before the build sta
 | Feature | Status |
 | --- | --- |
 | Step sequencer | Taken out of the first version by the owner; a candidate for a later one |
-| Dragging the envelope points in the envelope drawing, and cutoff and resonance in the filter display | Wanted by the owner, not necessarily in the first version. The drawings of §5.3 are read-only in this spec. Adding it later changes no parameter |
+| Dragging the envelope points in the envelope drawing, and cutoff and resonance in the filter display | Now in the first version (R-U10), because the owner approved the mockup that has it. It adds no parameter, so taking it out again changes nothing else |
 | Colour themes and alternative control looks | Later option; prepared by R-U6 |
 | Web version | Later; prepared by the JUCE-free engine library (§9.4) |
 | More arpeggiator modes (as played, first-to-last) | Left out by the owner |
@@ -1479,4 +1593,4 @@ Project files, read for this spec. Page numbers are PDF pages unless marked "pri
 | Polysix | Owner's manual; Service manual | OM whole; SM p.2, 6–9 |
 | PS-3300 | Owner's manual (Japanese/English); PS-3200 service notes; schematics | OM p.13–28, 44 (specifications); schematics p.2, 8, 11–14 |
 
-Further inputs: the owner's decisions in the project chat of 25 December 2026; the findings document "Service Manuals der sieben Referenzmodelle"; the clickable draft "PolySub – Oberfläche"; the feature table of 66 synths; the specs of the owner's VSX-8 and VJN6 for control laws that proved right there (no code was taken). Most service manuals are scans of schematics; where a value could not be read from them it is tagged D or LIT in the rules.
+Further inputs: the owner's decisions in the project chat of 25 December 2026; the findings document "Service Manuals der sieben Referenzmodelle"; the first clickable draft "PolySub – Oberfläche" and the approved clickable mockup (https://claude.ai/artifact/RTR7SrvjqabyWCgJBwAEM8); the feature table of 66 synths; the specs of the owner's VSX-8 and VJN6 for control laws that proved right there (no code was taken). Most service manuals are scans of schematics; where a value could not be read from them it is tagged D or LIT in the rules.
