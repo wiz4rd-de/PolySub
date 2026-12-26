@@ -43,7 +43,7 @@ the simplest behaviour that fits the spec where the spec leaves room.
 
 ## Interface
 
-30. **Names of the keys** (§5.2): the spec calls the keyboard "C1 to C6 (notes 36 to 96)" and also says that C4 is note 60. Both cannot hold. The notes 36 to 96 count, so the keys are labelled C2 to C7. The computer keyboard stays within the notes 12 to 96.
+30. **Names of the keys** (§5.2): the first version of the spec called the keyboard "C1 to C6 (notes 36 to 96)" and also said that C4 is note 60. Both cannot hold. The notes 36 to 96 count, so the keys are labelled C2 to C7. The computer keyboard stays within the notes 12 to 96.
 31. **Mode buttons of the arpeggiator** (§5.2) are too narrow for the full names. They read "Up", "Down", "Up/Dn ex", "Up/Dn in" and "Random"; the tooltip and the accessible name are complete.
 32. **"—" in the matrix lists** stands for None (§5.4).
 33. **Height of the drawn waveform** (§5.3): the sum of several waveforms is divided by their number, so that it always fits. The engine is not affected.
@@ -64,3 +64,10 @@ the simplest behaviour that fits the spec where the spec leaves room.
 ## Size of the window
 
 44. **Zoom of the desktop** (§5): JUCE follows macOS, Windows and the whole factors of GNOME. The rest on Linux is read from the resource `Xft.dpi`, or else from the XSETTINGS entry `Xft/DPI`, once per second while an editor is open. The setting for large text in GNOME is part of that number and enlarges the editor as well. A host that reports the scale 1 does not count as having decided, because many report it whatever the desktop is set to.
+
+## Filter section
+
+45. **Names and labels of the filter modes** (R-E9, §4.5): preset files and `docs/PARAMETERS.md` keep the short labels ("LP4"), so that existing presets load unchanged. The interface and the host show the spelled-out names. "Enter value…" and text typed in the host accept both.
+46. **Keys and mouse wheel on the mode list** (§5.3) step through the modes in the order of the list. While a character plays the closest mode, they start from the mode that is heard, because that is the one shown.
+47. **"Envelope from"** (§5.3): the switch Env 1, Env 2 of the filter has a caption now, because it stands beside the high-pass block and would otherwise be read as part of it.
+48. **Height of the filter display** (§5.3): 110 px instead of 138 px, which makes the room for the high-pass block.

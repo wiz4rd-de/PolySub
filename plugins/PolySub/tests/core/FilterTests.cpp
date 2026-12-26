@@ -269,6 +269,33 @@ TEST_CASE("AC-E9.4 modes that a style does not offer fall back")
         same(ps, mode, ModeLP2);
 }
 
+TEST_CASE("AC-E9.7 the modes a style lists")
+{
+    using Modes = std::vector<int>;
+    const auto of = [](Style style) { return filterModes(static_cast<int>(style)); };
+    CHECK(of(Style::J8).original == Modes { ModeLP2, ModeLP4 });
+    CHECK(of(Style::OB).original == Modes { ModeLP2, ModeLP4 });
+    for (const auto style : { Style::J6, Style::P5, Style::MM, Style::P6 })
+        CHECK(of(style).original == Modes { ModeLP4 });
+    CHECK(of(Style::M12).original.size() == numFilterModes);
+    CHECK(of(Style::CS).original == Modes { ModeLP2 });
+    CHECK(of(Style::CS).extended == Modes { ModeHP2, ModeBP2, ModeNotch });
+    CHECK(of(Style::PS).original == Modes { ModeLP2 });
+    CHECK(of(Style::PS).extended.empty());
+
+    // Together they are exactly what the engine plays without a fallback.
+    for (int style = 0; style < numStyles; ++style)
+    {
+        const auto [original, extended] = filterModes(style);
+        for (int mode = 0; mode < numFilterModes; ++mode)
+        {
+            CAPTURE(style, mode);
+            const auto listed = std::count(original.begin(), original.end(), mode) + std::count(extended.begin(), extended.end(), mode);
+            CHECK(listed == (resolveFilter(style, mode).fallback ? 0 : 1));
+        }
+    }
+}
+
 TEST_CASE("AC-E9.5 a change of the filter core fades, other changes do not")
 {
     for (const bool toCs : { true, false })

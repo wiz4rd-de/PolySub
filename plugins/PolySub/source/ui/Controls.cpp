@@ -4,7 +4,9 @@
 #include "Overlays.h"
 #include "Styles.h"
 
+#include <algorithm>
 #include <cmath>
+#include <numeric>
 
 using namespace polysub;
 
@@ -287,9 +289,9 @@ bool ParamControl::keyPressed(const juce::KeyPress& key)
     else if (code == K::pageDownKey)
         nudge(-0.1);
     else if (code == K::homeKey)
-        ui.session.nudge(current, 0);
+        goToEnd(false);
     else if (code == K::endKey)
-        ui.session.nudge(current, 1);
+        goToEnd(true);
     else if (code == K::deleteKey || code == K::backspaceKey)
         setToDefault();
     else if (code == K::returnKey)
@@ -579,7 +581,7 @@ MultiSwitch::MultiSwitch(Ui& u, int parameter, const juce::String& labelText, ju
     : ParamControl(u, parameter, labelText), names(std::move(partNames))
 {
     if (names.isEmpty() && info().labels != nullptr)
-        for (const auto& l : *info().labels)
+        for (const auto& l : *info().names)
             names.add(toJuce(l));
 }
 
@@ -644,11 +646,11 @@ juce::String MultiSwitch::getTooltip()
 {
     if ((icons.empty() && !separate) || hoveredPart < 0 || info().labels == nullptr)
         return ParamControl::getTooltip();
-    return toJuce((*info().labels)[static_cast<size_t>(hoveredPart)]);
+    return toJuce((*info().names)[static_cast<size_t>(hoveredPart)]);
 }
 
 // ================================================================================================
-// Selector, CharacterSelector, CurveButton
+// Selector, FilterModeSelector, CharacterSelector, CurveButton
 // ================================================================================================
 
 Selector::Selector(Ui& u, int parameter, const juce::String& labelText, int widthOfCaption)
@@ -658,7 +660,14 @@ Selector::Selector(Ui& u, int parameter, const juce::String& labelText, int widt
 
 juce::String Selector::entry(int i) const
 {
-    return entryText ? entryText(i) : toJuce((*info().labels)[static_cast<size_t>(i)]);
+    return entryText ? entryText(i) : toJuce((*info().names)[static_cast<size_t>(i)]);
+}
+
+std::vector<int> Selector::listed() const
+{
+    std::vector<int> all(static_cast<size_t>(info().numSteps()));
+    std::iota(all.begin(), all.end(), 0);
+    return all;
 }
 
 void Selector::draw(juce::Graphics& g)
@@ -670,14 +679,14 @@ void Selector::draw(juce::Graphics& g)
         g.setFont(ui.theme.font(Weight::Regular, ui.theme.labelSize));
         g.drawText(label(), box.removeFromLeft(static_cast<float>(captionWidth)), juce::Justification::centredLeft, true);
     }
-    look().selector(g, box, shownEntry(), state());
+    look().selector(g, box, entry(shownChoice()), state());
 }
 
 void Selector::openList()
 {
     std::vector<MenuItem> items;
-    for (int i = 0; i < info().numSteps(); ++i)
-        items.push_back({ entry(i), [this, i] { setPosition(info().positionOfIndex(i)); }, i == choice() });
+    for (const int i : listed())
+        items.push_back(i == divider ? MenuItem::divider() : MenuItem { entry(i), [this, i] { setPosition(info().positionOfIndex(i)); }, i == shownChoice() });
     ui.showMenu(ui.canvas.getLocalArea(this, getLocalBounds().withTrimmedLeft(captionWidth)), std::move(items), getTitle());
 }
 
@@ -691,6 +700,44 @@ bool Selector::keyPressed(const juce::KeyPress& key)
         return true;
     }
     return ParamControl::keyPressed(key);
+}
+
+int FilterModeSelector::shownChoice() const { return resolveFilter(ui.session.choice(ui.at(lp::fltStyle)), choice()).mode; }
+
+std::vector<int> FilterModeSelector::listed() const
+{
+    auto [list, extended] = filterModes(ui.session.choice(ui.at(lp::fltStyle)));
+    if (!extended.empty())
+        list.push_back(divider);
+    list.insert(list.end(), extended.begin(), extended.end());
+    return list;
+}
+
+std::vector<int> FilterModeSelector::playable() const
+{
+    auto list = listed();
+    std::erase(list, divider);
+    return list;
+}
+
+void FilterModeSelector::nudge(double by)
+{
+    const auto list = playable();
+    const auto at = std::find(list.begin(), list.end(), shownChoice()) - list.begin() + (by > 0 ? 1 : -1);
+    if (at >= 0 && at < static_cast<std::ptrdiff_t>(list.size()))
+        ui.session.nudge(index(), info().positionOfIndex(list[static_cast<size_t>(at)]));
+}
+
+void FilterModeSelector::goToEnd(bool isLast)
+{
+    const auto list = playable();
+    ui.session.nudge(index(), info().positionOfIndex(isLast ? list.back() : list.front()));
+}
+
+juce::String FilterModeSelector::statusText() const
+{
+    const auto text = ParamControl::statusText();
+    return shownChoice() == choice() ? text : text + ", closest to " + entry(choice());
 }
 
 CharacterSelector::CharacterSelector(Ui& u, int parameter, const juce::String& stageName)
