@@ -23,3 +23,38 @@ the simplest behaviour that fits the spec where the spec leaves room.
 16. **Effects idle** (§8): the chain of a layer is skipped when input and output have stayed below −120 dBFS for the length of its longest delay line.
 17. **Smoothing of positions** (R-E1): parameters whose stored value is a position (depths with a curve) are smoothed on the position. The delay time is not smoothed; it has its own 50 ms crossfade (R-E18).
 18. **Pan and level of a free voice**: a new note starts from silence; its gain rises within the first control step.
+
+## Presets, state and settings
+
+19. **Grid of the positions** (R-P2): continuous parameters are kept as multiples of 2⁻²⁰, switches and choices as exact steps. Every host stores 32-bit numbers and some convert them; on this grid nothing is lost, so that a restored state renders the same samples.
+20. **Digits in preset files** (§4.5): numbers are written with nine significant digits, and with more only where nine do not lead back to the same position.
+21. **Missing or empty name in a preset file** (R-P1): "Init". A file name that has no permitted character left becomes "_".
+22. **Files that cannot be read count towards the first 2,000** of the preset folder, and program changes count them as well (§4.5, R-C). Program change numbers follow the sorted list without search filters.
+23. **State loaded by the host** (R-U7) clears the undo history. The new values are reported to the host as values, without gestures.
+24. **Renaming the loaded preset** (F-12) also renames the patch and does not set the modified mark.
+25. **Undoing a parameter change after a preset load** leaves the modified mark on (R-U8), because the mark follows changes and is not a comparison.
+26. **Tail length** reported to the host: 30 s, the longest release and delay tail that matter in practice.
+
+## Learning and assigning
+
+27. **Learning a chord** (F-10): keys that are pressed while learning do not sound. Their key-ups still reach the engine.
+28. **Assign mode** (F-6): a click on a control that is no matrix destination does nothing.
+29. **Status messages** such as "All 20 slots are in use." stay for 4 s (§5.1). They stand at the right of the status line, where the hints stand.
+
+## Interface
+
+30. **Names of the keys** (§5.2): the spec calls the keyboard "C1 to C6 (notes 36 to 96)" and also says that C4 is note 60. Both cannot hold. The notes 36 to 96 count, so the keys are labelled C2 to C7. The computer keyboard stays within the notes 12 to 96.
+31. **Mode buttons of the arpeggiator** (§5.2) are too narrow for the full names. They read "Up", "Down", "Up/Dn ex", "Up/Dn in" and "Random"; the tooltip and the accessible name are complete.
+32. **"—" in the matrix lists** stands for None (§5.4).
+33. **Height of the drawn waveform** (§5.3): the sum of several waveforms is divided by their number, so that it always fits. The engine is not affected.
+34. **Sustain plateau in the envelope drawing** (R-U10): 90 px at the full width of 588 px.
+35. **Depths of vibrato and LFO in "Set on the panel"** (§5.4) carry "±", because the modulation goes both ways.
+36. **Drawings of Random, Noise and Sample** (§5.3) use a fixed series of values, so that the picture stands still.
+37. **Entries of a chip's context menu** (§5.3) read "Remove → destination, amount"; one entry does both.
+
+## Project
+
+38. **Documents and scripts of the template** (§15): `docs/ADDING_A_PLUGIN.md`, `docs/FIXED_DECISIONS.md`, `docs/REALTIME_RULES.md` and `scripts/new-plugin.sh` are kept in step with the template by its weekly synchronisation. They still name the example plugins, which are only in the template now. The README says so.
+39. **Interface tests in CTest** run on a virtual screen (`scripts/with-display.sh`) when there is no display.
+40. **The detector of AC-N1.2** sees memory from the heap on all systems, and locks, waiting and file access on Linux only.
+41. **The benchmark limits** (AC-N1.1) are checked on Linux only, as §9.1 defines them for that runner.

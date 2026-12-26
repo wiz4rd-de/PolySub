@@ -1,16 +1,80 @@
-# Audio Plugins Template (JUCE 9)
+# PolySub
 
-Wiederverwendbares Template für Audio-Plugins mit JUCE 9, CMake und C++20: virtuelle Instrumente
-(MIDI rein, Audio raus) und Audio-Effekte (Audio rein, Audio raus). Es enthält Build-System,
-Docker-Umgebung, CI, Tests und zwei bewusst minimale Beispiel-Plugins, aber **keine Produktlogik**.
+One polyphonic synthesizer that brings together the features of nine classics: Roland Jupiter-8 and
+Juno-6/60, Sequential Prophet-5, Oberheim OB-Xa and Matrix-12, Yamaha CS-80, Moog Memorymoog, Korg Polysix
+and PS-3300. Every stage (oscillators, filter, envelopes, LFOs, effects) can take the character of any of
+them, and nine buttons set up a whole instrument.
 
-| Plugin | Typ | Zeigt |
-|---|---|---|
-| `ExampleSynth` | Instrument | polyphone Sinus-Stimmen, sample-genaue MIDI-Verarbeitung, Stereo-Main + 2 optionale Stereo-Aux-Ausgänge, Gain/Attack/Release |
-| `ExampleGain` | Effekt | Mono/Stereo/Mono→Stereo, optionaler Sidechain (Ducking), Host-Bypass ohne Klicks und mit Latenzausgleich, Lookahead mit gemeldeter Latenz, geglätteter Gain |
+Formats: **VST3** and **Standalone** everywhere, **AU** on macOS, **LV2** on Linux.
 
-Formate: **VST3** und **Standalone** überall, **AU** auf macOS, **LV2** auf Linux,
-**CLAP** optional (`-DTEMPLATE_ENABLE_CLAP=ON`, über clap-juce-extensions).
+![The Sound view](docs/images/sound-view.png)
+
+| Document | Content |
+| --- | --- |
+| [SPEC.md](SPEC.md) | what PolySub does, the source of truth |
+| [REPORT.md](REPORT.md) | what was built, test results, benchmarks, known gaps |
+| [DECISIONS.md](DECISIONS.md) | decisions where the spec leaves room |
+| [docs/PARAMETERS.md](docs/PARAMETERS.md) | all 820 parameters (generated) |
+| [docs/LICENSES.md](docs/LICENSES.md) | licences of everything that is shipped |
+
+## Build and test
+
+| System | Command |
+| --- | --- |
+| Linux (Ubuntu 24.04) | `scripts/install-deps.sh` once, then `cmake --workflow --preset linux-release` |
+| Linux with Docker | `scripts/docker-build.sh` |
+| macOS | `cmake --workflow --preset macos-release` |
+| Windows, in a Developer PowerShell | `cmake --workflow --preset windows-release` |
+
+A workflow configures, builds and runs all tests. The single steps are `cmake --preset linux-release`,
+`cmake --build --preset linux-release` and `ctest --preset linux-release`; for one criterion of the spec
+`ctest --preset linux-release -R AC-U10.1`. Requirements for each system are in the
+[template section](#nativ-ubuntu-2404) below.
+
+The results are in `build/<preset>/plugins/PolySub/PolySub_artefacts/Release/`:
+
+| Folder | Copy to |
+| --- | --- |
+| `VST3/PolySub.vst3` | Linux `~/.vst3/`, macOS `~/Library/Audio/Plug-Ins/VST3/`, Windows `C:\Program Files\Common Files\VST3\` |
+| `AU/PolySub.component` | macOS `~/Library/Audio/Plug-Ins/Components/` |
+| `LV2/PolySub.lv2` | Linux `~/.lv2/` |
+| `Standalone/PolySub` | runs from where it is |
+
+Every CI run also offers the plugins of all three systems as a zip to download.
+
+**Benchmarks** (SPEC.md §9.1). The limits are meant for a Core i7-4770:
+
+```bash
+cmake --build --preset linux-release --target polysub_bench
+build/linux-release/plugins/PolySub/polysub_bench           # about three minutes on that machine
+build/linux-release/plugins/PolySub/polysub_bench --check   # exit code 1 when a limit is exceeded
+```
+
+`polysub_params` in the same folder writes `docs/PARAMETERS.md` anew from the parameter table.
+
+**Presets and settings** are in `~/.config/Marco Funk/PolySub/` (Linux),
+`~/Library/Audio/Presets/Marco Funk/PolySub/` (macOS) and `%APPDATA%\Marco Funk\PolySub\` (Windows).
+
+## Source code
+
+```
+plugins/PolySub/
+  core/        engine library polysub_core: sound, parameters, presets; knows nothing of JUCE
+  source/      plugin: host parameters, state, presets, settings, undo
+  source/ui/   interface; colours, sizes and line widths stand in Theme.*
+  bench/       benchmark
+  tools/       generator of docs/PARAMETERS.md
+  tests/       core (without JUCE), plugin (the real editor), realtime (allocation and lock detector)
+```
+
+---
+
+# Das Template darunter
+
+PolySub ist aus dem [AudioPluginsTemplate](https://github.com/wiz4rd-de/AudioPluginsTemplate) entstanden
+(JUCE 9, CMake, C++20). Der Rest dieser Datei beschreibt dessen Build-System. Die beiden Beispiel-Plugins
+`ExampleSynth` und `ExampleGain`, auf die `docs/ADDING_A_PLUGIN.md`, `docs/FIXED_DECISIONS.md`,
+`docs/REALTIME_RULES.md` und `scripts/new-plugin.sh` verweisen, gibt es nur im Template selbst.
 
 ## Gepinnte Versionen
 
@@ -120,21 +184,6 @@ Umgebungsvariable (Standard: `.cache/deps/` im Repo).
 | `TEMPLATE_COPY_PLUGIN_AFTER_BUILD` | `OFF` | nach dem Build in die Plugin-Ordner des Users kopieren |
 | `TEMPLATE_ALIASING_THRESHOLD_DB` | `-90` | Aliasing-Tests schlagen oberhalb dieses Pegels fehl (dB relativ zum Grundton) |
 
-## Neues Plugin anlegen
-
-```bash
-scripts/new-plugin.sh MyFx Mfx1 effect          # Effekt aus ExampleGain
-scripts/new-plugin.sh MySynth Mys1 instrument   # Instrument aus ExampleSynth
-```
-
-Danach baut und testet das Plugin ohne Handarbeit. Details, Instrument vs. Effekt und was man
-danach anpasst: [docs/ADDING_A_PLUGIN.md](docs/ADDING_A_PLUGIN.md).
-
-**Vor dem ersten Release:** Hersteller-Daten in der Top-Level-`CMakeLists.txt` setzen
-(`TEMPLATE_MANUFACTURER_CODE`, Firmenname, Bundle-ID-Präfix, LV2-URI-Präfix). Solange der
-Platzhalter `Xmpl` gesetzt ist, warnt CMake deutlich. Was danach nicht mehr geändert werden darf:
-[docs/FIXED_DECISIONS.md](docs/FIXED_DECISIONS.md).
-
 ## Aufbau
 
 ```
@@ -147,7 +196,8 @@ cmake/
 plugins/<Name>/           ein Verzeichnis pro Plugin: CMakeLists.txt, source/, tests/
 .templatesyncignore       was die Template-Synchronisation in diesem Repo nie anfasst
 docker/Dockerfile         Ubuntu 24.04, ruft scripts/install-deps.sh auf
-scripts/                  install-deps.sh, docker-build.sh, new-plugin.sh, validate-au-macos.sh
+scripts/                  install-deps.sh, docker-build.sh, new-plugin.sh, validate-au-macos.sh,
+                          with-display.sh, check-theme-literals.sh
 .github/workflows/        ci.yml (jeder Push/PR), full.yml (PRs auf main, wöchentlich, manuell, Tags),
                           template-sync.yml (Updates aus dem Template, nur in abgeleiteten Repos)
 docs/                     Anleitungen und Regeln
@@ -161,12 +211,12 @@ die Header-Bibliothek `tmpl/` (State-Versionierung, Echtzeit-Helfer) und der Tes
 Jedes Plugin wird mit **einem** Aufruf konfiguriert:
 
 ```cmake
-add_template_plugin(ExampleGain
-    PRODUCT_NAME "Example Gain"   # Name im Host
-    VERSION      0.1.0
-    PLUGIN_CODE  Exgn             # 4 Zeichen, genau ein Großbuchstabe, eindeutig
-    TYPE         effect           # instrument | effect | midi_effect
-    SOURCES      source/PluginProcessor.cpp source/PluginProcessor.h source/DelayLine.h)
+add_template_plugin(PolySub
+    PRODUCT_NAME "PolySub"        # Name im Host
+    VERSION      1.0.0
+    PLUGIN_CODE  Psub             # 4 Zeichen, genau ein Großbuchstabe, eindeutig
+    TYPE         instrument       # instrument | effect | midi_effect
+    SOURCES      source/PluginProcessor.cpp source/PluginProcessor.h …)
 ```
 
 Aus `TYPE` leitet die Funktion `IS_SYNTH`, `NEEDS_MIDI_INPUT`, `NEEDS_MIDI_OUTPUT`,
@@ -182,64 +232,10 @@ entstehen aus den Hersteller-Daten und dem Namen. Das Bus-Layout steht im Proces
   laufen in der CI von AudioPluginsCore.
 - **Offline-Render-Harness** (`tmpl_test/OfflineRenderer.h` im Core): setzt
   Bus-Layout, Samplerate und Blockgrößen, schickt Audio und MIDI durch, gibt alle Ausgänge zurück.
-  Getestet wird bei 44,1/48/96 kHz mit ungeraden, wechselnden Blockgrößen. Ausgangskanäle
-  werden vorher mit Müll gefüllt, wie es echte Hosts tun.
-- **Aliasing-Tests** (`tmpl_test/Aliasing.h` im Core, Catch2-Tag `[aliasing]`):
-  rendern einen reinen Ton bei 44,1 und 48 kHz offline durch das Plugin (Effekt: Sinus bei
-  5/10/15 kHz mit voller Aussteuerung, Instrument: hohe Noten bis C9), machen eine FFT
-  (7-Term-Blackman-Harris, 16384 Punkte) und summieren alle Energie, die weder Grundton noch
-  Oberton unterhalb von Nyquist noch DC ist. Das Ergebnis in dB relativ zum Grundton muss unter
-  `TEMPLATE_ALIASING_THRESHOLD_DB` liegen (Standard −90 dB), ein Test kann auch eine eigene Grenze
-  nutzen. Die Fehlermeldung nennt den stärksten Störton mit Frequenz. Weil es normale Unit-Tests
-  sind, laufen sie in `ci.yml` bei **jedem Push auf jeden Branch**, also schon auf `develop`.
-  Ein naiver Sägezahn-Oszillator oder ein harter Clipper ohne Oversampling liegt bei etwa −5 bis
-  −15 dB und fällt sofort durch. Einzeln ausführen: `ctest --preset linux-release -R "[Aa]liasing"`
-  oder `<Name>Tests "[aliasing]" -s`.
+  Ausgangskanäle werden vorher mit Müll gefüllt, wie es echte Hosts tun.
 - **pluginval** (CTest-Label `pluginval`), Strictness 10, gegen VST3 und LV2 (Linux), unter Linux
   in `xvfb-run`. AU prüft `scripts/validate-au-macos.sh` mit `auval` und pluginval.
 - **ASan + UBSan**: Preset `linux-asan` (in CI bei jedem Push).
-
-Abgedeckt: State speichern/laden identisch, alte State-Versionen, unterstützte und abgelehnte
-Bus-Layouts, Synth (Stille ohne Noten, Note erzeugt Signal und klingt aus, Notenstart sample-genau,
-Aux-Ausgänge, Fallback auf Main, MIDI aus dem Message-Thread), Gain (0 dB bit-identisch,
-Mono→Stereo, Gain, Bypass = Eingang verzögert um die gemeldete Latenz für Parameter- und
-Host-Bypass, klickfreies Umschalten, gemeldete Latenz = gemessene Verzögerung auch beim
-Umschalten zur Laufzeit, Sidechain-Ducking), Aliasing für beide Plugins und für den Messcode selbst.
-
-## Manuell prüfen: Standalone und Host
-
-Das ist Handarbeit, CI kann es nicht. Nach `scripts/docker-build.sh` oder einem nativen Build:
-
-**Standalone (Linux, nativ gebaut oder Docker-Build auf x86_64-Linux):**
-
-```bash
-build/linux-release/plugins/ExampleSynth/ExampleSynth_artefacts/Release/Standalone/ExampleSynth
-build/linux-release/plugins/ExampleGain/ExampleGain_artefacts/Release/Standalone/ExampleGain
-```
-
-1. Unter „Options“ das Audio-Gerät (ALSA/JACK) und beim Synth ein MIDI-Eingabegerät wählen.
-2. Synth: Noten spielen, Gain/Attack/Release ändern. Gain: Eingang wählen (Achtung,
-   Rückkopplung mit Mikrofon und Lautsprechern), Gain und Bypass bedienen.
-3. Auf macOS liegen die Standalone-Apps unter `.../Release/Standalone/<Name>.app`, auf Windows
-   unter `...\Release\Standalone\<Name>.exe` (bei Ninja ohne `Release`-Unterordner).
-
-**Reaper (Linux):**
-
-1. Plugins in die Standardpfade kopieren:
-   `cp -r build/linux-release/plugins/*/*_artefacts/Release/VST3/*.vst3 ~/.vst3/` und
-   `cp -r build/linux-release/plugins/*/*_artefacts/Release/LV2/*.lv2 ~/.lv2/`.
-   (Alternativ einmalig mit `-DTEMPLATE_COPY_PLUGIN_AFTER_BUILD=ON` konfigurieren.)
-2. Reaper: *Options → Preferences → Plug-ins → VST → Re-scan* (LV2: *Plug-ins → LV2*).
-3. Track anlegen, „Example Synth“ als Instrument einfügen, MIDI-Item zeichnen, abspielen.
-   Aux-Ausgänge: im Routing-Fenster des Tracks weitere Ausgangspaare aktivieren, Noten auf MIDI-Kanal
-   2/3 landen dort.
-4. „Example Gain“ auf einen Audio-Track. Sidechain: Kanäle 3/4 des Tracks von einem anderen Track
-   speisen (Send auf 3/4). Lookahead einschalten und im Plugin-Fenster die PDC-Anzeige
-   (Latenz in Samples) beobachten. Bypass über den Host-Button: darf nicht knacken.
-5. Projekt speichern, Reaper neu starten, Projekt laden: Parameter müssen erhalten bleiben.
-
-**Carla (Linux):** *Add Plugin → Refresh* (VST3/LV2-Pfade wie oben), Plugin hinzufügen,
-im Patchbay-Modus MIDI- bzw. Audio-Ein- und Ausgänge verbinden, Parameter im Plugin-Editor ändern.
 
 ## CI (GitHub Actions)
 
@@ -279,61 +275,6 @@ Einmalig pro abgeleitetem Repo:
   *Contents*, *Pull requests* und *Workflows* (Read and write). Ohne ihn nimmt der Workflow den
   eingebauten Token; das klappt, bis eine Template-Änderung Dateien in `.github/workflows/` betrifft,
   denn die darf der eingebaute Token nicht ändern.
-
-## Lizenz: offene Frage
-
-> **Entscheidung offen, bitte festlegen.** Die Datei `LICENSE` im Repo (MIT, aus der
-> Repo-Erstellung) ist **nicht** als Entscheidung zu verstehen und wurde bewusst nicht geändert.
-
-JUCE 9 ist doppelt lizenziert. Daraus folgen die Optionen für Plugins aus diesem Template:
-
-1. **AGPLv3:** kostenlos. Jedes verteilte Plugin muss dann unter AGPLv3 (oder kompatibel) stehen,
-   inklusive Quellcode für alle Nutzer. Eigener Code kann zusätzlich unter einer kompatiblen
-   Lizenz (z. B. MIT) stehen, das gebaute Plugin unterliegt aber der AGPLv3.
-2. **JUCE-Lizenz (kommerziell):** Closed-Source-Vertrieb erlaubt. Je nach Umsatz gibt es die
-   kostenlose „Starter“-Stufe oder kostenpflichtige Stufen (Indie, Pro); die aktuellen Grenzen
-   stehen unter <https://juce.com/get-juce/>.
-3. **Getrennt:** das Template selbst (CMake, Skripte, Doku) z. B. unter MIT und die daraus
-   entstehenden Produkte je nach Produkt unter 1. oder 2.
-
-Weitere Lizenzen im Build: VST3 SDK (über JUCE, MIT seit 3.8), LV2 (ISC), Catch2 (BSL-1.0, nur
-Tests), pluginval (GPLv3, nur Werkzeug, wird nicht ausgeliefert), clap-juce-extensions (MIT).
-
-## Abweichungen von der Vorgabe und Entscheidungen
-
-- **JUCE 9 statt JUCE 8:** Die ursprüngliche Vorgabe verlangte JUCE 8 (8.0.15). Seit Core v2.0.0
-  ist JUCE 9.0.7 gepinnt. Der frühere JUCE-8-Patch im LV2-Wrapper (unverbundene optionale
-  Sidechain-Ports) ist entfallen, weil JUCE 9 den Fehler selbst behebt; der Patch-Mechanismus
-  bleibt (siehe [`cmake/patches/README.md` im Core](https://github.com/wiz4rd-de/AudioPluginsCore/blob/main/cmake/patches/README.md)).
-- **FetchContent per Git statt Tarball:** funktioniert auch hinter Proxys, die Archiv-Downloads
-  blocken. Die Quellen landen versionsgenau in `.cache/deps/` und werden nicht erneut geladen.
-- **Plugin-Tests liegen bei den Plugins** (`plugins/<Name>/tests/`) So kopiert `new-plugin.sh` sie mit.
-- **`tmpl/` und `tmpl_test/` sind header-only:** JUCE wird pro Plugin mit plugin-spezifischen Defines kompiliert.
-  Eine separat kompilierte Bibliothek bräuchte einen zweiten, passenden JUCE-Build.
-- **Warnungen als Fehler pro Quelldatei:** JUCE kompiliert seine Modul-`.cpp`-Dateien im
-  Plugin-Target mit. Deshalb hängen die `-Werror`-Flags nur an den eigenen Quelldateien,
-  JUCE-Header kommen als SYSTEM-Includes.
-- **Ducking-Tiefe ist fest** (bis ca. −12 dB), damit `ExampleGain` bei der vorgegebenen
-  Parameterliste (Gain, Bypass, Lookahead) bleibt.
-- **Lookahead zur Laufzeit:** die Latenz meldet ein Timer auf dem Message-Thread, erst danach
-  schaltet der Audio-Thread die Verzögerung um. Gemeldete und tatsächliche Latenz stimmen so
-  immer überein. Ohne Message-Loop (reines Offline-Rendering ohne Host) bleibt die beim
-  `prepareToPlay` gültige Einstellung aktiv.
-- **clap-juce-extensions auf einen Commit gepinnt** statt auf einen Tag: 0.26.0 kennt das in
-  JUCE 8.0.13 eingeführte Modul `juce_audio_processors_headless` noch nicht. Gebaut ist CLAP
-  lokal (Linux) verifiziert, aber nicht mit einem CLAP-Validator geprüft und nicht Teil der CI.
-- **pluginval `--rtcheck`** ist nicht aktiv (siehe [docs/REALTIME_RULES.md](docs/REALTIME_RULES.md)).
-- **Windows-Preset nutzt Ninja + MSVC** statt eines Visual-Studio-Generators: unabhängig von der
-  installierten VS-Version und mit `compile_commands.json`. Braucht eine Developer-Shell.
-
-## Später (offen, nicht Teil dieses Templates)
-
-- **Codesigning und Notarisierung auf macOS** (Developer-ID-Zertifikat, `codesign`, `notarytool`,
-  `stapler`). Die CI-Builds sind nur ad-hoc signiert. Gatekeeper blockiert sie auf fremden Macs.
-- Codesigning unter Windows.
-- Installer (pkg/dmg, Inno Setup/MSI), AAX (braucht PACE/iLok-Signierung).
-- Eigenes UI statt `GenericAudioProcessorEditor`.
-- Registrierung des Hersteller-Codes bei Apple.
 
 ## Weiterführend
 
