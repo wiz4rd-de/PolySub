@@ -1,38 +1,48 @@
-# Pull requests to main, weekly, on demand and for release tags: Linux (Docker), macOS (universal)
-# and Windows (MSVC). Each platform builds, runs the unit tests and pluginval; macOS also runs auval.
-# Tags v* additionally publish a GitHub release with one zip per platform.
-# For pull requests the Linux job is skipped: ci.yml already builds and tests Linux for every PR.
+# Tests and release packages: Linux (Docker), macOS (universal) and Windows (MSVC). Each platform builds,
+# runs the unit tests and pluginval and packs the plugins as a zip; Linux also runs the unit tests with
+# ASan/UBSan, macOS also runs auval.
+#
+# Runs for pull requests to main, which are the release pull requests, weekly and on demand. Pushes and pull
+# requests to develop start nothing: develop is tested locally or with "Run workflow".
+# release.yml publishes the zips of such a run when the tag is pushed.
 name: Full build
 
 on:
-  schedule:
-    - cron: "17 3 * * 1" # Mondays 03:17 UTC
-  workflow_dispatch:
-  push:
-    tags: ["v*"]
   pull_request:
     branches: [main]
+  schedule:
+    # Mondays 03:17 UTC, on main. Finds breakage by new runner images, and fills the caches: a pull request
+    # can only read caches of its own and of main.
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  # New commits on a PR cancel its running build; schedule, manual and tag runs are never cancelled.
+  # New commits on a PR cancel its running build; weekly and manual runs are never cancelled.
   group: full-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   linux:
-    name: Linux
-    if: github.event_name != 'pull_request'
+    name: Linux (${{ matrix.preset }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [linux-release, linux-asan]
     steps:
       - uses: actions/checkout@v4
+
       - name: Build image name
         id: image
         run: echo "name=$(scripts/docker-build.sh --print-image)" >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+
+      - name: Build image (cached)
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: docker/Dockerfile
@@ -40,25 +50,37 @@ jobs:
           load: true
           cache-from: type=gha,scope=build-image
           cache-to: type=gha,scope=build-image,mode=max
-      - uses: actions/cache@v4
+
+      - name: Dependency cache (JUCE, Catch2, pluginval)
+        uses: actions/cache@v4
         with:
           path: .cache/deps
           key: deps-linux-${{ hashFiles('cmake/Versions.cmake') }}
+
       - name: Build and test
-        run: scripts/docker-build.sh linux-release
-      - name: Package
+        run: scripts/docker-build.sh ${{ matrix.preset }}
+
+      - name: Show the benchmarks (AC-N1.1)
+        if: always() && matrix.preset == 'linux-release'
+        run: sed -n '/AC-N1.1 benchmarks/,/end time/p' build/linux-release/Testing/Temporary/LastTest.log
+
+      - name: Package plugins
+        if: matrix.preset == 'linux-release'
         run: cmake -DBUILD_DIR=build/linux-release -DOUTPUT=dist/plugins-linux-x86_64.zip -P cmake/PackagePlugins.cmake
+
       - uses: actions/upload-artifact@v7
+        if: matrix.preset == 'linux-release'
         with:
           path: dist/plugins-linux-x86_64.zip
           archive: false # already a zip; GitHub would wrap it in a second one
+
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: logs-linux
+          name: logs-${{ matrix.preset }}
           path: |
-            build/linux-release/Testing/Temporary/LastTest.log
-            build/linux-release/pluginval-logs/
+            build/${{ matrix.preset }}/Testing/Temporary/LastTest.log
+            build/${{ matrix.preset }}/pluginval-logs/
           if-no-files-found: ignore
 
   macos:
@@ -127,27 +149,3 @@ jobs:
             build/windows-release/Testing/Temporary/LastTest.log
             build/windows-release/pluginval-logs/
           if-no-files-found: ignore
-
-  release:
-    name: GitHub release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, macos, windows]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: plugins-*
-          path: dist
-          merge-multiple: true
-          skip-decompress: true # keep the zips as they are for the release
-      - name: Create release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ls -l dist
-          gh release create "$GITHUB_REF_NAME" dist/*.zip \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "$GITHUB_REF_NAME" \
-            --notes "Unsigned builds (no codesigning/notarization yet). See README.md."

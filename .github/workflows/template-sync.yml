@@ -1,6 +1,7 @@
 # Brings changes from the template (wiz4rd-de/AudioPluginsTemplate) into a repository made from it:
 # once a week and on demand, it opens a pull request with whatever changed in the template since the
-# last sync. Files listed in .templatesyncignore are left alone (plugin code, product docs, ...).
+# last sync. The pull request goes to develop. Files listed in .templatesyncignore are left alone
+# (plugin code, product docs, workflows, ...).
 #
 # Shared build logic, the test harness and the pinned JUCE/Catch2/pluginval versions come from
 # AudioPluginsCore instead; a sync PR usually just moves cmake/Versions.cmake to a newer core tag.
@@ -29,12 +30,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: develop
           token: ${{ secrets.TEMPLATE_SYNC_TOKEN || github.token }}
 
       - uses: AndreasAugustin/actions-template-sync@v2
         with:
           source_repo_path: wiz4rd-de/AudioPluginsTemplate
-          upstream_branch: main
+          upstream_branch: develop
           target_gh_token: ${{ secrets.TEMPLATE_SYNC_TOKEN || github.token }}
           pr_title: "Template updates from AudioPluginsTemplate"
           pr_labels: template_sync

@@ -16,3 +16,6 @@ docs/reference/**
 # Vendor settings and the plugin list live here; template changes to it arrive as a normal diff
 # only if you remove this line.
 CMakeLists.txt
+
+# This repository has its own workflows: only release pull requests build, tags publish (README.md, "Releases").
+.github/workflows/**
