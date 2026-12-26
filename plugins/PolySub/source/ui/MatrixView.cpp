@@ -99,7 +99,7 @@ private:
         }
         void mouseUp(const juce::MouseEvent& e) override
         {
-            if (contains(e.getPosition()))
+            if (getLocalBounds().contains(e.getPosition()))
                 go();
         }
         bool keyPressed(const juce::KeyPress& key) override

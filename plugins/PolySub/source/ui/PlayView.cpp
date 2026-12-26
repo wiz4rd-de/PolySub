@@ -307,7 +307,7 @@ private:
         Summary(Ui& u, PlayView& v) : Control(u), view(v) { setAccessibleName("Open the Sound view"); }
         void mouseUp(const juce::MouseEvent& e) override
         {
-            if (contains(e.getPosition()))
+            if (getLocalBounds().contains(e.getPosition()))
                 ui.showView(View::Sound);
         }
         bool keyPressed(const juce::KeyPress& key) override

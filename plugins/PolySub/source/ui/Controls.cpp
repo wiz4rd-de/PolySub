@@ -121,7 +121,7 @@ void ActionButton::mouseUp(const juce::MouseEvent& e)
         return;
     pressed = false;
     repaint();
-    if (contains(e.getPosition()) && onClick)
+    if (getLocalBounds().contains(e.getPosition()) && onClick)
         onClick();
 }
 

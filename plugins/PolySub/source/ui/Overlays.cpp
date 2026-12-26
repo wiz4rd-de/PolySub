@@ -124,7 +124,7 @@ public:
     void mouseEnter(const juce::MouseEvent&) override { menu.highlight(index); }
     void mouseUp(const juce::MouseEvent& e) override
     {
-        if (contains(e.getPosition()))
+        if (getLocalBounds().contains(e.getPosition()))
             menu.pick(index);
     }
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
@@ -384,7 +384,7 @@ void CharacterChooser::Card::draw(juce::Graphics& g)
 
 void CharacterChooser::Card::mouseUp(const juce::MouseEvent& e)
 {
-    if (contains(e.getPosition()))
+    if (getLocalBounds().contains(e.getPosition()))
         onChoose();
 }
 
@@ -473,7 +473,7 @@ void CurveDialog::CurveCard::draw(juce::Graphics& g)
 
 void CurveDialog::CurveCard::mouseUp(const juce::MouseEvent& e)
 {
-    if (contains(e.getPosition()))
+    if (getLocalBounds().contains(e.getPosition()))
         ui.session.change(dialog.curveParameter, paramInfo(dialog.curveParameter).positionOfIndex(curve));
 }
 

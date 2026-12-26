@@ -415,20 +415,10 @@ TEST_CASE("AC-U11.2 the text of the Set all row")
     s.click("Set every stage to Roland Juno-6/60");
     CHECK(s.hasText("Characters: All Juno-6/60"));
     CHECK(litButtons() == juce::StringArray { "Roland Juno-6/60" });
-    pump(50);
-    instance.hostSets("a.lfo3.style", paramInfo(idOf("a.lfo3.style")).positionOfIndex(static_cast<int>(Style::P5)));
-    const auto start = juce::Time::getMillisecondCounterHiRes();
-    double took = 1000;
-    while (juce::Time::getMillisecondCounterHiRes() - start < 1000)
-    {
-        pump(2);
-        if (s.hasText("Characters: Mixed"))
-        {
-            took = juce::Time::getMillisecondCounterHiRes() - start;
-            break;
-        }
-    }
-    CHECK(took <= 50);
+    const auto& style = paramInfo(idOf("a.lfo3.style"));
+    const double took = lowestTime([&](int n) { instance.hostSets("a.lfo3.style", style.positionOfIndex(static_cast<int>(n == 1 ? Style::J6 : Style::P5))); },
+                                   [&](int n) { return s.hasText(n == 1 ? "Characters: All Juno-6/60" : "Characters: Mixed"); });
+    CHECK(took <= timeLimit(50));
     CHECK(litButtons().isEmpty());
 }
 

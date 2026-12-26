@@ -99,4 +99,33 @@ inline juce::MidiMessage cc(int number, int value) { return juce::MidiMessage::c
 /** Lets timers and messages run. */
 inline void pump(int milliseconds) { juce::MessageManager::getInstance()->runDispatchLoopUntil(milliseconds); }
 
+/** Milliseconds until `isDone(n)` holds after `change(n)`; the lowest of three, as for the benchmarks
+    (§9.1), because other programs run on the same machine. */
+template <typename Change, typename Done>
+double lowestTime(Change change, Done isDone)
+{
+    double lowest = 10000;
+    for (int n = 0; n < 3; ++n)
+    {
+        pump(50);
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        change(n);
+        while (!isDone(n) && juce::Time::getMillisecondCounterHiRes() - start < 2000)
+            pump(2);
+        if (isDone(n))
+            lowest = juce::jmin(lowest, juce::Time::getMillisecondCounterHiRes() - start);
+    }
+    return lowest;
+}
+
+/** The time limits are for optimised code. Debug and sanitizer builds are several times slower. */
+constexpr double timeLimit(double milliseconds)
+{
+#if JUCE_DEBUG
+    return 5 * milliseconds;
+#else
+    return milliseconds;
+#endif
+}
+
 } // namespace polysub::test

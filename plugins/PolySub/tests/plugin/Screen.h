@@ -42,7 +42,11 @@ public:
         screenLock.enter(); // the tests share one desktop and one keyboard focus
 #endif
         editor->addToDesktop(0);
+#if JUCE_LINUX
         editor->setTopLeftPosition(0, 0);
+#else
+        editor->setTopLeftPosition(juce::Desktop::getMousePosition() + juce::Point<int>(4, 4)); // out of the way of the real pointer
+#endif
         editor->setVisible(true);
         // The system gives the keyboard to the window some time later.
         for (int tries = 0; tries < 500 && !editor->getPeer()->isFocused(); ++tries)

@@ -143,7 +143,7 @@ Header::Header(Ui& u) : Group(u, false)
         explicit WordMark(Ui& owner) : Control(owner) { setAccessibleName("About PolySub"); }
         void mouseUp(const juce::MouseEvent& e) override
         {
-            if (contains(e.getPosition()))
+            if (getLocalBounds().contains(e.getPosition()))
                 ui.showAboutDialog();
         }
         bool keyPressed(const juce::KeyPress& key) override

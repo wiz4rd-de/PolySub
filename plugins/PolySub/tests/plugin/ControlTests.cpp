@@ -538,19 +538,9 @@ TEST_CASE("AC-U5.1 a change by the host shows within 50 ms")
     pump(50);
     // The picture changes without any call from the test: only timers run.
     const auto before = knob.createComponentSnapshot(knob.getLocalBounds());
-    instance.hostSets("a.flt.reso", 0.8);
-    const auto start = juce::Time::getMillisecondCounterHiRes();
-    double took = 1000;
-    while (juce::Time::getMillisecondCounterHiRes() - start < 1000)
-    {
-        pump(2);
-        if (s.session().values().version() == s->shownValues())
-        {
-            took = juce::Time::getMillisecondCounterHiRes() - start;
-            break;
-        }
-    }
-    CHECK(took <= 50);
+    const double took = lowestTime([&](int n) { instance.hostSets("a.flt.reso", 0.6 + 0.1 * n); },
+                                   [&](int) { return s.session().values().version() == s->shownValues(); });
+    CHECK(took <= timeLimit(50));
     CHECK(knob.valueText() == "80.0 %");
     const auto after = knob.createComponentSnapshot(knob.getLocalBounds());
     bool differs = false;
@@ -623,7 +613,7 @@ TEST_CASE("AC-N1.4 the open editor at rest")
     }
 }
 
-TEST_CASE("§9.1 opening the editor, loading a preset and memory")
+TEST_CASE("Limits for opening the editor, loading a preset and memory")
 {
     Folders folders;
     const auto now = [] { return juce::Time::getMillisecondCounterHiRes(); };
@@ -655,8 +645,6 @@ TEST_CASE("§9.1 opening the editor, loading a preset and memory")
     CHECK(memory <= 200);
 #endif
     WARN("Opening the editor: " << opening << " ms, loading a preset: " << loading << " ms and up to 10 ms of fade");
-#if !JUCE_DEBUG // the limits are for optimised code
-    CHECK(opening <= 500);
-    CHECK(loading <= 40);
-#endif
+    CHECK(opening <= timeLimit(500));
+    CHECK(loading <= timeLimit(40));
 }

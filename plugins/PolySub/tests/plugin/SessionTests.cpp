@@ -486,9 +486,10 @@ TEST_CASE("AC-P5.1 two thousand user presets")
     CHECK(library.all().size() == 16 + 1999); // the broken file is one of the first 2,000
     CHECK(library.isTruncated());
     CHECK(library.unreadable() == juce::StringArray("Aa broken.polysub"));
-    const auto start = juce::Time::getMillisecondCounterHiRes();
-    CHECK(library.filter({ "sound 1000", {}, true, true }).size() == 10);
-    CHECK(juce::Time::getMillisecondCounterHiRes() - start < 100);
+    size_t found = 0;
+    const double took = lowestTime([&](int) { found = library.filter({ "sound 1000", {}, true, true }).size(); }, [&](int) { return found > 0; });
+    CHECK(found == 10);
+    CHECK(took < timeLimit(100));
 }
 
 TEST_CASE("AC-U11.1 characters in the list and the search")
