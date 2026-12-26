@@ -436,15 +436,20 @@ Session::SaveResult Session::renamePreset(const PresetEntry& entry, const juce::
     const auto old = entry.file;
     const auto oldName = entry.name;
     const auto target = old.getSiblingFile(toJuce(polysub::presetFileName(name.toStdString())));
-    const bool isSameFile = target.getFileName().equalsIgnoreCase(old.getFileName()) && (target == old || target.exists());
+    const bool isSameFile = target == old; // on some systems also when upper and lower case differ
     if (!replace && target.exists() && !isSameFile)
         return SaveResult::Exists;
     polysub::Patch p;
     if (PresetLibrary::read(old, p) != polysub::PresetResult::Loaded)
         return SaveResult::Failed;
     p.name = name.toStdString();
-    if (isSameFile && target != old && !old.moveFileTo(target)) // only upper and lower case differ
-        return SaveResult::Failed;
+    if (isSameFile && target.getFileName() != old.getFileName())
+    {
+        // Only upper and lower case differ: a direct move would do nothing.
+        const auto between = old.getNonexistentSibling();
+        if (!old.moveFileTo(between) || !between.moveFileTo(target))
+            return SaveResult::Failed;
+    }
     if (!places::writeWholeFile(target, polysub::writePreset(p)))
         return SaveResult::Failed;
     if (!isSameFile)

@@ -26,8 +26,10 @@ void put(Instance& instance, const EnginePatch& patch)
 TEST_CASE("The detector sees what it has to see")
 {
     static volatile int size = 100;
+    static char* volatile bytes; // keeps the compiler from leaving the pair out
     watch::begin();
-    delete[] new char[static_cast<size_t>(size)];
+    bytes = new char[static_cast<size_t>(size)];
+    delete[] bytes;
     const auto calls = watch::end();
     CHECK(calls.find("new") != std::string::npos);
     CHECK(calls.find("delete") != std::string::npos);
@@ -41,7 +43,7 @@ TEST_CASE("The detector sees what it has to see")
         mutex.unlock();
         CHECK(watch::end() == "pthread_mutex_lock");
         watch::begin();
-        static void* volatile block; // keeps the compiler from leaving the pair out
+        static void* volatile block;
         block = std::malloc(static_cast<size_t>(size));
         std::free(block);
         CHECK_FALSE(watch::end().empty());

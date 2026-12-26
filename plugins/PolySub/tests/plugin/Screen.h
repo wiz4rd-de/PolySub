@@ -38,6 +38,9 @@ class Screen
 public:
     explicit Screen(Instance& i) : instance(i), editor(std::make_unique<PolySubEditor>(*i.processor))
     {
+#if !JUCE_LINUX
+        screenLock.enter(); // the tests share one desktop and one keyboard focus
+#endif
         editor->addToDesktop(0);
         editor->setTopLeftPosition(0, 0);
         editor->setVisible(true);
@@ -151,8 +154,10 @@ public:
         time += 10;
         pointer = p;
         juce::ModifierKeys::currentModifiers = mods; // JUCE takes Shift, Ctrl and Alt from here
-        auto* peer = editor->getPeer();
-        peer->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, onScreen(p), mods, 0.0f, 0.0f, time);
+        if (hasOwnScreen())
+            editor->getPeer()->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, onScreen(p), mods, 0.0f, 0.0f, time);
+        else
+            pass(p, mods);
     }
     void moveTo(juce::Point<float> p)
     {
@@ -255,12 +260,90 @@ public:
         return std::any_of(items.begin(), items.end(), [&](const MenuItem& i) { return i.text == text; });
     }
 
+#if !JUCE_LINUX
+    juce::InterProcessLock screenLock { "polysub-interface-tests" };
+#endif
     Instance& instance;
     std::unique_ptr<PolySubEditor> editor;
     juce::Point<float> pointer;
     juce::int64 time = 1'000'000;
 
 private:
+    /** On Linux every test has a screen of its own, and mouse events take the way of real ones. On macOS and
+        Windows the system decides which window a point belongs to, and a desktop that is smaller than the
+        editor or shows another window in front would swallow them. */
+    static bool hasOwnScreen()
+    {
+#if JUCE_LINUX
+        static const bool own = juce::SystemStats::getEnvironmentVariable("POLYSUB_TEST_PASS_EVENTS", {}).isEmpty();
+        return own;
+#else
+        return false;
+#endif
+    }
+
+    /** Passes a mouse event to the component under the pointer, as juce::MouseInputSource does. */
+    void pass(juce::Point<float> p, juce::ModifierKeys mods)
+    {
+        using Handler = void (juce::Component::*)(const juce::MouseEvent&);
+        const auto now = juce::Time(time);
+        const auto send = [&](juce::Component* c, Handler handler, int numClicks)
+        {
+            if (c == nullptr)
+                return;
+            const auto at = c->getLocalPoint(&editor->content(), p);
+            const juce::MouseEvent e(juce::Desktop::getInstance().getMainMouseSource(), at, mods.withFlags(buttons), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, c, c,
+                                     now, c->getLocalPoint(&editor->content(), pressedAt), juce::Time(pressTime), numClicks, wasDragged);
+            const juce::Component::SafePointer<juce::Component> safe(c);
+            (c->*handler)(e);
+            if (safe != nullptr && c != editor.get()) // the editor listens to all its components
+                (static_cast<juce::Component&>(*editor).*handler)(e.getEventRelativeTo(editor.get()));
+        };
+        const int newButtons = mods.getRawFlags() & juce::ModifierKeys::allMouseButtonModifiers;
+        if (buttons == 0)
+        {
+            auto* target = editor->getComponentAt(onScreen(p));
+            if (target != under)
+            {
+                send(under, &juce::Component::mouseExit, 0);
+                under = target;
+                send(under, &juce::Component::mouseEnter, 0);
+            }
+        }
+        if (newButtons != 0 && buttons == 0)
+        {
+            clicks = under == pressed && time - pressTime < 400 && p.getDistanceFrom(pressedAt) < 4 ? clicks + 1 : 1;
+            buttons = newButtons;
+            pressed = under;
+            pressTime = time;
+            pressedAt = p;
+            wasDragged = false;
+            if (pressed != nullptr && pressed->getMouseClickGrabsKeyboardFocus())
+                pressed->grabKeyboardFocus();
+            send(pressed, &juce::Component::mouseDown, clicks);
+        }
+        else if (newButtons != 0)
+        {
+            wasDragged = wasDragged || p.getDistanceFrom(pressedAt) >= 4;
+            send(pressed, &juce::Component::mouseDrag, clicks);
+        }
+        else if (buttons != 0)
+        {
+            send(pressed, &juce::Component::mouseUp, clicks);
+            if (clicks == 2)
+                send(pressed, &juce::Component::mouseDoubleClick, clicks);
+            buttons = 0;
+        }
+        else
+            send(under, &juce::Component::mouseMove, 0);
+    }
+
+    juce::Component::SafePointer<juce::Component> under, pressed;
+    juce::Point<float> pressedAt;
+    juce::int64 pressTime = 0;
+    int buttons = 0, clicks = 0;
+    bool wasDragged = false;
+
     juce::Point<float> onScreen(juce::Point<float> p) const { return editor->getLocalPoint(&editor->content(), p); }
 };
 

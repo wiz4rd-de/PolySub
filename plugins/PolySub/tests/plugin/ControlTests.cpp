@@ -622,3 +622,41 @@ TEST_CASE("AC-N1.4 the open editor at rest")
         CHECK(percent <= 5);
     }
 }
+
+TEST_CASE("§9.1 opening the editor, loading a preset and memory")
+{
+    Folders folders;
+    const auto now = [] { return juce::Time::getMillisecondCounterHiRes(); };
+#if JUCE_LINUX
+    const auto usedMegabytes = []
+    {
+        const auto words = juce::StringArray::fromTokens(juce::File("/proc/self/statm").loadFileAsString(), false);
+        return words[1].getDoubleValue() * 4096 / 1e6;
+    };
+    const double before = usedMegabytes();
+#endif
+    Instance instance;
+    auto start = now();
+    auto editor = std::make_unique<PolySubEditor>(*instance.processor);
+    const auto picture = editor->createComponentSnapshot(editor->getLocalBounds());
+    const double opening = now() - start;
+    CHECK(picture.isValid());
+
+    instance.play(0.5, { on(60) });
+    start = now();
+    instance.session().loadPreset(instance.session().presets().all().front());
+    editor->update(0.03);
+    instance.play(0.02, { on(64) });
+    const double loading = now() - start;
+    CHECK(instance.processor->monitor.voices > 0);
+#if JUCE_LINUX
+    const double memory = usedMegabytes() - before;
+    WARN("Memory of one instance with its editor: " << memory << " MB");
+    CHECK(memory <= 200);
+#endif
+    WARN("Opening the editor: " << opening << " ms, loading a preset: " << loading << " ms and up to 10 ms of fade");
+#if !JUCE_DEBUG // the limits are for optimised code
+    CHECK(opening <= 500);
+    CHECK(loading <= 40);
+#endif
+}
