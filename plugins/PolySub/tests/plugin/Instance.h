@@ -75,6 +75,14 @@ struct Instance
             midi.addEvent(m, 0);
         return run(seconds, midi);
     }
+    /** Loads the current state once more, which starts a new undo history. */
+    void forgetSteps()
+    {
+        juce::MemoryBlock state;
+        processor->getStateInformation(state);
+        processor->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        session().update();
+    }
     std::vector<float> positions() { return tmpl_test::parameterValues(*processor); }
 
     std::unique_ptr<PolySubAudioProcessor> processor;

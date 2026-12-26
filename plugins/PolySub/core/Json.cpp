@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <utility>
 
 namespace polysub
 {
@@ -112,8 +113,9 @@ private:
                     space();
                     if (!string(name) || !take(':'))
                         return false;
-                    v.members.emplace_back(std::move(name), JsonValue());
-                    if (!value(v.members.back().second, depth + 1))
+                    v.keys.push_back(std::move(name));
+                    v.items.emplace_back();
+                    if (!value(v.items.back(), depth + 1))
                         return false;
                 } while (take(','));
                 return take('}');

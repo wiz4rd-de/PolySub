@@ -6,7 +6,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace polysub
@@ -27,15 +26,15 @@ struct JsonValue
     bool boolean = false;
     double number = 0;
     std::string text;
-    std::vector<JsonValue> items;
-    std::vector<std::pair<std::string, JsonValue>> members;
+    std::vector<JsonValue> items;  ///< of an array, or the values of an object
+    std::vector<std::string> keys; ///< of an object, one for each item
 
     /** Member of an object, or null. */
     const JsonValue* find(std::string_view name) const
     {
-        for (const auto& [key, value] : members)
-            if (key == name)
-                return &value;
+        for (size_t i = 0; i < keys.size(); ++i)
+            if (keys[i] == name)
+                return &items[i];
         return nullptr;
     }
     bool is(Type t) const { return type == t; }

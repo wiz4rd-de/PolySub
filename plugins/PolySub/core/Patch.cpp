@@ -167,9 +167,10 @@ PresetResult readPreset(std::string_view text, Patch& patch)
         p.comment = cleanText(meta->textOf("comment"), maxCommentLength);
     }
     if (const auto* params = root->find("params"))
-        for (const auto& [id, value] : params->members)
+        for (size_t n = 0; n < params->keys.size(); ++n)
         {
-            const int i = findParam(id);
+            const auto& value = params->items[n];
+            const int i = findParam(params->keys[n]);
             if (i < 0)
                 continue;
             const auto& info = paramInfo(i);
@@ -194,7 +195,7 @@ PresetResult readPreset(std::string_view text, Patch& patch)
             if (const auto* c = chords->find(l == 0 ? "a" : "b"))
             {
                 std::vector<int> offsets;
-                for (const auto& item : c->items)
+                for (const auto& item : c->is(Type::Array) ? c->items : std::vector<JsonValue>())
                     if (item.is(Type::Number))
                         offsets.push_back(static_cast<int>(std::clamp(item.number, -1.0, 100.0)));
                 p.sound.chords[l] = makeChord(offsets);
