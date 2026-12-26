@@ -112,6 +112,7 @@ double lowestTime(Change change, Done isDone)
         change(n);
         while (!isDone(n) && juce::Time::getMillisecondCounterHiRes() - start < 2000)
             pump(2);
+        WARN("one of three " << juce::Time::getMillisecondCounterHiRes() - start);
         if (isDone(n))
             lowest = juce::jmin(lowest, juce::Time::getMillisecondCounterHiRes() - start);
     }

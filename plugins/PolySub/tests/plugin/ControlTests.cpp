@@ -542,6 +542,34 @@ TEST_CASE("AC-U5.1 a change by the host shows within 50 ms")
                                    [&](int) { return s.session().values().version() == s->shownValues(); });
     WARN("Shown after " << took << " ms");
     CHECK(took <= speedLimit(50));
+    {
+        struct Ticks final : juce::Timer
+        {
+            void timerCallback() override { times.push_back(juce::Time::getMillisecondCounterHiRes()); }
+            std::vector<double> times;
+        } ticks;
+        ticks.startTimer(17);
+        juce::String text;
+        auto last = juce::Time::getMillisecondCounterHiRes();
+        const auto begin = last;
+        for (int i = 0; i < 40; ++i)
+        {
+            pump(2);
+            const auto now = juce::Time::getMillisecondCounterHiRes();
+            text << juce::String(now - last, 1) << " ";
+            last = now;
+        }
+        text << "| ticks at ";
+        for (auto t : ticks.times)
+            text << juce::String(t - begin, 1) << " ";
+        auto t0 = juce::Time::getMillisecondCounterHiRes();
+        s->createComponentSnapshot(s->getLocalBounds());
+        text << "| drawing all " << juce::String(juce::Time::getMillisecondCounterHiRes() - t0, 1);
+        t0 = juce::Time::getMillisecondCounterHiRes();
+        s->showView(View::Sound);
+        text << " refresh " << juce::String(juce::Time::getMillisecondCounterHiRes() - t0, 1);
+        WARN("pumps " << text);
+    }
     CHECK(knob.valueText() == "80.0 %");
     const auto after = knob.createComponentSnapshot(knob.getLocalBounds());
     bool differs = false;
