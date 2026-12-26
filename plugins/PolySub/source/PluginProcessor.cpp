@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 
+#include "DesktopScale.h"
 #include "PluginEditor.h"
 #include "Session.h"
 
@@ -17,6 +18,10 @@ PolySubAudioProcessor::PolySubAudioProcessor()
     for (auto& c : monitor.controllers)
         c.store(-1);
     sessionPart = std::make_unique<Session>(*this);
+    // The title bar, the menu and the dialogs of the program itself. Its window does not exist yet.
+    if (wrapperType == wrapperType_Standalone)
+        if (const double zoom = desktop::missingZoom(nullptr); !juce::approximatelyEqual(zoom, 1.0))
+            juce::Desktop::getInstance().setGlobalScaleFactor(static_cast<float>(zoom));
 }
 
 PolySubAudioProcessor::~PolySubAudioProcessor() = default;

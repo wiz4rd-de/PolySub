@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 
+#include "DesktopScale.h"
 #include "Session.h"
 #include "ui/Overlays.h"
 
@@ -132,8 +133,26 @@ void PolySubEditor::timerCallback()
     update(elapsed);
 }
 
+void PolySubEditor::parentHierarchyChanged()
+{
+    // Only the window tells what the host and JUCE already enlarge.
+    if (getPeer() != nullptr)
+        fitScale();
+}
+
+void PolySubEditor::fitScale()
+{
+    const double scale = session.settings().scale / 100.0 * desktop::missingZoom(getPeer());
+    if (std::abs(scale - shownScale) < 0.001)
+        return;
+    shownScale = scale;
+    canvas.setTransform(juce::AffineTransform::scale(static_cast<float>(scale)));
+    setSize(juce::roundToInt(width * scale), juce::roundToInt(height * scale));
+}
+
 void PolySubEditor::update(double elapsed)
 {
+    fitScale(); // the desktop and the host can change their zoom at any time
     ui->sweep();
     const bool animated = session.settings().animations;
     pulseTime = session.isLearning() ? pulseTime + elapsed : 0;
@@ -165,12 +184,7 @@ void PolySubEditor::refresh()
     lastRefresh = juce::Time::getMillisecondCounterHiRes();
     shownVersion = session.values().version();
     shownRevision = session.revision();
-    if (const int scale = session.settings().scale; scale != shownScale)
-    {
-        shownScale = scale;
-        canvas.setTransform(juce::AffineTransform::scale(static_cast<float>(scale) / 100));
-        setSize(width * scale / 100, height * scale / 100);
-    }
+    fitScale();
     const auto view = session.view();
     play->setVisible(view == View::Play);
     sound->setVisible(view == View::Sound);

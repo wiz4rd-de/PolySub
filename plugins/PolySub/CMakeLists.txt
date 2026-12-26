@@ -44,6 +44,8 @@ add_template_plugin(PolySub
     PLUGIN_CODE   Psub
     TYPE          instrument
     SOURCES
+        source/DesktopScale.cpp
+        source/DesktopScale.h
         source/HostParameters.h
         source/Mailbox.h
         source/PluginEditor.cpp
@@ -144,6 +146,7 @@ if(TEMPLATE_BUILD_TESTS)
             tests/plugin/ControlTests.cpp
             tests/plugin/DrawingTests.cpp
             tests/plugin/FlowTests.cpp
+            tests/plugin/ScaleTests.cpp
             tests/plugin/SessionTests.cpp)
     unset(CMAKE_CROSSCOMPILING_EMULATOR)
     target_include_directories(PolySubTests PRIVATE tests/plugin tools)

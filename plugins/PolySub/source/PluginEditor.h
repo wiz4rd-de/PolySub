@@ -18,6 +18,7 @@ public:
     ~PolySubEditor() override;
 
     void resized() override {}
+    void parentHierarchyChanged() override;
     void paint(juce::Graphics&) override {}
     bool keyPressed(const juce::KeyPress& key) override;
     void mouseDown(const juce::MouseEvent& e) override;
@@ -47,6 +48,8 @@ private:
     };
     void timerCallback() override;
     void refresh();
+    /** Brings the canvas and the window to the interface scale times the zoom of the desktop. */
+    void fitScale();
 
     Session& session;
     std::unique_ptr<EditorLook> lookAndFeel;
@@ -61,7 +64,7 @@ private:
 
     std::uint32_t shownVersion = 0, shownRevision = 0;
     double shownTempo = 0;
-    int shownScale = 0;
+    double shownScale = 0;
     bool isFresh = false;
     double pulseTime = 0, meterTime = 0;
     double lastTick = 0;

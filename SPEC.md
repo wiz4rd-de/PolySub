@@ -360,7 +360,7 @@ Not part of a patch. Stored in the plugin state (so a DAW project restores them)
 | --- | --- | --- |
 | Master tune | −100…+100 cents | 0 |
 | Oversampling | 2×, 4× | 2× |
-| Interface scale | 75 %, 100 %, 125 %, 150 %, 200 % | 100 % |
+| Interface scale, relative to the zoom of the desktop (§5) | 75 %, 100 %, 125 %, 150 %, 200 % | 100 % |
 | Animations | on, off | on |
 | Velocity curve | Soft, Linear, Hard | Linear |
 | Soft takeover for MIDI controllers | on, off | off |
@@ -374,7 +374,7 @@ The host state is the template's versioned parameter tree (`tmpl::saveVersionedS
 
 ## 5. Screens
 
-The editor has a fixed logical size of 1280 × 800 px, drawn at the interface scale of §4.6. It is not freely resizable. All text is English.
+The editor has a fixed logical size of 1280 × 800 px, drawn at the interface scale of §4.6 times the zoom of the desktop (macOS and Windows: the display scaling; Linux: the scale of GNOME, or `Xft.dpi` ÷ 96, which KDE Plasma and others set). A scale other than 1 that the host reports replaces the zoom of the desktop. A change shows while the editor is open. The editor is not freely resizable. All text is English.
 
 **Basis.** The owner approved the clickable mockup of 25 December 2026 (https://claude.ai/artifact/RTR7SrvjqabyWCgJBwAEM8). It is the reference for the layout, the proportions, the grouping of controls, the wording and the look of the drawings. This section states in words everything the build needs. Where the mockup and this spec differ, this spec holds. The known differences are: the mockup shows 8 of the 12 categories, sample sounds with other names, simplified laws and a pretended MIDI learn; and it leaves out the Save button, the CPU, MIDI and level meters, the patch information, the chord display with Learn chord, the `ramp{n}.gated` switches, the menu entries "Enter value…" and "Copy to other layer", and the Save, Settings, Tuning and About dialogs.
 
