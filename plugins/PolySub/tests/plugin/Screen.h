@@ -47,6 +47,7 @@ public:
             editor->toFront(true);
             pump(10);
         }
+        pump(50); // the message about it
         CHECK(editor->getPeer()->isFocused());
         settle();
     }

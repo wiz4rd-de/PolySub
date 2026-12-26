@@ -5,14 +5,7 @@
 #include <cstdlib>
 #include <new>
 
-#if defined(__SANITIZE_ADDRESS__)
-    #define WATCH_SANITIZED 1
-#elif defined(__has_feature)
-    #if __has_feature(address_sanitizer)
-        #define WATCH_SANITIZED 1
-    #endif
-#endif
-#if defined(__linux__) && defined(__GLIBC__) && !defined(WATCH_SANITIZED)
+#if defined(__linux__) && defined(__GLIBC__)
     #define WATCH_SYSTEM 1
     #include <cstdarg>
     #include <dlfcn.h>
@@ -90,8 +83,16 @@ void* allocateAligned(std::size_t size, std::align_val_t alignment)
 
 void* operator new(std::size_t size) { return allocate(size); }
 void* operator new[](std::size_t size) { return allocate(size); }
+void* operator new(std::size_t size, const std::nothrow_t&) noexcept
+{
+    note("new");
+    return std::malloc(size > 0 ? size : 1);
+}
+void* operator new[](std::size_t size, const std::nothrow_t& tag) noexcept { return operator new(size, tag); }
 void operator delete(void* p) noexcept { release(p); }
 void operator delete[](void* p) noexcept { release(p); }
+void operator delete(void* p, const std::nothrow_t&) noexcept { release(p); }
+void operator delete[](void* p, const std::nothrow_t&) noexcept { release(p); }
 void operator delete(void* p, std::size_t) noexcept { release(p); }
 void operator delete[](void* p, std::size_t) noexcept { release(p); }
 #if !defined(_WIN32)

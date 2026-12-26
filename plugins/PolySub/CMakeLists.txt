@@ -149,17 +149,20 @@ if(TEMPLATE_BUILD_TESTS)
     target_include_directories(PolySubTests PRIVATE tests/plugin tools)
     target_compile_definitions(PolySubTests PRIVATE POLYSUB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
-    # AC-N1.2 replaces the allocation functions, so it is a program of its own.
-    add_executable(PolySubRealtimeTests
-        tests/realtime/RealtimeTests.cpp
-        tests/realtime/Watch.cpp
-        tests/realtime/Watch.h
-        "${TEMPLATE_TEST_MAIN}")
-    target_include_directories(PolySubRealtimeTests PRIVATE tests/plugin bench)
-    target_include_directories(PolySubRealtimeTests SYSTEM PRIVATE $<TARGET_PROPERTY:PolySub,INCLUDE_DIRECTORIES>)
-    target_link_libraries(PolySubRealtimeTests PRIVATE PolySub template::shared template::test_harness Catch2::Catch2 ${CMAKE_DL_LIBS})
-    template_enable_warnings(PolySubRealtimeTests)
-    template_register_tests(PolySubRealtimeTests)
+    # AC-N1.2 replaces the allocation functions, so it is a program of its own. The sanitizers replace
+    # them too; their builds go without it.
+    if(NOT TEMPLATE_ENABLE_SANITIZERS)
+        add_executable(PolySubRealtimeTests
+            tests/realtime/RealtimeTests.cpp
+            tests/realtime/Watch.cpp
+            tests/realtime/Watch.h
+            "${TEMPLATE_TEST_MAIN}")
+        target_include_directories(PolySubRealtimeTests PRIVATE tests/plugin bench)
+        target_include_directories(PolySubRealtimeTests SYSTEM PRIVATE $<TARGET_PROPERTY:PolySub,INCLUDE_DIRECTORIES>)
+        target_link_libraries(PolySubRealtimeTests PRIVATE PolySub template::shared template::test_harness Catch2::Catch2 ${CMAKE_DL_LIBS})
+        template_enable_warnings(PolySubRealtimeTests)
+        template_register_tests(PolySubRealtimeTests)
+    endif()
 
     if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
         add_test(NAME "AC-U6.1 no colour, font size or line width literal outside the theme table"

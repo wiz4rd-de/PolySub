@@ -50,6 +50,10 @@ jobs:
       - name: Build and test
         run: scripts/docker-build.sh ${{ matrix.preset }}
 
+      - name: Show the benchmarks (AC-N1.1)
+        if: always() && matrix.preset == 'linux-release'
+        run: sed -n '/AC-N1.1 benchmarks/,/end time/p' build/linux-release/Testing/Temporary/LastTest.log
+
       - name: Package plugins
         if: matrix.preset == 'linux-release'
         run: cmake -DBUILD_DIR=build/linux-release -DOUTPUT=dist/plugins-linux-x86_64.zip -P cmake/PackagePlugins.cmake

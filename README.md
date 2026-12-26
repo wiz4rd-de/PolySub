@@ -9,6 +9,8 @@ Formats: **VST3** and **Standalone** everywhere, **AU** on macOS, **LV2** on Lin
 
 ![The Sound view](docs/images/sound-view.png)
 
+![The Play view](docs/images/play-view.png)
+
 | Document | Content |
 | --- | --- |
 | [SPEC.md](SPEC.md) | what PolySub does, the source of truth |
