@@ -1,0 +1,169 @@
+#pragma once
+
+// The effect chain of one layer at the host rate (R-E18): ring modulator, resonators, two effect slots,
+// delay, layer level and pan. Audio is interleaved stereo, one control step at a time.
+
+#include "Styles.h"
+
+#include <vector>
+
+namespace polysub
+{
+
+/** Parameter values of one control step. */
+struct EffectParams
+{
+    bool ringOn = false;
+    double ringDepth = 0, ringSpeed = 100, ringEnvDepth = 0, ringAttack = 0.001, ringDecay = 0.5;
+    bool resOn = false;
+    double resMix = 0, resF[3] = { 300, 1000, 3000 }, resRate = 1, resDepth = 0;
+    int fxType[2] = { 0, 0 };
+    double fxSpeed[2] = { 0, 0 }, fxDepth[2] = { 0, 0 }, fxMix[2] = { 1, 1 };
+    bool dlyOn = false;
+    double dlySeconds = 0.35, dlyFeedback = 0, dlyDecay = 0, dlyMix = 0;
+    double level = 1, pan = 0;
+};
+
+/** A gain that moves linearly from its last value to the new one within a control step. */
+struct StepRamp
+{
+    float value = 0;
+    bool primed = false;
+    struct Line
+    {
+        float at, step;
+        float next() { return at += step; }
+    };
+    Line to(double target, int n)
+    {
+        const auto t = static_cast<float>(target);
+        if (!primed)
+            value = t;
+        primed = true;
+        const Line line { value, (t - value) / static_cast<float>(n) };
+        value = t;
+        return line;
+    }
+};
+
+/** Two-pole Butterworth low-pass. */
+struct LowPass2
+{
+    float s1 = 0, s2 = 0;
+    struct Coefficients
+    {
+        float g = 0, a = 0, h = 0;
+        void set(double cutoff, double fs);
+    };
+    float process(float x, const Coefficients& c)
+    {
+        const float hp = (x - c.a * s1 - s2) * c.h;
+        const float v1 = c.g * hp, bp = v1 + s1;
+        s1 = bp + v1;
+        const float v2 = c.g * bp, lp = v2 + s2;
+        s2 = lp + v2;
+        return lp;
+    }
+};
+
+class EffectSlot
+{
+public:
+    void prepare(double sampleRate);
+    void reset();
+    void process(float* audio, int n, int type, double speed, double depth, double mix);
+    bool isActive(int type) const { return type != FxOff || active != FxOff; }
+    /** While nothing sounds, a type is taken over without its fade-in. */
+    void settle(int type)
+    {
+        active = type;
+        fade = type == FxOff ? 0.0 : 1.0;
+    }
+
+    /** Test interface: delays in ms of the wet paths at the end of the last control step, and the rate. */
+    double currentDelayMs[3] {};
+    double currentRate = 0;
+
+private:
+    static constexpr int length = 4096;
+    float read(int line, float delaySamples) const;
+
+    double fs = 48000;
+    std::vector<float> lines[2];
+    int writeAt = 0;
+    LowPass2 filters[3];
+    LowPass2::Coefficients coefficients;
+    int active = FxOff;
+    double phase = 0, fastPhase = 0;
+    double fade = 0;      ///< 0..1, share of the effect
+    float feedback = 0;
+    float delayFrom[3] {};
+    bool primed = false;
+    StepRamp mixRamp, tremLeft, tremRight;
+};
+
+class StereoDelay
+{
+public:
+    void prepare(double sampleRate);
+    void reset();
+    /** `audio` is replaced by input plus repeats. */
+    void process(float* audio, int n, bool on, double seconds, double feedback, double decay, double mix);
+    bool isActive(bool on) const { return on || gain > 0; }
+    int delaySamples() const { return current; }
+    float tapPeak = 0; ///< largest repeat in the last control step
+
+private:
+    float read(int channel, int delay) const;
+
+    double fs = 48000;
+    std::vector<float> line; // interleaved
+    int size = 0;
+    int writeAt = 0;
+    int written = 0; ///< frames since the last clear; older content counts as silence
+    int current = 0, next = 0;
+    int crossfade = 0, crossfadeLength = 1;
+    float low[2] {};
+    float gain = 0; ///< on/off fade
+    StepRamp mixRamp, feedbackRamp;
+};
+
+class LayerEffects
+{
+public:
+    void prepare(double sampleRate);
+    void reset();
+    /** A note started while no other key of the layer was held. */
+    void startRingEnvelope() { ringStage = 1; }
+
+    /** Processes one control step in place. `inputSilent` tells that the audio is all zero. */
+    void process(float* audio, int n, const EffectParams& p, bool inputSilent);
+    /** Nothing sounds any more: the block is skipped and the output is exactly zero. */
+    bool isIdle() const { return idle; }
+
+    EffectSlot slots[2];
+    StereoDelay delay;
+    double ringFrequency = 0; ///< test interface
+    double ringEnvelope = 0;
+    double resonatorFrequency[3] {};
+
+private:
+    void settle(const EffectParams& p);
+    void processRing(float* audio, int n, const EffectParams& p);
+    void processResonators(float* audio, int n, const EffectParams& p);
+
+    double fs = 48000;
+    double ringPhase = 0;
+    int ringStage = 0; ///< 1 attack, 2 decay
+    double ringFade = 0, resFade = 0;
+    double ringLast = 0;
+    StepRamp ringDepthRamp, resMixRamp, levelLeft, levelRight;
+    double resPhase = 0;
+    float resG[3] {};
+    bool resPrimed = false;
+    float resState[2][2][3] {}; ///< [integrator][channel][filter]
+    bool idle = true;
+    long long quiet = 0;
+};
+
+} // namespace polysub

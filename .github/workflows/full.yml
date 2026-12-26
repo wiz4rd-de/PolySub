@@ -112,11 +112,13 @@ jobs:
       - name: Build and test (unit tests + pluginval VST3)
         run: cmake --workflow --preset windows-release
       - name: Package
+        shell: bash # PowerShell splits the argument at ".zip"
         run: cmake -DBUILD_DIR=build/windows-release -DOUTPUT=dist/plugins-windows-x64.zip -P cmake/PackagePlugins.cmake
       - uses: actions/upload-artifact@v4
         with:
           name: plugins-windows-x64
           path: dist/plugins-windows-x64.zip
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -1,0 +1,841 @@
+#include "VoiceKernel.h"
+
+#include "MathUtil.h"
+#include "Simd.h"
+
+namespace polysub
+{
+
+using namespace simd;
+
+namespace
+{
+
+constexpr float toCycles = 1.0f / 4294967296.0f;
+constexpr float toHalfCycles = 1.0f / 2147483648.0f;
+constexpr float maxIncrement = 0.45f * 4294967296.0f;
+
+// ---- Lanes <-> voices ----------------------------------------------------------------------------------
+
+template <typename Get>
+void gather(const Get& get, int n, F4* out)
+{
+    for (int k = 0; k < n; ++k)
+    {
+        const float lane[4] = { get(0)[k], get(1)[k], get(2)[k], get(3)[k] };
+        out[k] = F4::load(lane);
+    }
+}
+
+struct Lanes
+{
+    F4 f[VoiceDsp::numFloatState];
+    I4 u[VoiceDsp::numIntState];
+
+    void load(const KernelGroup& g)
+    {
+        gather([&](int l) { return g.voice[l]->f; }, VoiceDsp::numFloatRaw, f);
+        for (int k = 0; k < VoiceDsp::numIntRaw; ++k)
+        {
+            const std::uint32_t lane[4] = { g.voice[0]->u[k], g.voice[1]->u[k], g.voice[2]->u[k],
+                                            g.voice[3]->u[k] };
+            u[k] = I4::load(lane);
+        }
+    }
+    void store(const KernelGroup& g) const
+    {
+        for (int k = 0; k < VoiceDsp::numFloatRaw; ++k)
+        {
+            float lane[4];
+            f[k].store(lane);
+            for (int l = 0; l < 4; ++l)
+                g.voice[l]->f[k] = lane[l];
+        }
+        for (int k = 0; k < VoiceDsp::numIntRaw; ++k)
+        {
+            std::uint32_t lane[4];
+            u[k].store(lane);
+            for (int l = 0; l < 4; ++l)
+                g.voice[l]->u[k] = lane[l];
+        }
+    }
+};
+
+// ---- Band-limited steps -----------------------------------------------------------------------------------
+// Residuals of a four-point third-order Lagrange kernel, integrated once (step) and twice (slope).
+// `t` is the time since the discontinuity at the current sample, 0..1. The oscillator output runs two
+// oversampled samples behind, so two samples before and two after a discontinuity are corrected.
+
+/** Pending corrections of one signal for four lanes: ring[slot][lane]. */
+using Ring = float[4][4];
+
+void addStep(Ring& ring, int position, int lane, float t, float height)
+{
+    const float t2 = t * t;
+    const float r0 = t2 * (t2 * (1.0f / 24.0f) - 1.0f / 12.0f);
+    const float r1 = -1.0f / 24.0f + t2 * (0.5f + t * (1.0f / 6.0f - t * 0.125f));
+    const float r2 = -0.5f + t * (1.0f + t * (-0.25f + t * (-1.0f / 3.0f + t * 0.125f)));
+    const float r3 = 1.0f / 24.0f + t2 * (-1.0f / 6.0f + t * (1.0f / 6.0f - t * (1.0f / 24.0f)));
+    ring[position & 3][lane] += height * r0;
+    ring[(position + 1) & 3][lane] += height * r1;
+    ring[(position + 2) & 3][lane] += height * r2;
+    ring[(position + 3) & 3][lane] += height * r3;
+}
+
+/** `slope` is the change of slope per sample. */
+void addSlope(Ring& ring, int position, int lane, float t, float slope)
+{
+    const float t2 = t * t;
+    const float r0 = t2 * t * (t2 * (1.0f / 120.0f) - 1.0f / 36.0f);
+    const float r1 = -7.0f / 360.0f + t * (-1.0f / 24.0f + t2 * (1.0f / 6.0f + t * (1.0f / 24.0f - t * 0.025f)));
+    const float r2 =
+        11.0f / 90.0f + t * (-0.5f + t * (0.5f + t * (-1.0f / 12.0f + t * (-1.0f / 12.0f + t * 0.025f))));
+    const float r3 =
+        -7.0f / 360.0f + t * (1.0f / 24.0f + t2 * (-1.0f / 18.0f + t * (1.0f / 24.0f - t * (1.0f / 120.0f))));
+    ring[position & 3][lane] += slope * r0;
+    ring[(position + 1) & 3][lane] += slope * r1;
+    ring[(position + 2) & 3][lane] += slope * r2;
+    ring[(position + 3) & 3][lane] += slope * r3;
+}
+
+/** One lane of one oscillator during one sample that contains at least one discontinuity. */
+struct EdgeWriter
+{
+    Ring& ring;
+    int position;
+    int lane;
+    int waves;
+    float rate;     ///< cycles per sample
+    float dutyOld, dutyNew;
+    bool high;
+
+    static float unit(float x) { return std::clamp(x, 0.0f, 1.0f); }
+
+    /** The phase runs from xa to xb (not wrapped) and reaches xb `tb` samples before the current one. */
+    void segment(float xa, float xb, float tb)
+    {
+        const float invRate = rate > 0 ? 1.0f / rate : 0.0f;
+        const auto timeAt = [&](float x) { return unit(tb + (xb - x) * invRate); };
+        const bool wraps = xb >= 1.0f;
+
+        if ((waves & WaveSaw) != 0 && wraps)
+            addStep(ring, position, lane, timeAt(1.0f), -2.0f);
+
+        if ((waves & WaveTri) != 0)
+        {
+            if (xa < 0.5f && xb >= 0.5f)
+                addSlope(ring, position, lane, timeAt(0.5f), -8.0f * rate);
+            if (wraps)
+            {
+                addSlope(ring, position, lane, timeAt(1.0f), 8.0f * rate);
+                if (xb >= 1.5f)
+                    addSlope(ring, position, lane, timeAt(1.5f), -8.0f * rate);
+            }
+        }
+
+        if ((waves & WavePulse) == 0)
+            return;
+        if (!wraps)
+        {
+            const float e0 = xa - dutyOld, e1 = xb - dutyNew;
+            const bool now = e1 < 0;
+            if (now != high)
+            {
+                const float span = e1 - e0;
+                const float part = span != 0 ? unit(e1 / span) : 0.0f;
+                addStep(ring, position, lane, unit(tb + part * (xb - xa) * invRate), now ? 2.0f : -2.0f);
+                high = now;
+            }
+            return;
+        }
+        if (high && dutyNew < 1.0f)
+        {
+            addStep(ring, position, lane, timeAt(std::max(xa, dutyNew)), -2.0f);
+            high = false;
+        }
+        if (!high && dutyNew > 0.0f)
+        {
+            addStep(ring, position, lane, timeAt(1.0f), 2.0f);
+            high = true;
+        }
+        if (high && xb - 1.0f >= dutyNew)
+        {
+            addStep(ring, position, lane, timeAt(1.0f + dutyNew), -2.0f);
+            high = false;
+        }
+    }
+
+    /** Hard sync: the phase x (0..1) jumps to 0, `tr` samples before the current one. */
+    void reset(float x, float tr)
+    {
+        float step = 0, slope = 0;
+        if ((waves & WaveSaw) != 0)
+            step += -2.0f * x;
+        if ((waves & WaveTri) != 0)
+        {
+            step += -2.0f + 4.0f * std::abs(x - 0.5f);
+            slope += x < 0.5f ? 0.0f : 8.0f;
+        }
+        if ((waves & WaveSine) != 0)
+        {
+            const float angle = 2.0f * std::numbers::pi_v<float> * x;
+            step += std::cos(angle) - 1.0f;
+            slope -= 2.0f * std::numbers::pi_v<float> * std::sin(angle);
+        }
+        if ((waves & WavePulse) != 0)
+        {
+            const bool now = dutyNew > 0.0f;
+            if (now != high)
+                step += now ? 2.0f : -2.0f;
+            high = now;
+        }
+        if (step != 0)
+            addStep(ring, position, lane, tr, step);
+        if (slope != 0)
+            addSlope(ring, position, lane, tr, slope * rate);
+    }
+};
+
+// ---- Filters --------------------------------------------------------------------------------------------------
+
+I4 nextRandom(I4& state)
+{
+    state = state ^ shl<13>(state);
+    state = state ^ shr<17>(state);
+    state = state ^ shl<5>(state);
+    return state;
+}
+/** Uniform -1..1 */
+F4 toBipolar(I4 r) { return toFloatSigned(r ^ I4(0x80000000u)) * F4(toHalfCycles); }
+
+constexpr float stateLimit = 64.0f;
+/** Uniform noise of this amplitude has an RMS of 1e-5. */
+constexpr float noiseFloor = 1.7320508e-5f;
+
+/** Core A. Zero-delay feedback with trapezoidal integrators; Newton steps on the whole loop. */
+template <bool Ladder>
+void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 k, F4 kStep, F4* out)
+{
+    F4 s1 = v.f[VoiceDsp::FsS1], s2 = v.f[VoiceDsp::FsS2], s3 = v.f[VoiceDsp::FsS3], s4 = v.f[VoiceDsp::FsS4];
+    F4 y1 = v.f[VoiceDsp::FsY1], y2 = v.f[VoiceDsp::FsY2], y3 = v.f[VoiceDsp::FsY3], y4 = v.f[VoiceDsp::FsY4];
+    const F4 vs(p.vs), ivs(1.0f / p.vs), vf(p.vf), ivf(1.0f / p.vf), one(1.0f), comp(p.compensation);
+    const F4 a0(p.weights[0]), a1(p.weights[1]), a2(p.weights[2]), a3(p.weights[3]), a4(p.weights[4]);
+    const F4 limit(stateLimit);
+
+    for (int i = 0; i < p.numSamples; ++i)
+    {
+        k += kStep;
+        const F4 g = gs[i];
+        const F4 u = (one + comp * k) * in[i];
+        F4 y0;
+
+        for (int iteration = 0; iteration < 2; ++iteration)
+        {
+            const F4 tf = tanh(y4 * ivf);
+            const F4 df = one - tf * tf;
+            const F4 fb = vf * tf;
+            y0 = u - k * fb;
+
+            F4 slope1, slope2, slope3, slope4; // g * derivative of the section current for its own output
+            F4 b1, b2, b3, b4;                 // constant part of each section
+            F4 drive1, drive2, drive3, drive4; // g * derivative for the section's input
+            if constexpr (Ladder)
+            {
+                const F4 t0 = tanh(y0 * ivs), t1 = tanh(y1 * ivs), t2 = tanh(y2 * ivs), t3 = tanh(y3 * ivs),
+                         t4 = tanh(y4 * ivs);
+                drive1 = g * (one - t0 * t0);
+                slope1 = drive2 = g * (one - t1 * t1);
+                slope2 = drive3 = g * (one - t2 * t2);
+                slope3 = drive4 = g * (one - t3 * t3);
+                slope4 = g * (one - t4 * t4);
+                const F4 gvs = g * vs;
+                b1 = s1 + gvs * (t0 - t1) - drive1 * y0 + slope1 * y1;
+                b2 = s2 + gvs * (t1 - t2) - drive2 * y1 + slope2 * y2;
+                b3 = s3 + gvs * (t2 - t3) - drive3 * y2 + slope3 * y3;
+                b4 = s4 + gvs * (t3 - t4) - drive4 * y3 + slope4 * y4;
+            }
+            else
+            {
+                const F4 d1 = y0 - y1, d2 = y1 - y2, d3 = y2 - y3, d4 = y3 - y4;
+                const F4 t1 = tanh(d1 * ivs), t2 = tanh(d2 * ivs), t3 = tanh(d3 * ivs), t4 = tanh(d4 * ivs);
+                const F4 gvs = g * vs;
+                slope1 = drive1 = g * (one - t1 * t1);
+                slope2 = drive2 = g * (one - t2 * t2);
+                slope3 = drive3 = g * (one - t3 * t3);
+                slope4 = drive4 = g * (one - t4 * t4);
+                b1 = s1 + gvs * t1 - slope1 * d1;
+                b2 = s2 + gvs * t2 - slope2 * d2;
+                b3 = s3 + gvs * t3 - slope3 * d3;
+                b4 = s4 + gvs * t4 - slope4 * d4;
+            }
+
+            // y_i = (drive_i * y_(i-1) + b_i) / (1 + slope_i), and y0 = u - k (fb + df (y4 - y4 old))
+            const F4 q1 = one + slope1, q2 = one + slope2, q3 = one + slope3, q4 = one + slope4;
+            const F4 q12 = q1 * q2, q34 = q3 * q4;
+            const F4 inv = one / (q12 * q34);
+            const F4 r1 = inv * q34 * q2, r2 = inv * q34 * q1, r3 = inv * q12 * q4, r4 = inv * q12 * q3;
+            const F4 A1 = drive1 * r1, A2 = drive2 * r2, A3 = drive3 * r3, A4 = drive4 * r4;
+            const F4 B1 = b1 * r1, B2 = b2 * r2, B3 = b3 * r3, B4 = b4 * r4;
+            const F4 loop = A1 * A2 * A3 * A4;
+            const F4 rest = ((B1 * A2 + B2) * A3 + B3) * A4 + B4;
+            const F4 offset = u - k * (fb - df * y4);
+            const F4 y4n = (loop * offset + rest) / (one + loop * k * df);
+            y0 = offset - k * df * y4n;
+            y1 = A1 * y0 + B1;
+            y2 = A2 * y1 + B2;
+            y3 = A3 * y2 + B3;
+            y4 = y4n;
+        }
+
+        // The current of a section cannot exceed its saturation, whatever the iteration has left over.
+        const F4 most = g * vs * F4(Ladder ? 2.0f : 1.0f);
+        const F4 least = F4(0.0f) - most;
+        const F4 c1 = clamp(y1 - s1, least, most), c2 = clamp(y2 - s2, least, most),
+                 c3 = clamp(y3 - s3, least, most), c4 = clamp(y4 - s4, least, most);
+        y1 = s1 + c1;
+        y2 = s2 + c2;
+        y3 = s3 + c3;
+        y4 = s4 + c4;
+        s1 = clamp(y1 + c1, F4(0.0f) - limit, limit);
+        s2 = clamp(y2 + c2, F4(0.0f) - limit, limit);
+        s3 = clamp(y3 + c3, F4(0.0f) - limit, limit);
+        s4 = clamp(y4 + c4, F4(0.0f) - limit, limit);
+        out[i] = a0 * y0 + a1 * y1 + a2 * y2 + a3 * y3 + a4 * y4;
+    }
+    v.f[VoiceDsp::FsS1] = s1;
+    v.f[VoiceDsp::FsS2] = s2;
+    v.f[VoiceDsp::FsS3] = s3;
+    v.f[VoiceDsp::FsS4] = s4;
+    v.f[VoiceDsp::FsY1] = y1;
+    v.f[VoiceDsp::FsY2] = y2;
+    v.f[VoiceDsp::FsY3] = y3;
+    v.f[VoiceDsp::FsY4] = y4;
+}
+
+/** Core B. `damp` is 1/Q. */
+void runSvf(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 damp, F4 dampStep, F4* out)
+{
+    F4 s1 = v.f[VoiceDsp::FsS1], s2 = v.f[VoiceDsp::FsS2], bp = v.f[VoiceDsp::FsY1];
+    const F4 vs(p.vs), ivs(1.0f / p.vs), one(1.0f), limit(stateLimit);
+    for (int i = 0; i < p.numSamples; ++i)
+    {
+        damp += dampStep;
+        const F4 g = gs[i], x = in[i];
+        // bp (1 + g (damp + 1 + g)) - g Vs tanh(bp / Vs) = s1 + g (x - s2)
+        const F4 linear = one + g * (damp + one + g);
+        const F4 target = s1 + g * (x - s2);
+        for (int iteration = 0; iteration < 2; ++iteration)
+        {
+            const F4 t = tanh(bp * ivs);
+            const F4 slope = g * (one - t * t);
+            bp = (target + g * vs * t - slope * bp) / (linear - slope);
+        }
+        const F4 lp = s2 + g * bp;
+        const F4 hp = x - damp * bp - (bp - vs * tanh(bp * ivs)) - lp;
+        s1 = clamp(bp + bp - s1, F4(0.0f) - limit, limit);
+        s2 = clamp(lp + lp - s2, F4(0.0f) - limit, limit);
+        switch (p.svfMode)
+        {
+            case ModeHP2: out[i] = hp; break;
+            case ModeBP2: out[i] = damp * bp; break;
+            case ModeNotch: out[i] = lp + hp; break;
+            default: out[i] = lp; break;
+        }
+    }
+    v.f[VoiceDsp::FsS1] = s1;
+    v.f[VoiceDsp::FsS2] = s2;
+    v.f[VoiceDsp::FsY1] = bp;
+}
+
+/** Core C. */
+void runSallenKey(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 k, F4 kStep, F4* out)
+{
+    F4 s1 = v.f[VoiceDsp::FsS1], s2 = v.f[VoiceDsp::FsS2], d = v.f[VoiceDsp::FsY1];
+    const F4 vs(p.vs), ivs(1.0f / p.vs), one(1.0f), limit(stateLimit);
+    for (int i = 0; i < p.numSamples; ++i)
+    {
+        k += kStep;
+        const F4 g = gs[i];
+        const F4 h = one + g;
+        // d = y1 - y2: h (h d + s2) - g K Vs tanh(d / Vs) = s1 + g x
+        const F4 target = s1 + g * in[i] - h * s2;
+        const F4 gk = g * k;
+        for (int iteration = 0; iteration < 2; ++iteration)
+        {
+            const F4 t = tanh(d * ivs);
+            const F4 slope = gk * (one - t * t);
+            d = (target + gk * vs * t - slope * d) / (h * h - slope);
+        }
+        const F4 y2 = s2 + g * d;
+        const F4 y1 = y2 + d;
+        s1 = clamp(y1 + y1 - s1, F4(0.0f) - limit, limit);
+        s2 = clamp(y2 + y2 - s2, F4(0.0f) - limit, limit);
+        out[i] = y2;
+    }
+    v.f[VoiceDsp::FsS1] = s1;
+    v.f[VoiceDsp::FsS2] = s2;
+    v.f[VoiceDsp::FsY1] = d;
+}
+
+void tap(const KernelGroup& group, float* KernelProbe::*member, const F4* data, int n)
+{
+    for (int l = 0; l < KernelGroup::size; ++l)
+        if (auto* probe = group.probe[l]; probe != nullptr && probe->*member != nullptr)
+            for (int i = 0; i < n; ++i)
+            {
+                float lane[4];
+                data[i].store(lane);
+                (probe->*member)[i] = lane[l];
+            }
+}
+
+} // namespace
+
+void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
+{
+    const int n = p.numSamples;
+    Lanes v;
+    v.load(group);
+
+    F4 value[numChannels], step[numChannels];
+    gather([&](int l) { return group.start[l]->data(); }, numChannels, value);
+    gather([&](int l) { return group.end[l]->data(); }, numChannels, step);
+    const F4 perSample(1.0f / static_cast<float>(n));
+    for (int c = 0; c < numChannels; ++c)
+        step[c] = (step[c] - value[c]) * perSample;
+
+    alignas(16) F4 mix[maxStepSamples];
+    F4 cutoffMod[maxStepSamples]; // octaves
+    F4 sine[maxStepSamples];
+
+    // ---- Oscillators, sub, noise and mixer ---------------------------------------------------------------
+    {
+        alignas(16) Ring ring[4];
+        for (int o = 0; o < 4; ++o)
+        {
+            for (int slot = 0; slot < 3; ++slot)
+                v.f[VoiceDsp::FsBlep + 3 * o + slot].store(ring[o][slot]);
+            F4(0.0f).store(ring[o][3]);
+        }
+
+        F4 forced(0.0f);
+        I4 forcedMask(0u);
+        if (group.anyProbe)
+        {
+            float values[4] {};
+            std::uint32_t mask[4] {};
+            for (int l = 0; l < 4; ++l)
+                if (group.probe[l] != nullptr && group.probe[l]->forceSource)
+                {
+                    values[l] = group.probe[l]->forcedSource;
+                    mask[l] = ~0u;
+                }
+            forced = F4::load(values);
+            forcedMask = I4::load(mask);
+        }
+
+        const F4 one(1.0f), zero(0.0f);
+        const int source = p.xmodSource;
+        F4 phaseResidue[3] = { v.f[VoiceDsp::FsResidue1], v.f[VoiceDsp::FsResidue2], v.f[VoiceDsp::FsResidue3] };
+        I4 phase[3] = { v.u[VoiceDsp::UsPhase1], v.u[VoiceDsp::UsPhase2], v.u[VoiceDsp::UsPhase3] };
+        I4 high[3] = { v.u[VoiceDsp::UsHigh1], v.u[VoiceDsp::UsHigh2], v.u[VoiceDsp::UsHigh3] };
+        F4 dutyLast[3] = { v.f[VoiceDsp::FsDuty], v.f[VoiceDsp::FsDuty + 1], v.f[VoiceDsp::FsDuty + 2] };
+        F4 last[3] = { v.f[VoiceDsp::FsOut], v.f[VoiceDsp::FsOut + 1], v.f[VoiceDsp::FsOut + 2] };
+        I4 subCount = v.u[VoiceDsp::UsSubCount];
+        I4 noiseState = v.u[VoiceDsp::UsNoise];
+        F4 noise = v.f[VoiceDsp::FsNoise];
+
+        for (int i = 0; i < n; ++i)
+        {
+            F4 modulation = zero;
+            if (p.xmodOn)
+            {
+                value[ChXmod] += step[ChXmod];
+                modulation = value[ChXmod] * select(forcedMask, forced, last[source]);
+            }
+
+            F4 sum = zero;
+            I4 masterWrap(0u);
+            float masterTime[4] {};
+            for (int o = 0; o < 3; ++o)
+            {
+                if (!p.oscOn[o])
+                    continue;
+
+                // ---- Phase ----
+                value[ChInc1 + o] += step[ChInc1 + o];
+                F4 increment = value[ChInc1 + o];
+                if (o < 2 && p.xmodPitch[o])
+                {
+                    value[ChPitch1 + o] += step[ChPitch1 + o];
+                    F4 pitch = value[ChPitch1 + o];
+                    if (!p.xmodLinear)
+                        pitch += F4(4.0f) * modulation; // 48 semitones
+                    const F4 ideal = exp2(min(pitch, F4(40.0f)));
+                    increment = ideal / (one + F4(p.tracking[o]) * ideal);
+                    if (p.xmodLinear)
+                        increment *= max(zero, one + F4(4.0f) * modulation);
+                    increment = clamp(increment, F4(1.0f), F4(maxIncrement));
+                }
+                const F4 exact = increment + phaseResidue[o];
+                const I4 advance = toIntTrunc(exact);
+                phaseResidue[o] = exact - toFloatSigned(advance);
+                const I4 before = phase[o];
+                I4 now = before + advance;
+                const I4 wrap = lessU(now, before);
+
+                // ---- Discontinuities ----
+                const int waves = p.waves[o];
+                F4 duty = dutyLast[o];
+                I4 highNow = high[o];
+                I4 edge = (waves & WaveSaw) != 0 ? wrap : I4(0u);
+                if ((waves & WavePulse) != 0)
+                {
+                    value[ChDuty1 + o] += step[ChDuty1 + o];
+                    F4 raw = value[ChDuty1 + o];
+                    if (o < 2 && p.xmodWidth[o])
+                        raw += F4(0.5f - p.dutyMin[o]) * modulation;
+                    duty = clamp(raw, F4(p.dutyMin[o]), F4(1.0f - p.dutyMin[o]));
+                    // Compared with 31 bits; a duty cycle of 1 becomes 2^31, which no phase reaches.
+                    const I4 threshold =
+                        asInt(select(duty < one, asFloat(toIntTrunc(duty * F4(2147483648.0f))), asFloat(I4(0x80000000u))));
+                    highNow = lessU(shr<1>(now), threshold);
+                    edge = edge | wrap | (highNow ^ high[o]);
+                }
+                if ((waves & WaveTri) != 0)
+                    edge = edge | (now ^ before); // the sign bit changes every half cycle
+
+                const bool isMaster = o == 0 && (p.sync || p.subOn);
+                const bool isSlave = o == 1 && p.sync;
+                int edges = waves == 0 ? 0 : moveMask(edge);
+                if (isMaster)
+                    edges |= moveMask(wrap);
+                if (isSlave)
+                    edges |= moveMask(masterWrap);
+
+                if (edges != 0)
+                {
+                    alignas(16) std::uint32_t beforeLane[4], nowLane[4], advanceLane[4], highLane[4], wrapLane[4],
+                        syncLane[4];
+                    alignas(16) float dutyOldLane[4], dutyLane[4];
+                    before.store(beforeLane);
+                    now.store(nowLane);
+                    advance.store(advanceLane);
+                    high[o].store(highLane);
+                    wrap.store(wrapLane);
+                    masterWrap.store(syncLane);
+                    dutyLast[o].store(dutyOldLane);
+                    duty.store(dutyLane);
+                    alignas(16) std::uint32_t highNowLane[4];
+                    highNow.store(highNowLane);
+
+                    for (int l = 0; l < 4; ++l)
+                    {
+                        if ((edges & (1 << l)) == 0)
+                            continue;
+                        const float rate = static_cast<float>(advanceLane[l]) * toCycles;
+                        EdgeWriter writer { ring[o], i, l, waves, rate, dutyOldLane[l], dutyLane[l], highLane[l] != 0 };
+                        const float from = static_cast<float>(beforeLane[l]) * toCycles;
+
+                        if (isSlave && syncLane[l] != 0)
+                        {
+                            const float since = masterTime[l];
+                            const float until = from + rate * (1.0f - since);
+                            writer.segment(from, until, since);
+                            writer.reset(until >= 1.0f ? until - 1.0f : until, since);
+                            writer.segment(0.0f, rate * since, 0.0f);
+                            nowLane[l] = static_cast<std::uint32_t>(static_cast<double>(advanceLane[l])
+                                                                    * static_cast<double>(since));
+                            highNowLane[l] = writer.high ? ~0u : 0u;
+                            continue;
+                        }
+                        // The end phase is taken from the wrapped integer, so that it stays exact near 1.
+                        const float to = static_cast<float>(nowLane[l]) * toCycles + (wrapLane[l] != 0 ? 1.0f : 0.0f);
+                        if (waves != 0)
+                        {
+                            writer.segment(from, to, 0.0f);
+                            if ((waves & WavePulse) != 0 && writer.high != (highNowLane[l] != 0))
+                            {
+                                // Rounding disagreement at the very edge: follow the integer comparison.
+                                addStep(ring[o], i, l, 0.0f, writer.high ? -2.0f : 2.0f);
+                            }
+                        }
+                        if (isMaster && wrapLane[l] != 0)
+                            masterTime[l] =
+                                std::min(0.999999f, static_cast<float>(nowLane[l]) / static_cast<float>(advanceLane[l]));
+                    }
+                    now = I4::load(nowLane);
+                    highNow = I4::load(highNowLane);
+                }
+                if (isMaster)
+                    masterWrap = wrap;
+                phase[o] = now;
+                high[o] = highNow;
+                dutyLast[o] = duty;
+
+                // ---- Waveforms ----
+                if (waves != 0)
+                {
+                    const F4 saw = toFloatSigned(now ^ I4(0x80000000u)) * F4(toHalfCycles); // 2p - 1
+                    F4 w = (waves & WaveSaw) != 0 ? saw : zero;
+                    if ((waves & WavePulse) != 0)
+                        w += select(highNow, one, F4(-1.0f));
+                    if ((waves & WaveTri) != 0)
+                        w += one - F4(2.0f) * abs(saw);
+                    if ((waves & WaveSine) != 0)
+                        w += sinPi(F4(0.5f) - abs(saw)); // -cos(2 pi p)
+                    float* entry = ring[o][(i + 2) & 3];
+                    (F4::load(entry) + w).store(entry);
+                }
+                float* exit = ring[o][i & 3];
+                last[o] = F4::load(exit) * F4(p.waveNorm[o]);
+                zero.store(exit);
+                value[ChLevel1 + o] += step[ChLevel1 + o];
+                sum += last[o] * value[ChLevel1 + o];
+            }
+
+            if (p.sineOn)
+            {
+                const F4 saw = toFloatSigned(phase[0] ^ I4(0x80000000u)) * F4(toHalfCycles);
+                sine[i] = sinPi(F4(0.5f) - abs(saw));
+            }
+
+            if (p.subOn)
+            {
+                const int wraps = moveMask(masterWrap);
+                if (wraps != 0)
+                {
+                    alignas(16) std::uint32_t count[4];
+                    subCount.store(count);
+                    for (int l = 0; l < 4; ++l)
+                        if ((wraps & (1 << l)) != 0)
+                        {
+                            const std::uint32_t bit = p.subTwo ? 2u : 1u;
+                            const bool was = (count[l] & bit) != 0;
+                            ++count[l];
+                            const bool is = (count[l] & bit) != 0;
+                            if (was != is)
+                                addStep(ring[3], i, l, masterTime[l], is ? 2.0f : -2.0f);
+                        }
+                    subCount = I4::load(count);
+                }
+                const I4 up = p.subTwo ? shl<30>(subCount) : shl<31>(subCount);
+                // sign bit set means +1
+                const F4 level = asFloat((up & I4(0x80000000u)) ^ asInt(F4(-1.0f)));
+                float* entry = ring[3][(i + 2) & 3];
+                (F4::load(entry) + level).store(entry);
+                float* exit = ring[3][i & 3];
+                value[ChSub] += step[ChSub];
+                sum += F4::load(exit) * value[ChSub];
+                zero.store(exit);
+            }
+
+            if (p.noiseOn)
+            {
+                if (i % p.oversampling == 0)
+                {
+                    noise = toBipolar(nextRandom(noiseState)) * F4(p.whiteGain);
+                    if (p.pink)
+                    {
+                        // Alternating poles and zeros: y = x + (pole - zero) * s, s = x + pole * s
+                        F4 x = noise * F4(p.pinkGain);
+                        for (int k = 0; k < numPinkSections; ++k)
+                        {
+                            const auto index = static_cast<size_t>(k);
+                            F4& s = v.f[VoiceDsp::FsPink + k];
+                            const F4 y = x + F4(p.pinkPole[index] - p.pinkZero[index]) * s;
+                            s = x + F4(p.pinkPole[index]) * s;
+                            x = y;
+                        }
+                        noise = x;
+                    }
+                }
+                value[ChNoise] += step[ChNoise];
+                sum += noise * value[ChNoise];
+            }
+
+            mix[i] = sum;
+            if (p.xmodFilter)
+                cutoffMod[i] = F4(5.0f) * modulation;
+            if (group.anyProbe)
+                for (int o = 0; o < 3; ++o)
+                    for (int l = 0; l < 4; ++l)
+                        if (group.probe[l] != nullptr && group.probe[l]->oscillator[o] != nullptr)
+                        {
+                            float lane[4];
+                            last[o].store(lane);
+                            group.probe[l]->oscillator[o][i] = lane[l];
+                        }
+        }
+
+        for (int o = 0; o < 4; ++o)
+            for (int slot = 0; slot < 3; ++slot)
+                v.f[VoiceDsp::FsBlep + 3 * o + slot] = F4::load(ring[o][(n + slot) & 3]);
+        for (int o = 0; o < 3; ++o)
+        {
+            v.f[VoiceDsp::FsResidue1 + o] = phaseResidue[o];
+            v.u[VoiceDsp::UsPhase1 + o] = phase[o];
+            v.u[VoiceDsp::UsHigh1 + o] = high[o];
+            v.f[VoiceDsp::FsDuty + o] = dutyLast[o];
+            v.f[VoiceDsp::FsOut + o] = last[o];
+        }
+        v.u[VoiceDsp::UsSubCount] = subCount;
+        v.u[VoiceDsp::UsNoise] = noiseState;
+        v.f[VoiceDsp::FsNoise] = noise;
+    }
+
+    // ---- DC blocker ---------------------------------------------------------------------------------------
+    {
+        F4 dc = v.f[VoiceDsp::FsDc];
+        const F4 a(p.dcCoefficient);
+        for (int i = 0; i < n; ++i)
+        {
+            // trapezoidal one-pole low-pass subtracted from the input
+            const F4 d = (mix[i] - dc) * a;
+            const F4 low = d + dc;
+            dc = low + d;
+            mix[i] = mix[i] - low;
+        }
+        v.f[VoiceDsp::FsDc] = dc;
+    }
+    if (group.anyProbe)
+    {
+        for (int l = 0; l < 4; ++l)
+            if (group.probe[l] != nullptr && group.probe[l]->inject != nullptr)
+                for (int i = 0; i < n; ++i)
+                {
+                    float lane[4];
+                    mix[i].store(lane);
+                    lane[l] = group.probe[l]->inject[i];
+                    mix[i] = F4::load(lane);
+                }
+        tap(group, &KernelProbe::mixer, mix, n);
+    }
+
+    // ---- Cutoff per sample ----------------------------------------------------------------------------------
+    F4 g[maxStepSamples];
+    const F4 pi(std::numbers::pi_v<float>);
+    if (p.highpass != KernelParams::Highpass::bypass)
+    {
+        F4 gh = value[ChHpfG];
+        if (p.xmodFilter && p.linkXmod)
+        {
+            F4 logFh = value[ChLogFh];
+            for (int i = 0; i < n; ++i)
+            {
+                logFh += step[ChLogFh];
+                g[i] = tan(pi * exp2(clamp(logFh + cutoffMod[i], F4(p.logFhMin), F4(-1.15200309f)))); // 0.45 fo
+            }
+        }
+        else
+            for (int i = 0; i < n; ++i)
+                g[i] = gh += step[ChHpfG];
+
+        const F4 one(1.0f);
+        if (p.highpass == KernelParams::Highpass::slope6)
+        {
+            F4 s = v.f[VoiceDsp::FsHpf1];
+            for (int i = 0; i < n; ++i)
+            {
+                const F4 d = (mix[i] - s) * g[i] / (one + g[i]);
+                const F4 low = d + s;
+                s = low + d;
+                mix[i] = mix[i] - low;
+            }
+            v.f[VoiceDsp::FsHpf1] = s;
+        }
+        else
+        {
+            F4 s1 = v.f[VoiceDsp::FsHpf1], s2 = v.f[VoiceDsp::FsHpf2], damp = value[ChHpfDamp];
+            for (int i = 0; i < n; ++i)
+            {
+                damp += step[ChHpfDamp];
+                const F4 hp = (mix[i] - (damp + g[i]) * s1 - s2) / (one + g[i] * (damp + g[i]));
+                const F4 v1 = g[i] * hp;
+                const F4 band = v1 + s1;
+                s1 = band + v1;
+                const F4 v2 = g[i] * band;
+                s2 = v2 + v2 + s2;
+                mix[i] = hp;
+            }
+            v.f[VoiceDsp::FsHpf1] = s1;
+            v.f[VoiceDsp::FsHpf2] = s2;
+        }
+    }
+    if (group.anyProbe)
+        tap(group, &KernelProbe::highpass, mix, n);
+
+    // ---- Main filter -------------------------------------------------------------------------------------------
+    if (p.xmodFilter)
+    {
+        F4 logFc = value[ChLogFc];
+        for (int i = 0; i < n; ++i)
+        {
+            logFc += step[ChLogFc];
+            g[i] = tan(pi * exp2(clamp(logFc + cutoffMod[i], F4(p.logFcMin), F4(p.logFcMax))));
+        }
+    }
+    else
+    {
+        F4 gf = value[ChG];
+        for (int i = 0; i < n; ++i)
+            g[i] = gf += step[ChG];
+    }
+    {
+        I4 floorState = v.u[VoiceDsp::UsFloor];
+        for (int i = 0; i < n; ++i)
+            mix[i] += toBipolar(nextRandom(floorState)) * F4(noiseFloor);
+        v.u[VoiceDsp::UsFloor] = floorState;
+    }
+    F4 out[maxStepSamples];
+    switch (p.core)
+    {
+        case FilterCore::Ota: runCascade<false>(p, v, mix, g, value[ChRes], step[ChRes], out); break;
+        case FilterCore::Ladder: runCascade<true>(p, v, mix, g, value[ChRes], step[ChRes], out); break;
+        case FilterCore::Svf: runSvf(p, v, mix, g, value[ChRes], step[ChRes], out); break;
+        case FilterCore::SallenKey: runSallenKey(p, v, mix, g, value[ChRes], step[ChRes], out); break;
+    }
+    if (group.anyProbe)
+        tap(group, &KernelProbe::filter, out, n);
+
+    // ---- Amplifier and pan ----------------------------------------------------------------------------------------
+    if (p.sineOn)
+    {
+        F4 gain = value[ChSine];
+        for (int i = 0; i < n; ++i)
+        {
+            gain += step[ChSine];
+            out[i] += sine[i] * gain;
+        }
+    }
+    F4 left = value[ChLeft], right = value[ChRight];
+    for (int i = 0; i < n; ++i)
+    {
+        left += step[ChLeft];
+        right += step[ChRight];
+        bus[2 * i] += simd::sum(out[i] * left);
+        bus[2 * i + 1] += simd::sum(out[i] * right);
+    }
+    if (group.anyProbe)
+    {
+        // Before pan: the amplifier gain is the root of the sum of squares of the pan gains.
+        F4 l = value[ChLeft], r = value[ChRight];
+        F4 voice[maxStepSamples];
+        for (int i = 0; i < n; ++i)
+        {
+            l += step[ChLeft];
+            r += step[ChRight];
+            float a[4], b[4], c[4];
+            l.store(a);
+            r.store(b);
+            for (int k = 0; k < 4; ++k)
+                c[k] = std::sqrt(a[k] * a[k] + b[k] * b[k]);
+            voice[i] = out[i] * F4::load(c);
+        }
+        tap(group, &KernelProbe::voice, voice, n);
+    }
+
+    v.store(group);
+}
+
+} // namespace polysub
