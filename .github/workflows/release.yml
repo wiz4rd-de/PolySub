@@ -1,0 +1,72 @@
+# Pushing a tag v* publishes the next version as a GitHub release, with one zip per platform.
+#
+# Nothing is built here. The zips come from the "Full build" run that tested exactly the tagged files, normally
+# the one of the release pull request. The squash commit on main has another commit id than the pull request,
+# but the same tree id (the hash of all files), so that is what the run is looked up by.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # create the release
+  actions: read # find the run and download its zips
+
+jobs:
+  release:
+    name: GitHub release
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the history of main, to find the tag in it
+
+      - name: Check the tag
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main. Releases are tagged on main."
+            exit 1
+          fi
+          version=$(sed -nE 's/^ +VERSION +([0-9.]+).*/\1/p' plugins/PolySub/CMakeLists.txt)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but plugins/PolySub/CMakeLists.txt says version $version."
+            exit 1
+          fi
+
+      - name: Find the tested build
+        id: build
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          # Runs from forks don't count: their zips are not ours to publish.
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/full.yml/runs?status=success&per_page=100" \
+            --jq "[.workflow_runs[] | select(.head_commit.tree_id == \"$tree\" and .head_repository.full_name == \"$GITHUB_REPOSITORY\")][0].id // empty")
+          if [ -z "$run" ]; then
+            echo "::error::No successful Full build has tested these files. Run it on main (Actions > Full build > Run workflow), then re-run this job."
+            exit 1
+          fi
+          echo "Packages from https://github.com/$GITHUB_REPOSITORY/actions/runs/$run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ steps.build.outputs.run }}
+          github-token: ${{ github.token }}
+          pattern: plugins-*
+          path: dist
+          merge-multiple: true
+          skip-decompress: true # keep the zips as they are for the release
+
+      - name: Create release
+        run: |
+          ls -l dist
+          for package in linux-x86_64 macos-universal windows-x64; do
+            unzip -tq "dist/plugins-$package.zip"
+          done
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --notes "Unsigned builds (no codesigning/notarization yet). See README.md."
