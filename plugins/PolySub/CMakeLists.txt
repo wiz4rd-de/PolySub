@@ -131,6 +131,11 @@ if(TEMPLATE_BUILD_TESTS)
     template_enable_warnings(PolySubCoreTests)
     template_register_tests(PolySubCoreTests)
 
+    # The tests of the interface open the real editor; they get a virtual screen where there is none.
+    # The variable is the launcher of the targets that are created while it is set.
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+        set(CMAKE_CROSSCOMPILING_EMULATOR "${CMAKE_SOURCE_DIR}/scripts/with-display.sh")
+    endif()
     template_add_plugin_tests(PolySub
         SOURCES
             tests/plugin/Instance.h
@@ -140,6 +145,7 @@ if(TEMPLATE_BUILD_TESTS)
             tests/plugin/DrawingTests.cpp
             tests/plugin/FlowTests.cpp
             tests/plugin/SessionTests.cpp)
+    unset(CMAKE_CROSSCOMPILING_EMULATOR)
     target_include_directories(PolySubTests PRIVATE tests/plugin tools)
     target_compile_definitions(PolySubTests PRIVATE POLYSUB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
@@ -156,9 +162,6 @@ if(TEMPLATE_BUILD_TESTS)
     template_register_tests(PolySubRealtimeTests)
 
     if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
-        # The tests of the interface open the real editor; they get a virtual screen where there is none.
-        set_target_properties(PolySubTests PROPERTIES CROSSCOMPILING_EMULATOR "${CMAKE_SOURCE_DIR}/scripts/with-display.sh")
-
         add_test(NAME "AC-U6.1 no colour, font size or line width literal outside the theme table"
             COMMAND "${CMAKE_SOURCE_DIR}/scripts/check-theme-literals.sh")
         # The limits are defined for this system and for optimised code (§9.1).

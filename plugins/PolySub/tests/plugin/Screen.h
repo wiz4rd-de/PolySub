@@ -41,8 +41,13 @@ public:
         editor->addToDesktop(0);
         editor->setTopLeftPosition(0, 0);
         editor->setVisible(true);
-        editor->toFront(true);
-        pump(20);
+        // The system gives the keyboard to the window some time later.
+        for (int tries = 0; tries < 500 && !editor->getPeer()->isFocused(); ++tries)
+        {
+            editor->toFront(true);
+            pump(10);
+        }
+        CHECK(editor->getPeer()->isFocused());
         settle();
     }
 
