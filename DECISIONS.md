@@ -60,3 +60,7 @@ the simplest behaviour that fits the spec where the spec leaves room.
 41. **The benchmark limits** (AC-N1.1) are checked on Linux only, as §9.1 defines them for that runner.
 42. **Limits for time and processor load in debug builds** (§9.1, AC-N1.4, AC-P5.1, AC-U5.1, AC-U11.2): the release builds test the limits as the spec states them. The build with AddressSanitizer runs the same tests with five times the limit, because its code is several times slower and is not what users get. Tests that measure run alone, and short times are the lowest of three measurements, so that another program on the machine does not decide the result.
 43. **Time until a change shows, on macOS** (R-U5, AC-U5.1, AC-U11.2): the virtual Macs of GitHub deliver a timer of 17 ms after 35 to 140 ms and a pause of 2 ms after 10 to 17 ms, so a clock measures the machine there. On macOS the two tests count timer ticks of 17 ms instead. Linux and Windows measure with the clock.
+
+## Size of the window
+
+44. **Zoom of the desktop** (§5): JUCE follows macOS, Windows and the whole factors of GNOME. The rest on Linux is read from the resource `Xft.dpi`, or else from the XSETTINGS entry `Xft/DPI`, once per second while an editor is open. The setting for large text in GNOME is part of that number and enlarges the editor as well. A host that reports the scale 1 does not count as having decided, because many report it whatever the desktop is set to.

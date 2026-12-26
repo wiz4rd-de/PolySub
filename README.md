@@ -57,6 +57,9 @@ build/linux-release/plugins/PolySub/polysub_bench --check   # exit code 1 when a
 **Presets and settings** are in `~/.config/Marco Funk/PolySub/` (Linux),
 `~/Library/Audio/Presets/Marco Funk/PolySub/` (macOS) and `%APPDATA%\Marco Funk\PolySub\` (Windows).
 
+**Size of the window:** it follows the display scaling of the system. "Interface scale" in the settings enlarges or
+shrinks it from there. On Linux, `xrdb -query | grep Xft.dpi` shows what the desktop announces: 144 stands for 150 %.
+
 ## Source code
 
 ```
