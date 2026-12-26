@@ -672,7 +672,7 @@ TEST_CASE("AC-P5.1 the browser with more than two thousand user presets")
     CHECK(browser.numPresets() > 0);
     CHECK(browser.numPresets() < 30);
     INFO(took << " ms");
-    CHECK(took < timeLimit(100));
+    CHECK(took < speedLimit(100));
 }
 
 TEST_CASE("Notes from the on-screen keyboard")

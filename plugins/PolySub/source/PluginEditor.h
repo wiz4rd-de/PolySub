@@ -65,6 +65,8 @@ private:
     bool isFresh = false;
     double pulseTime = 0, meterTime = 0;
     double lastTick = 0;
+    double lastRefresh = 0;
+    bool skipsTick = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PolySubEditor)
 };

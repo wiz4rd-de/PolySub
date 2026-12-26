@@ -540,7 +540,8 @@ TEST_CASE("AC-U5.1 a change by the host shows within 50 ms")
     const auto before = knob.createComponentSnapshot(knob.getLocalBounds());
     const double took = lowestTime([&](int n) { instance.hostSets("a.flt.reso", 0.6 + 0.1 * n); },
                                    [&](int) { return s.session().values().version() == s->shownValues(); });
-    CHECK(took <= timeLimit(50));
+    WARN("Shown after " << took << " ms");
+    CHECK(took <= speedLimit(50));
     CHECK(knob.valueText() == "80.0 %");
     const auto after = knob.createComponentSnapshot(knob.getLocalBounds());
     bool differs = false;
@@ -609,7 +610,7 @@ TEST_CASE("AC-N1.4 the open editor at rest")
         pump(10000);
         const double percent = 100 * (processorTime() - before) / (0.001 * (juce::Time::getMillisecondCounterHiRes() - start));
         WARN("Idle editor: " << percent << " % of one core");
-        CHECK(percent <= 5);
+        CHECK(percent <= speedLimit(5));
     }
 }
 
@@ -645,6 +646,6 @@ TEST_CASE("Limits for opening the editor, loading a preset and memory")
     CHECK(memory <= 200);
 #endif
     WARN("Opening the editor: " << opening << " ms, loading a preset: " << loading << " ms and up to 10 ms of fade");
-    CHECK(opening <= timeLimit(500));
-    CHECK(loading <= timeLimit(40));
+    CHECK(opening <= speedLimit(500));
+    CHECK(loading <= speedLimit(40));
 }

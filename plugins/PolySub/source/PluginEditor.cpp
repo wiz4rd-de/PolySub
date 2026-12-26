@@ -95,7 +95,7 @@ PolySubEditor::PolySubEditor(PolySubAudioProcessor& p) : AudioProcessorEditor(p)
     tooltips = std::make_unique<juce::TooltipWindow>(&canvas, 600);
 
     refresh();
-    startTimerHz(30);
+    startTimer(17);
 }
 
 PolySubEditor::~PolySubEditor()
@@ -116,7 +116,17 @@ PolySubEditor::~PolySubEditor()
 
 void PolySubEditor::timerCallback()
 {
+    // Every second tick updates everything. The ticks between only look for a change after a quiet moment, so
+    // that it shows within 50 ms (R-U5) and automation still draws no more than 30 times per second.
+    skipsTick = !skipsTick;
+    const bool hasChanged = shownVersion != session.values().version() || shownRevision != session.revision();
     const double now = juce::Time::getMillisecondCounterHiRes();
+    if (skipsTick)
+    {
+        if (hasChanged && now - lastRefresh > 30)
+            refresh();
+        return;
+    }
     const double elapsed = lastTick > 0 ? juce::jlimit(0.0, 1.0, 0.001 * (now - lastTick)) : 0.033;
     lastTick = now;
     update(elapsed);
@@ -152,6 +162,7 @@ void PolySubEditor::update(double elapsed)
 void PolySubEditor::refresh()
 {
     isFresh = true;
+    lastRefresh = juce::Time::getMillisecondCounterHiRes();
     shownVersion = session.values().version();
     shownRevision = session.revision();
     if (const int scale = session.settings().scale; scale != shownScale)

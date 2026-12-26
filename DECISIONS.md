@@ -58,3 +58,4 @@ the simplest behaviour that fits the spec where the spec leaves room.
 39. **Interface tests in CTest** run on a virtual screen (`scripts/with-display.sh`) when there is no display.
 40. **The detector of AC-N1.2** sees memory from the heap on all systems, and locks, waiting and file access on Linux only.
 41. **The benchmark limits** (AC-N1.1) are checked on Linux only, as §9.1 defines them for that runner.
+42. **Limits for time and processor load in debug builds** (§9.1, AC-N1.4, AC-P5.1, AC-U5.1, AC-U11.2): the release builds test the limits as the spec states them. The build with AddressSanitizer runs the same tests with five times the limit, because its code is several times slower and is not what users get. Tests that measure run alone, and short times are the lowest of three measurements, so that another program on the machine does not decide the result.

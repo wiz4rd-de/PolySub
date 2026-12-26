@@ -147,6 +147,19 @@ if(TEMPLATE_BUILD_TESTS)
             tests/plugin/SessionTests.cpp)
     unset(CMAKE_CROSSCOMPILING_EMULATOR)
     target_include_directories(PolySubTests PRIVATE tests/plugin tools)
+    # Tests that measure time or processor load run alone; the others would distort the result.
+    set(serial_tests "${CMAKE_CURRENT_BINARY_DIR}/serial-tests.cmake")
+    file(WRITE "${serial_tests}" "")
+    foreach(name IN ITEMS
+            "AC-N1.4 the open editor at rest"
+            "AC-P5.1 the browser with more than two thousand user presets"
+            "AC-P5.1 two thousand user presets"
+            "AC-U5.1 a change by the host shows within 50 ms"
+            "AC-U11.2 the text of the Set all row"
+            "Limits for opening the editor, loading a preset and memory")
+        file(APPEND "${serial_tests}" "set_tests_properties([[PolySubTests: ${name}]] PROPERTIES RUN_SERIAL TRUE)\n")
+    endforeach()
+    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${serial_tests}")
     target_compile_definitions(PolySubTests PRIVATE POLYSUB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
     # AC-N1.2 replaces the allocation functions, so it is a program of its own. The sanitizers replace

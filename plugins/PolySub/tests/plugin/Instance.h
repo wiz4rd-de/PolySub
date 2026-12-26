@@ -118,13 +118,13 @@ double lowestTime(Change change, Done isDone)
     return lowest;
 }
 
-/** The time limits are for optimised code. Debug and sanitizer builds are several times slower. */
-constexpr double timeLimit(double milliseconds)
+/** The limits for time and processor load are for optimised code. Debug and sanitizer builds are several times slower. */
+constexpr double speedLimit(double value)
 {
 #if JUCE_DEBUG
-    return 5 * milliseconds;
+    return 5 * value;
 #else
-    return milliseconds;
+    return value;
 #endif
 }
 

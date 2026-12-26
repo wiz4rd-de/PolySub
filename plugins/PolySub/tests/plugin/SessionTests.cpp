@@ -489,7 +489,7 @@ TEST_CASE("AC-P5.1 two thousand user presets")
     size_t found = 0;
     const double took = lowestTime([&](int) { found = library.filter({ "sound 1000", {}, true, true }).size(); }, [&](int) { return found > 0; });
     CHECK(found == 10);
-    CHECK(took < timeLimit(100));
+    CHECK(took < speedLimit(100));
 }
 
 TEST_CASE("AC-U11.1 characters in the list and the search")
