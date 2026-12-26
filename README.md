@@ -86,8 +86,10 @@ A release:
    ```
 
 The next `develop/…` branch starts from the new `main`. Don't go on with the old one: it has the single commits,
-`main` the squashed one, and the next release pull request would run into conflicts. There is no branch called just
-`develop`, since Git cannot have it next to `develop/…`.
+`main` the squashed one, and the next release pull request would run into conflicts.
+
+The first round still uses a branch called just `develop`; the same rules apply to it. It has to be deleted before the
+first `develop/…` branch is created, since Git cannot have both.
 
 ## Source code
 

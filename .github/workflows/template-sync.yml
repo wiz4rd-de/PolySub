@@ -1,6 +1,7 @@
 # Brings changes from the template (wiz4rd-de/AudioPluginsTemplate) into a repository made from it:
 # once a week and on demand, it opens a pull request with whatever changed in the template since the
-# last sync. The pull request goes to the newest develop/** branch; without one, nothing happens.
+# last sync. The pull request goes to develop or the newest develop/** branch; without one,
+# nothing happens.
 # Files listed in .templatesyncignore are left alone (plugin code, product docs, workflows, ...).
 #
 # Shared build logic, the test harness and the pinned JUCE/Catch2/pluginval versions come from
@@ -38,7 +39,7 @@ jobs:
         run: |
           branch=$(git for-each-ref --sort=-committerdate --count=1 --format='%(refname:lstrip=3)' refs/remotes/origin/develop)
           if [ -z "$branch" ]; then
-            echo "::notice::No develop/** branch, so there is nothing to update."
+            echo "::notice::No develop branch, so there is nothing to update."
             exit 0
           fi
           git switch "$branch"
