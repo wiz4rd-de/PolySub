@@ -1,0 +1,345 @@
+// AC-E8 and AC-E9: high-pass filter and main filter.
+
+#include "Rig.h"
+
+using namespace polysub;
+using namespace polysub::test;
+
+namespace
+{
+/** Self-oscillation position of R-E9; 2: never. */
+double oscillatesFrom(int style, int mode)
+{
+    if (resolveFilter(style, mode).core == FilterCore::Svf)
+        return 2;
+    static constexpr double from[numStyles] = { 2, 0.95, 0.70, 0.93, 0.985, 2, 0.80, 0.89, 2 };
+    return from[style];
+}
+
+/** Response of the filter chain from the filter input, measured with a small sine. */
+double measure(Rig& r, double f, bool highpass)
+{
+    auto phase = std::make_shared<double>(0);
+    const double step = f / r.fo();
+    auto& t = r.injectInto(
+        [phase, step]
+        {
+            *phase += step;
+            return 0.01 * std::sin(2 * std::numbers::pi * *phase);
+        });
+    r.run(0.12);
+    r.clearAudio();
+    r.run(std::max(0.08, 12.0 / f));
+    return toneLevel(highpass ? t.highpass : t.filter, f, r.fo()) / 0.01;
+}
+} // namespace
+
+TEST_CASE("AC-E8.1 high-pass responses, resonance and link")
+{
+    for (const int mode : { 0, 1 })
+        for (const double reso : { 0.0, 0.5, 1.0 })
+        {
+            if (mode == 0 && reso > 0)
+                continue;
+            Rig r;
+            r.set("a.hpf.mode", mode).set("a.hpf.cutoff", 500).set("a.hpf.reso", reso).start();
+            r.on(60);
+            for (const double x : { 0.25, 0.5, 1.0, 2.0, 4.0 })
+            {
+                const double ideal = highpassMagnitude(mode == 1, 500, reso, 500 * x);
+                CAPTURE(mode, reso, x);
+                CHECK(decibels(measure(r, 500 * x, true) / ideal) == Approx(0).margin(0.5));
+            }
+        }
+    // The formulas themselves
+    CHECK(highpassMagnitude(false, 500, 0, 500) == Approx(1 / std::sqrt(2.0)));
+    CHECK(highpassMagnitude(true, 500, 0, 500) == Approx(0.5));
+    CHECK(highpassMagnitude(true, 500, 1, 500) == Approx(5));
+
+    Rig r;
+    r.set("a.hpf.mode", 1).set("a.hpf.cutoff", 500).set("a.hpf.link", 1).set("a.flt.envAmt", 2).set("a.flt.cutoff", 1000);
+    r.set("a.flt.keyTrack", 0).start();
+    r.force(SrcEnv1, 1);
+    r.on(60);
+    r.run(0.05);
+    CHECK(r.voice().fh == Approx(2000).epsilon(0.001));
+    CHECK(r.voice().fc == Approx(4000).epsilon(0.001));
+}
+
+TEST_CASE("AC-E9.1 small-signal responses of every style and mode")
+{
+    const int style = GENERATE(range(0, numStyles));
+    for (int mode = 0; mode < numFilterModes; ++mode)
+    {
+        if (resolveFilter(style, mode).fallback)
+            continue;
+        for (const double reso : { 0.0, 0.5 })
+        {
+            Rig r;
+            r.set("a.flt.style", style).set("a.flt.mode", mode).set("a.flt.reso", reso).set("a.flt.cutoff", 1000);
+            r.set("a.flt.keyTrack", 0).start();
+            r.on(60);
+            for (int octave = -4; octave <= 3; ++octave)
+            {
+                const double f = 1000 * std::exp2(octave);
+                const double ideal = decibels(filterMagnitude(style, mode, 1000, reso, f));
+                const double found = decibels(measure(r, f, false));
+                CAPTURE(styleLabels()[static_cast<size_t>(style)], filterModeLabels()[static_cast<size_t>(mode)], reso, f,
+                        ideal, found);
+                if (ideal < -50)
+                    CHECK(found < -45);
+                else
+                    CHECK(std::abs(found - ideal) <= (f <= r.fo() / 24 ? 0.5 : 1.5));
+            }
+        }
+    }
+}
+
+namespace
+{
+struct Whistle
+{
+    double level, detune;
+};
+Whistle whistle(int style, int mode, double reso, double variation = 0)
+{
+    Rig r;
+    r.set("a.osc1.level", 0).set("a.flt.style", style).set("a.flt.mode", mode).set("a.flt.reso", reso);
+    r.set("a.flt.cutoff", 1000).set("a.flt.keyTrack", 0).set("a.voice.variation", variation);
+    r.start();
+    if (variation > 0)
+        r.voice().resonanceDeviation = 3.464;
+    r.on(60);
+    auto& t = r.tap();
+    r.run(2.0);
+    r.clearAudio();
+    r.run(0.75);
+    const double f = strongest(t.filter, r.fo(), 0, 65536);
+    const double fc = r.voice().fc;
+    return { decibels(peak(t.filter)), cents(f, fc) };
+}
+} // namespace
+
+TEST_CASE("AC-E9.2 self-oscillation starts where it should and is in tune")
+{
+    for (int style = 0; style < numStyles; ++style)
+    {
+        const double from = oscillatesFrom(style, ModeLP4);
+        CAPTURE(styleLabels()[static_cast<size_t>(style)]);
+        if (from > 1)
+        {
+            CHECK(whistle(style, ModeLP4, 1).level < -80);
+            if (static_cast<Style>(style) != Style::CS)
+                CHECK(whistle(style, ModeLP4, 1, 100).level < -80);
+            continue;
+        }
+        const auto on = whistle(style, ModeLP4, std::min(1.0, from + 0.03));
+        CHECK(on.level > -50);
+        CHECK(std::abs(on.detune) < 50);
+        const auto full = whistle(style, ModeLP4, 1);
+        CHECK(full.level > -50);
+        CHECK(std::abs(full.detune) < 50);
+        CHECK(whistle(style, ModeLP4, from - 0.05).level < -80);
+    }
+    CHECK(whistle(static_cast<int>(Style::OB), ModeLP2, 1).level < -80);
+}
+
+TEST_CASE("AC-E9.2 loud input at full resonance stays bounded")
+{
+    for (int i = 0; i <= numStyles; ++i)
+    {
+        const int style = i < numStyles ? i : static_cast<int>(Style::OB);
+        const int mode = i < numStyles ? ModeLP4 : ModeLP2;
+        Rig r;
+        r.set("a.flt.style", style).set("a.flt.mode", mode).set("a.flt.reso", 1).set("a.flt.cutoff", 440);
+        r.set("a.flt.keyTrack", 0).start();
+        r.on(60);
+        double phase = 0;
+        auto& t = r.injectInto(
+            [&]
+            {
+                phase += 440 / r.fo();
+                phase -= std::floor(phase);
+                return 3 * (2 * phase - 1);
+            });
+        r.run(5);
+        CAPTURE(style, mode);
+        CHECK(allFinite(t.filter));
+        CHECK(peak(t.filter) < 15);
+    }
+}
+
+TEST_CASE("AC-E9.3 every term of the cutoff equation")
+{
+    const auto fcWith = [](const std::function<void(Rig&)>& before, const std::function<void(Rig&)>& after, int key = 60)
+    {
+        Rig r;
+        r.set("a.flt.cutoff", 640).set("a.flt.keyTrack", 0);
+        before(r);
+        r.start();
+        after(r);
+        r.on(key);
+        r.run(0.1);
+        return std::log2(r.voice().fc / 640);
+    };
+    const auto none = [](Rig&) {};
+    const double tolerance = std::log2(1.001);
+
+    for (const double amount : { -3.0, 2.0 })
+        for (const int source : { 0, 1 })
+            CHECK(fcWith([&](Rig& r) { r.set("a.flt.envAmt", amount).set("a.flt.envSrc", source); },
+                         [&](Rig& r) { r.force(source == 0 ? SrcEnv1 : SrcEnv2, 0.5); })
+                  == Approx(amount * 0.5).margin(tolerance));
+    for (const double x : { 0.3, 0.8 })
+        for (int curve = 0; curve < 4; ++curve)
+            CHECK(fcWith([&](Rig& r) { r.pos("a.flt.lfoDepth", x).set("a.flt.lfoCurve", curve); },
+                         [&](Rig& r) { r.force(SrcLfo1, 0.5); })
+                  == Approx(2.5 * std::pow(x, curveExponent[curve])).margin(tolerance));
+    for (const int key : { 36, 84 })
+        for (const double track : { 50.0, 150.0 })
+            CHECK(fcWith([&](Rig& r) { r.set("a.flt.keyTrack", track); }, none, key)
+                  == Approx(track / 100 * (key - 60) / 12).margin(tolerance));
+    for (const double v : { -2.0, 3.0 })
+        CHECK(fcWith([&](Rig& r) { r.set("a.flt.velAmt", v); }, none) == Approx(v).margin(tolerance));
+    for (const int b : { 0, 16383 })
+        CHECK(fcWith([&](Rig& r) { r.set("a.bend.flt", 2); }, [&](Rig& r) { r.bend(b); })
+              == Approx(b == 0 ? -2 : 2).margin(tolerance));
+    for (const int p : { 50, 127 })
+        CHECK(fcWith([&](Rig& r) { r.set("a.press.cutoff", 3); },
+                     [&](Rig& r) { r.send({ .kind = Event::Kind::ChannelPressure, .a = p }); })
+              == Approx(3 * p / 127.0).margin(tolerance));
+    for (const int key : { 42, 24 })
+        CHECK(fcWith([&](Rig& r) { r.set("a.kbd.brillLow", 0.5).set("a.kbd.brillHigh", -1); }, none, key)
+              == Approx(1.5 * (60 - key) / 36.0).margin(tolerance));
+    for (const int key : { 78, 108 })
+        CHECK(fcWith([&](Rig& r) { r.set("a.kbd.brillLow", 1).set("a.kbd.brillHigh", 0.5); }, none, key)
+              == Approx(1.5 * std::min(1.0, (key - 60) / 36.0)).margin(tolerance));
+    for (const double a : { -0.4, 0.4 })
+        CHECK(fcWith([&](Rig& r) { r.set("a.xmod.envAmt", a).set("a.xmod.toFlt", 1); },
+                     [&](Rig& r) { r.force(SrcEnv1, 1); })
+              == Approx(5 * a).margin(tolerance));
+    for (const double a : { -0.5, 0.5 })
+        CHECK(fcWith([&](Rig& r) { r.set("a.mx03.src", SrcVelocity).set("a.mx03.dst", DstCutoff).set("a.mx03.amt", a); },
+                     none)
+              == Approx(5 * a).margin(tolerance));
+    for (const double m : { -1.0, 1.0 })
+    {
+        CHECK(fcWith([&](Rig& r) { r.set("p.macro1", m); }, none) == Approx(3 * m).margin(tolerance));
+        CHECK(fcWith([&](Rig& r) { r.set("p.macro5", m); }, [&](Rig& r) { r.force(SrcEnv1, 0.6); })
+              == Approx(3 * m).margin(tolerance));
+    }
+    // Clamps
+    Rig high, low;
+    high.set("a.flt.velAmt", 5).start();
+    high.on(60);
+    high.run(0.05);
+    CHECK(high.voice().fc == Approx(30000));
+    low.set("a.flt.cutoff", 20).set("a.flt.velAmt", -5).start();
+    low.on(60);
+    low.run(0.05);
+    CHECK(low.voice().fc == Approx(16));
+}
+
+TEST_CASE("AC-E9.4 modes that a style does not offer fall back")
+{
+    const int cs = static_cast<int>(Style::CS), ps = static_cast<int>(Style::PS);
+    const auto same = [](int style, int mode, int as)
+    {
+        Rig r;
+        r.set("a.flt.style", style).set("a.flt.mode", mode).set("a.flt.reso", 0.5).set("a.flt.cutoff", 1000);
+        r.set("a.flt.keyTrack", 0).start();
+        r.on(60);
+        CAPTURE(style, mode);
+        for (const double f : { 250.0, 1000.0, 4000.0 })
+        {
+            const double ideal = decibels(filterMagnitude(style, as, 1000, 0.5, f));
+            const double found = decibels(measure(r, f, false));
+            if (ideal < -50)
+                CHECK(found < -45);
+            else
+                CHECK(found == Approx(ideal).margin(0.5));
+        }
+        CHECK(static_cast<int>(r.engine->values().now[static_cast<size_t>(idOf("a.flt.mode"))]) == mode);
+    };
+    same(cs, ModeLP4, ModeLP2);
+    same(cs, ModeHP3, ModeHP2);
+    same(cs, ModeBP4, ModeBP2);
+    same(cs, ModePhase, ModeNotch);
+    for (int mode = 0; mode < numFilterModes; ++mode)
+        same(ps, mode, ModeLP2);
+}
+
+TEST_CASE("AC-E9.5 a change of the filter core fades, other changes do not")
+{
+    for (const bool toCs : { true, false })
+    {
+        Rig r;
+        r.set("a.flt.cutoff", 500).start();
+        r.on(60);
+        r.run(0.5);
+        auto& t = r.tap();
+        r.run(0.1);
+        const double usual = largestStep(t.filter);
+        r.clearAudio();
+        r.set("a.flt.style", static_cast<double>(toCs ? Style::CS : Style::P5));
+        std::vector<double> levels;
+        r.run(0.03, [&] { levels.push_back(peak(t.voice, t.voice.size() - 1)); });
+        CHECK(largestStep(r.left) < 0.05);
+        const auto smallest = static_cast<size_t>(std::min_element(levels.begin(), levels.end()) - levels.begin());
+        if (toCs)
+        {
+            CHECK(levels[smallest] < 1e-4);
+            // Back at full level 10 ms plus one control step after the change.
+            const auto done = static_cast<size_t>(std::ceil(0.010 / r.dt())) + 1;
+            Rig direct;
+            direct.set("a.flt.cutoff", 500).set("a.flt.style", static_cast<double>(Style::CS)).start();
+            direct.on(60);
+            direct.run(0.5);
+            CHECK(static_cast<double>(r.voice().last[ChLeft])
+                  == Approx(static_cast<double>(direct.voice().last[ChLeft])).epsilon(0.001));
+            CHECK(smallest < done);
+        }
+        else
+        {
+            CHECK(static_cast<double>(r.voice().last[ChLeft]) > 0.05);
+            CHECK(largestStep(t.filter) < 1.5 * usual); // the state was kept
+        }
+    }
+}
+
+TEST_CASE("AC-E9.6 resonance and level, saturation of the ladder")
+{
+    const auto level = [](int mode, double reso)
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::OB)).set("a.flt.mode", mode).set("a.flt.reso", reso);
+        r.set("a.flt.cutoff", 2000).set("a.flt.keyTrack", 0).start();
+        r.on(45);
+        auto& t = r.tap();
+        r.run(1);
+        return rms(t.filter, 20000);
+    };
+    CHECK(level(ModeLP2, 0.8) > level(ModeLP2, 0));
+    CHECK(level(ModeLP4, 0.8) < level(ModeLP4, 0));
+
+    const auto distortion = [](double amplitude)
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::MM)).set("a.flt.cutoff", 5000).set("a.flt.keyTrack", 0).start();
+        r.on(60);
+        double phase = 0;
+        auto& t = r.injectInto(
+            [&]
+            {
+                phase += 110 / r.fo();
+                return amplitude * std::sin(2 * std::numbers::pi * phase);
+            });
+        r.run(1.1);
+        double sum = 0;
+        for (int n = 2; n <= 20; ++n)
+            sum += std::pow(toneLevel(t.filter, 110 * n, r.fo(), 9600), 2);
+        return std::sqrt(sum) / toneLevel(t.filter, 110, r.fo(), 9600);
+    };
+    CHECK(distortion(3) > 0.05);
+    CHECK(distortion(0.05) < 0.005);
+}

@@ -13,7 +13,7 @@
 
     MIDI channel 1 plays on the main output, channel 2 on "Aux 1", channel 3 on "Aux 2". If the
     target aux bus is disabled, the note plays on the main output instead. */
-class ExampleSynthAudioProcessor final : public juce::AudioProcessor
+class PolySubAudioProcessor final : public juce::AudioProcessor
 {
 public:
     /** Version of the stored state format. Increase it and add a step to migrateState() whenever
@@ -32,7 +32,7 @@ public:
         static inline const juce::ParameterID release { "release", 1 };
     };
 
-    ExampleSynthAudioProcessor();
+    PolySubAudioProcessor();
 
     void prepareToPlay(double sampleRate, int maximumExpectedSamplesPerBlock) override;
     void releaseResources() override {}
@@ -96,5 +96,5 @@ private:
     float releaseSamples = 0.0f;
     juce::SmoothedValue<float> gain;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ExampleSynthAudioProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PolySubAudioProcessor)
 };

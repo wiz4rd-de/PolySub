@@ -1,0 +1,935 @@
+// AC-E1 and AC-E15 to AC-E21: timing, voices, glide, key modes, effects, output, variation, macros.
+
+#include "Rig.h"
+#include "Scenarios.h"
+
+using namespace polysub;
+using namespace polysub::test;
+
+namespace
+{
+int newestVoice(Rig& r, int layer = 0)
+{
+    const auto& voices = r.layer(layer).voices;
+    int best = 0;
+    for (int v = 1; v < numVoices; ++v)
+        if (voices[static_cast<size_t>(v)].startOrder > voices[static_cast<size_t>(best)].startOrder)
+            best = v;
+    return best;
+}
+std::vector<int> soundingNotes(Rig& r, int layer = 0, bool heldOnly = true)
+{
+    std::vector<int> notes;
+    for (const auto& v : r.layer(layer).voices)
+        if (v.active && (v.keyDown || !heldOnly))
+            notes.push_back(v.note);
+    std::sort(notes.begin(), notes.end());
+    return notes;
+}
+using Notes = std::vector<int>;
+double secondsOf(Rig& r, const std::function<bool()>& reached)
+{
+    const double begin = r.time;
+    while (!reached() && r.time - begin < 20)
+        r.step();
+    return r.time - begin;
+}
+} // namespace
+
+// ================================ Timing ================================
+
+TEST_CASE("AC-E1.1 the block size does not change a sample")
+{
+    const double fs = 48000;
+    const int length = static_cast<int>(sanitized ? 2 * fs : 10 * fs);
+    std::vector<Event> all;
+    Random random;
+    random.seed(77, 0, 0);
+    const auto pick = [&](int n) { return static_cast<int>(random.next() % static_cast<unsigned>(n)); };
+    for (int at = 100; at < length; at += 200 + pick(1500))
+    {
+        Event e;
+        e.offset = at;
+        switch (pick(8))
+        {
+            case 0:
+            case 1:
+            case 2: e.kind = Event::Kind::NoteOn; e.a = 36 + pick(48); e.b = 1 + pick(127); break;
+            case 3:
+            case 4: e.kind = Event::Kind::NoteOff; e.a = 36 + pick(48); e.b = pick(128); break;
+            case 5: e.kind = Event::Kind::Controller; e.a = std::array { 1, 74, 71, 64, 93 }[static_cast<size_t>(pick(5))]; e.b = pick(128); break;
+            case 6: e.kind = Event::Kind::PitchBend; e.a = pick(16384); break;
+            default: e.kind = Event::Kind::Parameter; e.a = pick(numParams); e.value = pick(1000) / 999.0; break;
+        }
+        all.push_back(e);
+    }
+    const auto render = [&](int blockSize)
+    {
+        const auto engine = std::make_unique<Engine>();
+        engine->loadPatch(bench::eightVoices().patch);
+        engine->prepare(fs, {});
+        std::vector<float> l(static_cast<size_t>(length)), r(l.size());
+        size_t next = 0;
+        std::vector<Event> block;
+        for (int at = 0; at < length; at += blockSize)
+        {
+            const int n = std::min(blockSize, length - at);
+            block.clear();
+            for (; next < all.size() && all[next].offset < at + n; ++next)
+            {
+                block.push_back(all[next]);
+                block.back().offset -= at;
+            }
+            engine->process(block.data(), static_cast<int>(block.size()), {}, l.data() + at, r.data() + at, n);
+        }
+        l.insert(l.end(), r.begin(), r.end());
+        return l;
+    };
+    const auto reference = render(64);
+    CHECK(peak(reference) > 0.01);
+    CHECK(allFinite(reference));
+    for (const int size : { 1, 1000, 8192 })
+        CHECK(render(size) == reference);
+    CHECK(render(64) == reference); // AC-E1.2
+}
+
+TEST_CASE("AC-E1.2 two instances render the same samples")
+{
+    std::vector<float> renders[2];
+    for (auto& out : renders)
+    {
+        const auto scenario = bench::fullLoad(Style::MM);
+        Rig r;
+        r.patch = scenario.patch;
+        r.start();
+        for (const auto& e : scenario.notes)
+            r.send(e);
+        r.run(1);
+        out = r.left;
+    }
+    CHECK(renders[0] == renders[1]);
+}
+
+TEST_CASE("AC-E1.3 latency is the group delay of the decimator")
+{
+    for (const int os : { 2, 4 })
+    {
+        // An impulse in the middle of the oversampled input comes out at the latency.
+        Decimator d;
+        std::vector<float> out;
+        for (int block = 0; block < 8; ++block)
+        {
+            std::vector<float> in(static_cast<size_t>(2 * 16 * os)), o(32);
+            if (block == 1)
+                in[0] = in[1] = 1;
+            d.process(in.data(), o.data(), 16, os);
+            for (size_t i = 0; i < 16; ++i)
+                out.push_back(o[2 * i]);
+        }
+        const auto at = std::max_element(out.begin(), out.end()) - out.begin();
+        Rig r(48000, os);
+        r.start();
+        CHECK(at - 16 == r.engine->latency());
+        // Symmetric around it
+        for (std::ptrdiff_t k = 1; k < 12; ++k)
+            CHECK(out[static_cast<size_t>(at - k)] == Approx(out[static_cast<size_t>(at + k)]).margin(1e-6));
+    }
+    Rig r;
+    r.start();
+    r.on(60);
+    r.run(0.1);
+    CHECK(r.engine->numSounding() == 1);
+    auto s = r.settings;
+    s.oversampling = 4;
+    r.engine->setSettings(s);
+    CHECK(r.engine->numSounding() == 0);
+    CHECK(r.engine->latency() == Decimator::latency(4));
+}
+
+TEST_CASE("AC-E1.3 the decimator meets its pass band and stop band")
+{
+    for (const double fs : { 44100.0, 48000.0 })
+        for (const int os : { 2, 4 })
+        {
+            const auto gain = [&](double f)
+            {
+                std::vector<float> x(static_cast<size_t>(os * 16384));
+                for (size_t i = 0; i < x.size(); ++i)
+                    x[i] = static_cast<float>(std::sin(2 * std::numbers::pi * f / (os * fs) * static_cast<double>(i)));
+                const auto y = decimate(x, os);
+                return decibels(rms(y, 1000) * std::sqrt(2.0));
+            };
+            for (const double f : { 100.0, 1000.0, 9000.0, 15000.0, 18000.0 })
+                CHECK(gain(f) == Approx(0).margin(0.1));
+            for (double f = fs - 18000; f < os * fs / 2; f += 3137)
+                CHECK(gain(f) < -90);
+        }
+}
+
+TEST_CASE("AC-E1.4 parameters are smoothed with 5 ms")
+{
+    Rig r;
+    r.set("a.flt.cutoff", 200).set("a.flt.keyTrack", 0).start();
+    r.on(60);
+    r.run(0.1);
+    r.set("a.flt.cutoff", 5000);
+    const double begin = r.time;
+    while (r.voice().fc < 200 + 0.632 * 4800)
+        r.step();
+    CHECK(r.time - begin == Approx(0.005).margin(0.001));
+}
+
+// ================================ Voices ================================
+
+TEST_CASE("AC-E15.1 Rotate, Reset and Reassign")
+{
+    const auto order = [](int mode, const Notes& notes)
+    {
+        Rig r;
+        r.set("a.voice.count", 4).set("a.voice.assign", mode).pos("a.env2.release", 0).start();
+        Notes used;
+        for (const int note : notes)
+        {
+            r.on(note);
+            r.run(0.05);
+            used.push_back(newestVoice(r));
+            r.off(note);
+            r.run(0.05);
+        }
+        return used;
+    };
+    CHECK(order(0, { 60, 61, 62, 63, 64 }) == Notes { 0, 1, 2, 3, 0 });
+    CHECK(order(2, { 60, 61, 62, 63, 64 }) == Notes { 0, 0, 0, 0, 0 });
+    CHECK(order(1, { 60, 62, 64, 62, 60, 65 }) == Notes { 0, 1, 2, 1, 0, 3 });
+}
+
+TEST_CASE("AC-E15.2 stealing takes the oldest note without a click")
+{
+    Rig r;
+    r.set("a.flt.cutoff", 500).set("a.voice.count", 4).set("a.env2.sustain", 0.5).pos("a.env2.attack", 0.6).start();
+    for (const int note : { 60, 64, 67, 71 })
+    {
+        r.on(note);
+        r.run(0.3);
+    }
+    r.clearAudio();
+    const double before = r.voice(0).env[1].level;
+    r.on(74);
+    r.step();
+    CHECK(r.voice(0).note == 74);
+    CHECK(r.voice(0).env[1].level == Approx(before).margin(0.01));
+    r.run(0.1);
+    CHECK(largestStep(r.left) < 0.2);
+    CHECK(soundingNotes(r) == Notes { 64, 67, 71, 74 });
+}
+
+TEST_CASE("AC-E15.3 damping cuts old releases short")
+{
+    Rig r;
+    r.set("a.voice.damp", 1).pos("a.env2.release", envDecayPosition(0, 5)).start();
+    for (const int note : { 48, 52, 55 })
+        r.on(note);
+    r.run(0.2);
+    for (const int note : { 48, 52, 55 })
+        r.off(note);
+    r.run(0.1);
+    CHECK(r.engine->numSounding() == 3);
+    r.on(72);
+    r.run(0.15);
+    CHECK(soundingNotes(r, 0, false) == Notes { 72 });
+}
+
+TEST_CASE("AC-E15.4 Solo priorities and legato")
+{
+    const int expected[3] = { 67, 60, 67 };
+    for (int priority = 0; priority < 3; ++priority)
+    {
+        Rig r;
+        r.set("a.voice.mono", 1).set("a.voice.priority", priority).start();
+        for (const int key : { 60, 64, 67 })
+        {
+            r.on(key);
+            r.run(0.02);
+        }
+        CHECK(soundingNotes(r) == Notes { expected[priority] });
+        if (priority == 0)
+        {
+            r.off(67);
+            r.run(0.02);
+            CHECK(soundingNotes(r) == Notes { 64 });
+        }
+    }
+    for (const int legato : { 0, 1 })
+    {
+        Rig r;
+        r.set("a.voice.mono", 1).set("a.voice.legato", legato).set("a.env1.sustain", 0).pos("a.env1.decay", 0.3).start();
+        r.on(64);
+        r.on(67);
+        r.run(0.5);
+        r.off(67);
+        double top = 0;
+        r.run(0.02, [&] { top = std::max(top, r.voice().env[0].level); });
+        CHECK(r.voice().note == 64);
+        CHECK((top > 0.5) == (legato == 0));
+    }
+}
+
+TEST_CASE("AC-E15.5 Unison detune and gain")
+{
+    Rig r;
+    r.set("a.voice.mono", 2).set("a.voice.uniVoices", 4).set("a.voice.uniDetune", 10).start();
+    r.on(69);
+    r.run(0.05);
+    CHECK(r.engine->numSounding() == 4);
+    const double offsets[4] = { -10, -10 / 3.0, 10 / 3.0, 10 };
+    for (int v = 0; v < 4; ++v)
+    {
+        CHECK(cents(r.voice(v).frequency[0], 440) == Approx(offsets[v]).margin(0.01));
+        CHECK(r.voice(v).unisonGain == Approx(0.5));
+    }
+    Rig one;
+    one.set("a.voice.mono", 2).set("a.voice.uniVoices", 4).set("a.voice.count", 1).start();
+    one.on(69);
+    one.run(0.05);
+    CHECK(one.engine->numSounding() == 1);
+    CHECK(cents(one.voice().frequency[0], 440) == Approx(0).margin(1e-6));
+    CHECK(one.voice().unisonGain == 1);
+}
+
+TEST_CASE("AC-E15.6 chord memory")
+{
+    Chord chord;
+    chord.offsets = { 0, 4, 7 };
+    chord.size = 3;
+    {
+        Rig r;
+        r.patch.chords[0] = chord;
+        r.set("a.voice.chord", 1).start();
+        r.on(60);
+        r.run(0.05);
+        CHECK(soundingNotes(r) == Notes { 60, 64, 67 });
+        r.off(60);
+        r.run(0.01);
+        CHECK(soundingNotes(r).empty());
+        r.on(122); // 122 + 7 is out of range
+        r.run(0.01);
+        CHECK(soundingNotes(r) == Notes { 122, 126 });
+    }
+    Rig r;
+    r.patch.chords[0] = chord;
+    r.set("a.voice.chord", 1).set("a.voice.mono", 2).set("a.voice.uniVoices", 6).start();
+    r.on(60);
+    r.run(0.05);
+    CHECK(soundingNotes(r) == Notes { 60, 60, 64, 64, 67, 67 });
+}
+
+TEST_CASE("AC-E15.7 sustain pedal, all notes off, all sound off")
+{
+    Rig r;
+    r.pos("a.env2.release", 0.9).start();
+    r.on(60);
+    r.run(0.05);
+    r.cc(64, 127);
+    r.off(60);
+    r.on(64);
+    r.run(0.05);
+    CHECK(soundingNotes(r) == Notes { 60, 64 });
+    r.cc(64, 0);
+    r.run(0.01);
+    CHECK(soundingNotes(r) == Notes { 64 });
+    r.cc(64, 127);
+    r.run(0.01);
+    r.cc(123, 0);
+    r.run(0.01);
+    CHECK(soundingNotes(r).empty());
+    CHECK(r.engine->numSounding() == 2);
+    r.cc(120, 0);
+    r.step();
+    CHECK(r.engine->numSounding() == 0);
+}
+
+TEST_CASE("R-E15 voice count, key modes and bypass end notes as listed in the edge cases")
+{
+    Rig r;
+    r.set("p.keyMode", 1).pos("a.env2.release", 1).pos("b.env2.release", 1).start();
+    for (int i = 0; i < 6; ++i)
+        r.on(60 + i);
+    r.run(0.05);
+    CHECK(r.engine->numSounding() == 12);
+    r.set("a.voice.count", 4);
+    r.run(0.1); // 20 ms release: five time constants per 20 ms, 7.6 to the threshold
+    CHECK(r.layer(0).numSounding() == 4);
+    CHECK(r.layer(1).numSounding() == 6);
+    r.set("p.keyMode", 2);
+    r.run(0.02);
+    CHECK(r.engine->numSounding() == 0);
+    r.on(60);
+    r.run(0.05);
+    CHECK(r.engine->numSounding() == 1);
+    r.set("a.voice.mono", 1);
+    r.run(0.05);
+    CHECK(soundingNotes(r).empty());
+    std::array<float, 64> l, right;
+    r.engine->processBypassed(nullptr, 0, l.data(), right.data(), 64);
+    CHECK(r.engine->numSounding() == 0);
+    CHECK(l[63] == 0);
+}
+
+TEST_CASE("AC-E16.1 glide")
+{
+    const auto glide = [](int curve, double after)
+    {
+        Rig r;
+        r.set("a.voice.mono", 1).set("a.glide.mode", 1).set("a.glide.time", 1).set("a.glide.curve", curve).start();
+        r.on(48);
+        r.run(0.1);
+        r.off(48);
+        r.run(0.01);
+        r.on(72);
+        r.run(after);
+        return (r.voice().nk - 48) / 24;
+    };
+    CHECK(glide(0, 1.0) == Approx(0.5).margin(0.01));
+    CHECK(glide(0, 1.99) < 1);
+    CHECK(glide(0, 2.01) == Approx(1).margin(1e-6));
+    CHECK(glide(2, 0.99) < 1);
+    CHECK(glide(2, 1.01) == Approx(1).margin(1e-6));
+    CHECK(glide(1, 1.0) == Approx(0.95).margin(0.02));
+
+    Rig legato;
+    legato.set("a.voice.mono", 1).set("a.glide.mode", 2).set("a.glide.time", 1).start();
+    legato.on(48);
+    legato.run(0.1);
+    legato.off(48);
+    legato.run(0.01);
+    legato.on(60);
+    legato.run(0.01);
+    CHECK(legato.voice().nk == 60);
+    legato.on(72);
+    legato.run(0.01);
+    CHECK(legato.voice().nk < 62);
+
+    Rig steps;
+    steps.set("a.voice.mono", 1).set("a.glide.mode", 1).set("a.glide.time", 1).set("a.glide.curve", 2);
+    steps.set("a.glide.gliss", 1).start();
+    steps.on(48);
+    steps.run(0.1);
+    steps.on(72);
+    int changes = 0;
+    double last = 48;
+    steps.run(1.1,
+              [&]
+              {
+                  const double st = 69 + 12 * std::log2(steps.voice().frequency[0] / 440);
+                  CHECK(st == Approx(std::round(st)).margin(1e-6));
+                  changes += st > last + 0.5 ? 1 : 0;
+                  last = std::round(st);
+              });
+    CHECK(changes == 24);
+}
+
+TEST_CASE("AC-E17.1 key modes, channels and balance")
+{
+    const auto sounding = [](int mode, int key, int channel = 1, int channelB = 0)
+    {
+        Rig r;
+        r.set("p.keyMode", mode).set("p.split", 60).set("b.layer.channel", channelB).start();
+        r.on(key, 100, channel);
+        r.run(0.02);
+        return std::array<int, 2> { r.layer(0).numSounding(), r.layer(1).numSounding() };
+    };
+    using Two = std::array<int, 2>;
+    CHECK(sounding(2, 59) == Two { 0, 1 });
+    CHECK(sounding(2, 60) == Two { 1, 0 });
+    CHECK(sounding(1, 60) == Two { 1, 1 });
+    CHECK(sounding(0, 60) == Two { 1, 0 });
+    CHECK(sounding(1, 60, 1, 2) == Two { 1, 0 });
+    CHECK(sounding(1, 60, 2, 2) == Two { 1, 1 });
+    CHECK(sounding(1, 60, 0, 2) == Two { 1, 1 }); // the on-screen keyboard reaches every layer
+
+    const auto level = [](double balance, bool layerA)
+    {
+        Rig r;
+        r.set("p.keyMode", 1).set("p.balance", balance).set(layerA ? "b.osc1.level" : "a.osc1.level", 0).start();
+        r.on(60);
+        r.run(0.3);
+        return peak(r.left);
+    };
+    CHECK(level(1, true) == Approx(level(0, true)).epsilon(0.001));
+    CHECK(decibels(level(1, false)) < -100); // A itself still has the noise floor of its filter
+}
+
+// ================================ Effects ================================
+
+namespace
+{
+/** Feeds one effect chain with a signal. */
+struct Chain
+{
+    explicit Chain(double sampleRate = 48000) : fs(sampleRate) { effects.prepare(fs); }
+    void run(double seconds, const std::function<double()>& f, const std::function<void()>& each = {})
+    {
+        const auto steps = static_cast<int>(seconds * fs / 16);
+        for (int s = 0; s < steps; ++s)
+        {
+            std::array<float, 32> x;
+            bool silent = true;
+            for (size_t i = 0; i < 16; ++i)
+            {
+                x[2 * i] = x[2 * i + 1] = static_cast<float>(f());
+                in.push_back(x[2 * i]);
+                silent = silent && x[2 * i] == 0;
+            }
+            effects.process(x.data(), 16, p, silent);
+            for (size_t i = 0; i < 16; ++i)
+            {
+                left.push_back(x[2 * i]);
+                right.push_back(x[2 * i + 1]);
+            }
+            if (each)
+                each();
+        }
+    }
+    std::function<double()> sine(double f, double amplitude = 0.5)
+    {
+        auto phase = std::make_shared<double>(0);
+        return [phase, f, amplitude, rate = fs]
+        {
+            *phase += f / rate;
+            return amplitude * std::sin(2 * std::numbers::pi * *phase);
+        };
+    }
+    double fs;
+    LayerEffects effects;
+    EffectParams p;
+    std::vector<float> in, left, right;
+};
+double silence() { return 0; }
+} // namespace
+
+TEST_CASE("AC-E18.1 ring modulator")
+{
+    Chain c;
+    c.p.ringOn = true;
+    c.p.ringDepth = 1;
+    c.p.ringSpeed = 100;
+    c.run(1.5, c.sine(1000));
+    const double low = toneLevel(c.left, 900, c.fs, 9600), high = toneLevel(c.left, 1100, c.fs, 9600);
+    CHECK(low == Approx(0.25).epsilon(0.02));
+    CHECK(high == Approx(0.25).epsilon(0.02));
+    CHECK(decibels(toneLevel(c.left, 1000, c.fs, 9600) / low) < -40);
+
+    Rig r;
+    r.set("a.ring.on", 1).set("a.ring.envDepth", 2).set("a.ring.attack", 0.1).set("a.ring.speed", 100).start();
+    r.on(60);
+    double top = 0;
+    r.run(0.5, [&] { top = std::max(top, r.layer().effects.ringFrequency); });
+    CHECK(top == Approx(400).epsilon(0.01));
+}
+
+TEST_CASE("AC-E18.2 resonators")
+{
+    const auto response = [](double f, double depth, double target, bool fromTop)
+    {
+        Chain c;
+        c.p.resOn = true;
+        c.p.resMix = 1;
+        c.p.resRate = 0.1;
+        c.p.resDepth = depth;
+        // Only one resonator near the frequency: the others are far away.
+        c.p.resF[0] = target;
+        c.p.resF[1] = fromTop ? 60 : 12000;
+        c.p.resF[2] = fromTop ? 60 : 12000;
+        c.run(0.4, c.sine(f));
+        return toneLevel(c.left, f, c.fs, 9600) / 0.5;
+    };
+    const double top = response(1000, 0, 1000, false);
+    double best = 0, at = 0;
+    for (double f = 940; f < 1060; f += 5)
+        if (const double g = response(f, 0, 1000, false); g > best)
+        {
+            best = g;
+            at = f;
+        }
+    CHECK(at == Approx(1000).epsilon(0.02));
+    CHECK(top == Approx(1.5).epsilon(0.03));
+    double from = 1000, to = 1000;
+    while (response(from, 0, 1000, false) > top / std::sqrt(2.0))
+        from -= 4;
+    while (response(to, 0, 1000, false) > top / std::sqrt(2.0))
+        to += 4;
+    CHECK(to - from == Approx(200).epsilon(0.1));
+
+    Rig r;
+    r.set("a.res.on", 1).set("a.res.depth", 1).set("a.res.rate", 1).set("a.res.mix", 1).start();
+    r.on(60);
+    bool moved = false;
+    r.run(1,
+          [&]
+          {
+              const auto& f = r.layer().effects.resonatorFrequency;
+              const double one = std::log2(f[0] / 300), two = std::log2(f[1] / 1000), three = std::log2(f[2] / 3000);
+              CHECK(one == Approx(-two).margin(1e-6));
+              CHECK(one == Approx(three).margin(1e-6));
+              moved = moved || one > 0.98;
+          });
+    CHECK(moved);
+}
+
+TEST_CASE("AC-E18.3 rates and delays of the slot effects")
+{
+    for (const auto& [type, rates] : { std::pair { static_cast<int>(FxCsChorus), std::array { 0.15, 0.6708, 3.0 } },
+                                       std::pair { static_cast<int>(FxCsTremolo), std::array { 0.75, 4.743, 30.0 } } })
+        for (size_t i = 0; i < 3; ++i)
+        {
+            Rig r;
+            r.set("a.fx1.type", type).set("a.fx1.speed", static_cast<double>(i) * 0.5).start();
+            r.on(60);
+            r.run(0.05);
+            CHECK(r.layer().effects.slots[0].currentRate == Approx(rates[i]).epsilon(0.01));
+            CHECK(fxRateHz(type, fxRatePosition(type, 2)) == Approx(2));
+        }
+
+    struct Expected
+    {
+        double rate, low, high;
+    };
+    const double fast = 0.25 * std::sqrt(1.0);
+    const Expected table[numFxTypes] = { {},
+                                         { 0.513, 3.3 - 1.9, 3.3 + 1.9 },
+                                         { 0.863, 3.3 - 1.9, 3.3 + 1.9 },
+                                         { 9.5, 3.1, 3.5 },
+                                         { std::sqrt(0.2 * 8), 3, 9 },
+                                         { 1.0, 0.2, 1.8 },
+                                         { 0.6, 5 - 1.5 - fast, 5 + 1.5 + fast },
+                                         { std::sqrt(0.15 * 3), 2, 6 },
+                                         { std::sqrt(0.75 * 30), 1.5, 2.5 } };
+    for (int type = 1; type < numFxTypes; ++type)
+        for (int slot = 0; slot < 2; ++slot)
+        {
+            Chain c;
+            c.p.fxType[slot] = type;
+            c.p.fxSpeed[slot] = c.p.fxDepth[slot] = 0.5;
+            c.p.fxMix[slot] = 1;
+            double low = 1e9, high = 0;
+            c.run(std::max(1.0, 2.2 / table[type].rate) * (type == FxP6Ensemble ? 3 : 1), c.sine(300),
+                  [&]
+                  {
+                      const auto& s = c.effects.slots[slot];
+                      const int lines = type == FxP6Ensemble ? 3 : 1;
+                      for (int l = 0; l < lines; ++l)
+                      {
+                          low = std::min(low, s.currentDelayMs[l]);
+                          high = std::max(high, s.currentDelayMs[l]);
+                      }
+                  });
+            CAPTURE(type, slot);
+            CHECK(c.effects.slots[slot].currentRate == Approx(table[type].rate).epsilon(0.01));
+            CHECK(low == Approx(table[type].low).epsilon(0.02));
+            CHECK(high == Approx(table[type].high).epsilon(0.02));
+        }
+
+    for (int type = 1; type < numFxTypes; ++type)
+    {
+        Chain c;
+        c.p.fxType[0] = c.p.fxType[1] = type; // the same effect twice, and mix 0
+        c.p.fxSpeed[0] = c.p.fxSpeed[1] = c.p.fxDepth[0] = c.p.fxDepth[1] = 0.7;
+        c.p.fxMix[0] = c.p.fxMix[1] = 0;
+        c.run(0.3, c.sine(440));
+        CHECK(c.left == c.in);
+        CHECK(c.right == c.in);
+        c.p.fxMix[0] = c.p.fxMix[1] = 1;
+        c.run(0.3, c.sine(440));
+        CHECK(allFinite(c.left));
+        CHECK(c.left != c.in);
+    }
+}
+
+TEST_CASE("AC-E18.4 chorus makes a mono source wide")
+{
+    for (const int type : { FxOff, FxJ6Chorus1 })
+    {
+        Rig r;
+        r.set("a.fx1.type", type).start();
+        r.on(48);
+        r.on(55);
+        r.run(3);
+        if (type == FxOff)
+            CHECK(correlation(r.left, r.right) == Approx(1).margin(1e-6));
+        else
+            CHECK(correlation(r.left, r.right) < 0.9);
+    }
+}
+
+TEST_CASE("AC-E18.5 delay repeats, feedback and decay")
+{
+    Chain c;
+    c.p.dlyOn = true;
+    c.p.dlySeconds = 0.25;
+    c.p.dlyFeedback = 0.5;
+    c.p.dlyDecay = 0;
+    c.p.dlyMix = 1;
+    c.run(0.05, c.sine(500));
+    c.run(1.3, silence);
+    const auto levelAt = [&](const std::vector<float>& x, int k)
+    { return rms(x, static_cast<size_t>(k * 12000), static_cast<size_t>(k * 12000 + 2400)); };
+    for (int k = 2; k <= 4; ++k)
+        CHECK(decibels(levelAt(c.left, k) / levelAt(c.left, k - 1)) == Approx(-6).margin(0.5));
+    // The repeat is the burst, 250 ms later.
+    double bestValue = -1;
+    int best = 0;
+    for (int shift = 11990; shift <= 12010; ++shift)
+    {
+        double sum = 0;
+        for (int i = 0; i < 2400; ++i)
+            sum += static_cast<double>(c.in[static_cast<size_t>(i)]) * static_cast<double>(c.left[static_cast<size_t>(i + shift)]);
+        if (sum > bestValue)
+        {
+            bestValue = sum;
+            best = shift;
+        }
+    }
+    CHECK(std::abs(best - 12000) <= 1);
+
+    Chain d;
+    d.p = c.p;
+    d.p.dlyDecay = 1;
+    Random random;
+    random.seed(1, 1, 1);
+    d.run(0.05, [&] { return 0.5 * random.u(); });
+    d.run(1.3, silence);
+    const auto centroid = [&](int k)
+    {
+        std::vector<float> part(4096);
+        for (size_t i = 0; i < 2400; ++i)
+            part[i] = d.left[static_cast<size_t>(k * 12000) + i];
+        const auto m = spectrum(part, 0, 4096);
+        double sum = 0, weighted = 0;
+        for (size_t i = 0; i < m.size(); ++i)
+        {
+            sum += m[i] * m[i];
+            weighted += static_cast<double>(i) * m[i] * m[i];
+        }
+        return weighted / sum;
+    };
+    for (int k = 2; k <= 4; ++k) // the first repeat has not been through the loop yet
+        CHECK(centroid(k) < centroid(k - 1));
+}
+
+TEST_CASE("AC-E18.6 synced delay times")
+{
+    const double feels[3] = { 1, 2.0 / 3, 1.5 };
+    for (int note = 0; note < 3; ++note)
+        for (int feel = 0; feel < 3; ++feel)
+        {
+            Rig r;
+            r.set("a.dly.on", 1).set("a.dly.sync", 1).set("a.dly.note", note).set("a.dly.feel", feel).start();
+            r.transport = { .hasTempo = true, .bpm = 120 };
+            r.on(60);
+            r.run(0.2);
+            const double expected = 0.5 / (1 << note) * feels[feel] * 48000;
+            CHECK(std::abs(r.layer().effects.delay.delaySamples() - expected) <= 1);
+        }
+    Rig r;
+    r.set("a.dly.on", 1).set("a.dly.sync", 1).set("a.dly.note", 0).set("a.dly.feel", 2).start();
+    r.transport = { .hasTempo = true, .bpm = 30 };
+    r.on(60);
+    r.run(0.2);
+    CHECK(r.layer().effects.delay.delaySamples() == 3 * 48000);
+}
+
+TEST_CASE("AC-E18.7 a new delay time does not bend the repeats")
+{
+    Chain c;
+    c.p.dlyOn = true;
+    c.p.dlySeconds = 0.25;
+    c.p.dlyFeedback = 0.9;
+    c.p.dlyDecay = 0;
+    c.p.dlyMix = 1;
+    c.run(1, c.sine(1000));
+    c.run(0.26, silence); // only repeats from here on
+    const size_t from = c.left.size();
+    c.p.dlySeconds = 0.3;
+    int steps = 0;
+    c.run(0.2, silence, [&] { steps += c.effects.delay.delaySamples() != 14400 ? 1 : 0; });
+    CHECK(steps * 16 / 48000.0 == Approx(0.05).margin(16 / 48000.0 + 1e-9));
+    CHECK(std::abs(cents(strongest(c.left, c.fs, from + 480, 8192), 1000)) < 1);
+    CHECK(std::abs(cents(strongest(c.left, c.fs, from, 2048), 1000)) < 5);
+}
+
+TEST_CASE("AC-E18.8 the effect chains of the nine styles")
+{
+    // The action itself is tested with the interface (AC-U3); here the table that it uses.
+    for (int s = 0; s < numStyles; ++s)
+    {
+        const auto e = styleEffects(s);
+        const auto style = static_cast<Style>(s);
+        CHECK_FALSE(e.ring);
+        CHECK(e.resonators == (style == Style::PS));
+        CHECK(e.fx1 == (style == Style::J6 ? FxJ6Chorus1 : (style == Style::P6 ? FxP6Ensemble : (style == Style::CS ? FxCsChorus : FxOff))));
+        CHECK(e.fx2 == FxOff);
+        CHECK_FALSE(e.delay);
+    }
+}
+
+// ================================ Output, variation, macros ================================
+
+TEST_CASE("AC-E19.1 clipping, volume and mono")
+{
+    Rig loud;
+    loud.patch = bench::fullLoad(Style::OB).patch;
+    loud.set("p.volume", 6).start();
+    for (int i = 0; i < 16; ++i)
+        loud.on(36 + 2 * i);
+    loud.run(1);
+    CHECK(peak(loud.left) == 1);
+    CHECK(peak(loud.right) <= 1);
+
+    Rig full, half;
+    full.start();
+    half.set("p.volume", -6).start();
+    full.on(60);
+    half.on(60);
+    full.run(0.3);
+    half.run(0.3);
+    CHECK(peak(half.left) / peak(full.left) == Approx(std::pow(10, -0.3)).epsilon(0.001));
+
+    const auto engine = std::make_unique<Engine>();
+    Rig stereo;
+    stereo.set("a.amp.pan", 0.5).start();
+    engine->loadPatch(stereo.patch);
+    engine->prepare(48000, stereo.settings);
+    stereo.on(60);
+    std::array<float, 16> mono;
+    engine->process(stereo.events.data(), 1, {}, mono.data(), nullptr, 16);
+    stereo.step();
+    for (int k = 0; k < 100; ++k)
+    {
+        engine->process(nullptr, 0, {}, mono.data(), nullptr, 16);
+        stereo.step();
+        const size_t at = stereo.left.size() - 1;
+        CHECK(mono[15] == Approx(0.5f * (stereo.left[at] + stereo.right[at])).margin(1e-7));
+    }
+}
+
+TEST_CASE("AC-E20.1 variation and its generator")
+{
+    {
+        Rig r;
+        r.set("a.voice.mono", 2).set("a.voice.uniVoices", 2).set("a.voice.uniDetune", 0).start();
+        r.layer().noiseOff = true;
+        r.on(60);
+        r.step();
+        auto& a = r.tap(0);
+        auto& b = r.tap(1);
+        r.voice(1).dsp = r.voice(0).dsp;
+        r.voice(1).last = r.voice(0).last;
+        r.run(0.5);
+        CHECK(a.voice == b.voice);
+        CHECK(peak(a.voice) > 0.05);
+    }
+    // Reference implementation of the generator, written from the text of R-E20.
+    const auto reference = [](std::uint32_t stream, std::uint32_t layer, std::uint32_t voice, int count)
+    {
+        std::uint64_t seed = 0x9E3779B9ull * (1ull + 4096ull * stream + 64ull * layer + voice);
+        auto x = static_cast<std::uint32_t>(seed & 0xFFFFFFFFull);
+        if (x == 0)
+            x = 1;
+        const auto draw = [&x]
+        {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            return x / 2147483648.0 - 1.0;
+        };
+        for (int i = 0; i < 16; ++i)
+            draw();
+        std::vector<double> g;
+        for (int i = 0; i < count; ++i)
+        {
+            double sum = 0;
+            for (int k = 0; k < 4; ++k)
+                sum += draw();
+            g.push_back(0.866 * sum);
+        }
+        return g;
+    };
+    Rig r;
+    r.set("a.voice.variation", 100).start();
+    for (int l = 0; l < 2; ++l)
+        for (int j = 0; j < numVoices; ++j)
+        {
+            const auto g = reference(0, static_cast<std::uint32_t>(l), static_cast<std::uint32_t>(j), 7);
+            const auto& v = r.voice(j, l);
+            for (size_t o = 0; o < 3; ++o)
+                CHECK(v.spread[o] == Approx(g[o]).margin(1e-12));
+            CHECK(v.cutoffDeviation == Approx(20 * g[3]).margin(1e-12));
+            CHECK(v.resonanceDeviation == Approx(g[4]).margin(1e-12));
+            CHECK(v.timeDeviation == Approx(g[5]).margin(1e-12));
+            CHECK(v.levelDeviation == Approx(g[6]).margin(1e-12));
+        }
+}
+
+TEST_CASE("AC-E21.1 the eight macros")
+{
+    for (const double m : { -1.0, 1.0 })
+    {
+        const auto with = [m](int macro, const std::function<double(Rig&)>& read, const std::function<void(Rig&)>& prepare = {})
+        {
+            Rig r;
+            r.set("a.flt.cutoff", 1000).set("a.flt.keyTrack", 0).set("a.flt.reso", 0.5);
+            r.set("a.osc2.level", 1).set("a.osc3.level", 1).set("a.voice.variation", 50);
+            r.set("a.fx1.mix", 0.5).set("a.fx2.mix", 0.5).set("a.dly.mix", 0.5);
+            if (prepare)
+                prepare(r);
+            const auto before = r.patch.positions;
+            r.start();
+            if (macro > 0)
+                r.set("p.macro" + std::to_string(macro), m);
+            r.run(0.1);
+            r.on(60);
+            const double value = read(r);
+            for (int i = 0; i < 2 * lp::count; ++i)
+                if (r.engine->position(i) != before[static_cast<size_t>(i)])
+                    FAIL("a macro moved " << paramInfo(i).id);
+            return value;
+        };
+        const auto fc = [](Rig& r) { r.force(SrcEnv1, 0.5); r.run(0.05); return r.voice().fc; };
+        CHECK(with(1, fc) / with(0, fc) == Approx(std::exp2(3 * m)).epsilon(0.001));
+        CHECK(with(5, fc) / with(0, fc) == Approx(std::exp2(2.5 * m)).epsilon(0.001));
+        const auto k = [](Rig& r) { r.run(0.05); return r.voice().resonance; };
+        const auto plain = [](Rig& r) { r.set("a.voice.variation", 0); };
+        CHECK(with(2, k, plain) == Approx(m > 0 ? 3.8 : 0).margin(1e-6));
+        const auto attack = [](Rig& r)
+        { return secondsOf(r, [&] { return r.voice().env[0].segment == Envelope::Segment::Decay; }); };
+        const auto slowAttack = [](Rig& r) { r.pos("a.env1.attack", 0.6); };
+        CHECK(with(3, attack, slowAttack) / with(0, attack, slowAttack) == Approx(std::exp2(3 * m)).epsilon(0.02));
+        const auto fall = [](Rig& r)
+        {
+            r.run(0.1);
+            r.off(60);
+            r.step();
+            const double from = r.voice().env[1].level;
+            r.run(0.01);
+            return -0.01 / std::log(r.voice().env[1].level / from);
+        };
+        const auto slowFall = [](Rig& r) { r.pos("a.env2.release", 0.7); };
+        CHECK(with(4, fall, slowFall) / with(0, fall, slowFall) == Approx(std::exp2(3 * m)).epsilon(0.02));
+        const auto second = [](Rig& r) { r.run(0.05); return cents(r.voice().frequency[1], r.voice().frequency[0]); };
+        const auto third = [](Rig& r) { r.run(0.05); return cents(r.voice().frequency[2], r.voice().frequency[0]); };
+        CHECK(with(6, second, plain) == Approx(25 * m).margin(0.01));
+        CHECK(with(6, third, plain) == Approx(-25 * m).margin(0.01));
+        const auto spread = [](Rig& r) { r.run(0.05); return r.voice().fc / 1000; };
+        CHECK(std::log2(with(7, spread)) == Approx((m > 0 ? 2 : 0) * std::log2(with(0, spread))).margin(1e-6));
+        const auto mix = [](Rig& r)
+        {
+            r.run(0.3);
+            return correlation(r.left, r.right, 4800);
+        };
+        const auto chorus = [](Rig& r) { r.set("a.fx1.type", FxJ6Chorus1); };
+        if (m < 0)
+            CHECK(with(8, mix, chorus) == Approx(1).margin(1e-6)); // no effect left
+        else
+            CHECK(with(8, mix, chorus) < with(0, mix, chorus));
+    }
+}

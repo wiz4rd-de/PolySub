@@ -2,17 +2,17 @@
 
 #include <algorithm>
 
-ExampleSynthAudioProcessor::ExampleSynthAudioProcessor()
+PolySubAudioProcessor::PolySubAudioProcessor()
     : AudioProcessor(createBusesProperties()),
-      // The state type ("ExampleSynth") is written into every saved state: never change it.
-      apvts(*this, nullptr, "ExampleSynth", createParameterLayout()),
+      // The state type ("PolySub") is written into every saved state: never change it.
+      apvts(*this, nullptr, "PolySub", createParameterLayout()),
       gainParam(tmpl::getParameter<juce::AudioParameterFloat>(apvts, ParamIDs::gain)),
       attackParam(tmpl::getParameter<juce::AudioParameterFloat>(apvts, ParamIDs::attack)),
       releaseParam(tmpl::getParameter<juce::AudioParameterFloat>(apvts, ParamIDs::release))
 {
 }
 
-juce::AudioProcessor::BusesProperties ExampleSynthAudioProcessor::createBusesProperties()
+juce::AudioProcessor::BusesProperties PolySubAudioProcessor::createBusesProperties()
 {
     // Hosts store the bus layout in their projects: bus count and order are fixed after release.
     return BusesProperties()
@@ -21,7 +21,7 @@ juce::AudioProcessor::BusesProperties ExampleSynthAudioProcessor::createBusesPro
         .withOutput("Aux 2", juce::AudioChannelSet::stereo(), false);
 }
 
-bool ExampleSynthAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
+bool PolySubAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
     if (!layouts.inputBuses.isEmpty())
         return false;
@@ -39,7 +39,7 @@ bool ExampleSynthAudioProcessor::isBusesLayoutSupported(const BusesLayout& layou
     return true;
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout ExampleSynthAudioProcessor::createParameterLayout()
+juce::AudioProcessorValueTreeState::ParameterLayout PolySubAudioProcessor::createParameterLayout()
 {
     using Range = juce::NormalisableRange<float>;
     const auto dB = juce::AudioParameterFloatAttributes().withLabel("dB");
@@ -55,7 +55,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout ExampleSynthAudioProcessor::
     return layout;
 }
 
-void ExampleSynthAudioProcessor::prepareToPlay(double sampleRate, int)
+void PolySubAudioProcessor::prepareToPlay(double sampleRate, int)
 {
     for (auto& voice : voices)
         voice.kill();
@@ -67,12 +67,12 @@ void ExampleSynthAudioProcessor::prepareToPlay(double sampleRate, int)
     gain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(gainParam.get()));
 }
 
-double ExampleSynthAudioProcessor::getTailLengthSeconds() const
+double PolySubAudioProcessor::getTailLengthSeconds() const
 {
     return static_cast<double>(releaseParam.get()) / 1000.0;
 }
 
-void ExampleSynthAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
+void PolySubAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
                                               juce::MidiBuffer& midiMessages)
 {
     const juce::ScopedNoDenormals noDenormals;
@@ -110,7 +110,7 @@ void ExampleSynthAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     render(channels, position, numSamples);
 }
 
-void ExampleSynthAudioProcessor::render(const BusChannels& channels, int startSample, int endSample) noexcept
+void PolySubAudioProcessor::render(const BusChannels& channels, int startSample, int endSample) noexcept
 {
     for (int i = startSample; i < endSample; ++i)
     {
@@ -129,7 +129,7 @@ void ExampleSynthAudioProcessor::render(const BusChannels& channels, int startSa
     }
 }
 
-void ExampleSynthAudioProcessor::handleMidiEvent(const juce::MidiMessage& message) noexcept
+void PolySubAudioProcessor::handleMidiEvent(const juce::MidiMessage& message) noexcept
 {
     if (message.isNoteOn())
     {
@@ -153,7 +153,7 @@ void ExampleSynthAudioProcessor::handleMidiEvent(const juce::MidiMessage& messag
     }
 }
 
-void ExampleSynthAudioProcessor::startVoice(int note, int channel, float velocity) noexcept
+void PolySubAudioProcessor::startVoice(int note, int channel, float velocity) noexcept
 {
     // Channel 1 -> main, 2 -> aux 1, 3 -> aux 2; disabled buses fall back to main.
     int bus = channel - 1;
@@ -169,7 +169,7 @@ void ExampleSynthAudioProcessor::startVoice(int note, int channel, float velocit
     voice->start(note, channel, bus, velocity, getSampleRate(), attackSamples, noteCounter++);
 }
 
-bool ExampleSynthAudioProcessor::addMidiFromMessageThread(const juce::MidiMessage& message)
+bool PolySubAudioProcessor::addMidiFromMessageThread(const juce::MidiMessage& message)
 {
     const int size = message.getRawDataSize();
     if (size <= 0 || size > 3)
@@ -181,23 +181,23 @@ bool ExampleSynthAudioProcessor::addMidiFromMessageThread(const juce::MidiMessag
     return midiFromMessageThread.push(shortMessage);
 }
 
-void ExampleSynthAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
+void PolySubAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     tmpl::saveVersionedState(apvts, stateVersion, destData);
 }
 
-void ExampleSynthAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
+void PolySubAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
     // Version 1 is the first versioned format; unversioned states (version 0) load unchanged.
     tmpl::loadVersionedState(apvts, data, sizeInBytes, stateVersion);
 }
 
-juce::AudioProcessorEditor* ExampleSynthAudioProcessor::createEditor()
+juce::AudioProcessorEditor* PolySubAudioProcessor::createEditor()
 {
     return new juce::GenericAudioProcessorEditor(*this);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new ExampleSynthAudioProcessor();
+    return new PolySubAudioProcessor();
 }

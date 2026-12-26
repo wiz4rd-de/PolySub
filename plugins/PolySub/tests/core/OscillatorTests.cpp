@@ -1,0 +1,493 @@
+// AC-E2 to AC-E7: levels, pitch, oscillators, sub, noise, sync and cross-modulation.
+
+#include "Rig.h"
+
+using namespace polysub;
+using namespace polysub::test;
+
+namespace
+{
+double noteHz(double note) { return 440.0 * std::exp2((note - 69.0) / 12.0); }
+
+/** Share of time that the band-limited pulse is above zero. */
+double dutyOf(const std::vector<float>& x, size_t from = 0)
+{
+    double high = 0;
+    for (size_t i = from; i < x.size(); ++i)
+        high += static_cast<double>(x[i]);
+    return 0.5 * (high / static_cast<double>(x.size() - from) + 1.0);
+}
+} // namespace
+
+TEST_CASE("AC-E2.1 one note of Init peaks at -18.9 dBFS on each side")
+{
+    Rig r;
+    r.start();
+    r.on(60);
+    r.run(1.0);
+    CHECK(decibels(peak(r.left)) == Approx(-18.9).margin(0.5));
+    CHECK(decibels(peak(r.right)) == Approx(-18.9).margin(0.5));
+}
+
+TEST_CASE("AC-E3.1 every pitch term is within 0.2 cents")
+{
+    struct Term
+    {
+        std::string id;
+        std::vector<double> values;
+        double centsPerUnit;
+    };
+    const int key = GENERATE(21, 60, 108);
+    const std::string pc = "p.scale" + std::to_string(key % 12);
+    const std::vector<Term> terms { { "a.osc1.feet", { 0, 1, 2, 3, 4 }, 0 },
+                                    { "a.osc1.semi", { -12, 0, 12 }, 100 },
+                                    { "a.osc1.fine", { -100, 100 }, 1 },
+                                    { "a.layer.transpose", { -24, 0, 24 }, 100 },
+                                    { "a.layer.detune", { -100, 100 }, 1 },
+                                    { "master", { -100, 100 }, 1 },
+                                    { pc, { -100, 100 }, 1 } };
+    for (const auto& term : terms)
+        for (const double value : term.values)
+        {
+            Rig r;
+            r.set("a.voice.count", 1);
+            double expected = key * 100.0;
+            if (term.id == "a.osc1.feet")
+                expected += 1200.0 * (value - 2);
+            else
+                expected += value * term.centsPerUnit;
+            if (term.id == "a.layer.transpose" && (key + value < 0 || key + value > 127))
+                continue;
+            if (term.id == "master")
+                r.settings.masterTune = value;
+            else
+                r.set(term.id, value);
+            r.start();
+            r.on(key);
+            r.run(0.1);
+            const double f = std::min(noteHz(expected / 100.0), 0.45 * r.fo());
+            CAPTURE(key, term.id, value, f);
+            CHECK(std::abs(cents(r.measureFrequency(0, 0.5), f)) < 0.2);
+        }
+}
+
+TEST_CASE("AC-E3.2 pitch bend follows its two ranges and the switch")
+{
+    Rig r;
+    r.set("a.bend.up", 7).set("a.bend.down", 12).set("a.osc2.level", 1).set("a.osc2.bendSw", 0).start();
+    r.on(60);
+    r.bend(16383);
+    r.run(0.1);
+    CHECK(cents(r.measureFrequency(0, 0.5), noteHz(60)) == Approx(700).margin(1));
+    CHECK(cents(r.measureFrequency(1, 0.5), noteHz(60)) == Approx(0).margin(0.2));
+    r.bend(0);
+    r.run(0.1);
+    CHECK(cents(r.measureFrequency(0, 0.5), noteHz(60)) == Approx(-1200).margin(1));
+    CHECK(cents(r.measureFrequency(1, 0.5), noteHz(60)) == Approx(0).margin(0.2));
+}
+
+TEST_CASE("AC-E3.3 low range without keyboard runs at 2.04 Hz")
+{
+    for (const int key : { 24, 60, 96 })
+    {
+        Rig r;
+        r.set("a.osc2.level", 1).set("a.osc2.kbd", 0).set("a.osc2.low", 1).start();
+        r.on(key);
+        r.run(0.05);
+        CHECK(r.measureFrequency(1, 2.0) == Approx(2.04).epsilon(0.01));
+    }
+}
+
+TEST_CASE("AC-E4.1 waveforms have the harmonics of their ideal shapes")
+{
+    const int wave = GENERATE(0, 1, 2, 3);
+    static const char* ids[4] = { "saw", "pulse", "tri", "sine" };
+    Rig r;
+    r.set("a.osc1.saw", 0).set(std::string("a.osc1.") + ids[wave], 1).start();
+    r.on(45); // 110 Hz
+    auto& t = r.tap();
+    r.run(1.1);
+    const auto from = static_cast<size_t>(0.1 * r.fo());
+    const double f0 = noteHz(45);
+    const double first = toneLevel(t.osc[0], f0, r.fo(), from);
+    const double ideal[4] = { 2.0 / std::numbers::pi, 4.0 / std::numbers::pi,
+                              8.0 / (std::numbers::pi * std::numbers::pi), 1.0 };
+    CAPTURE(ids[wave]);
+    CHECK(decibels(first / ideal[wave]) == Approx(0).margin(0.5));
+    for (int n = 2; n <= 10; ++n)
+    {
+        const double level = decibels(toneLevel(t.osc[0], n * f0, r.fo(), from) / first);
+        CAPTURE(n);
+        const bool odd = n % 2 == 1;
+        if (wave == 0)
+            CHECK(level == Approx(decibels(1.0 / n)).margin(0.5));
+        else if (wave == 1 && odd)
+            CHECK(level == Approx(decibels(1.0 / n)).margin(0.5));
+        else if (wave == 2 && odd)
+            CHECK(level == Approx(decibels(1.0 / (n * n))).margin(0.5));
+        else
+            CHECK(level < -60);
+    }
+}
+
+TEST_CASE("AC-E4.2 a sawtooth at note 84 aliases below the limits")
+{
+    const double fs = GENERATE(48000.0, 96000.0);
+    Rig r(fs);
+    r.start();
+    r.on(84);
+    auto& t = r.tap();
+    r.run(0.1 + 66000 / fs);
+    const auto x = decimate(t.osc[0], 2);
+    double where = 0;
+    const double level = aliasLevel(x, noteHz(84), fs, 20000, static_cast<size_t>(0.05 * fs), &where);
+    CAPTURE(fs, level, where);
+    CHECK(level < (fs < 50000 ? -60 : -70));
+}
+
+TEST_CASE("AC-E4.3 pulse width reaches the limit of each style")
+{
+    for (int style = 0; style < numStyles; ++style)
+        for (const double pw : { 0.0, 0.5, 1.0 })
+        {
+            Rig r;
+            r.set("a.osc1.saw", 0).set("a.osc1.pulse", 1).set("a.osc1.style", style).set("a.osc1.pw", pw).start();
+            r.on(45);
+            auto& t = r.tap();
+            r.run(1.2);
+            const double max = oscStyle(style).pwMax;
+            CAPTURE(style, pw);
+            // Whole cycles only: 110 of them in the last second.
+            CHECK(dutyOf(t.osc[0], t.osc[0].size() - static_cast<size_t>(r.fo())) == Approx(0.5 + (max - 0.5) * pw).margin(0.005));
+            if (max == 1.0 && pw == 1.0)
+                CHECK(decibels(peak(r.left, static_cast<size_t>(1.0 * r.fs))) < -80);
+        }
+}
+
+TEST_CASE("AC-E4.4 pulse-width modulation and the sum of two waveforms")
+{
+    {
+        Rig r;
+        r.set("a.osc1.saw", 0).set("a.osc1.pulse", 1).set("a.osc1.pw", 0.5).set("a.osc1.pwmSrc", 1);
+        r.set("a.osc1.pwmDepth", 0.5).pos("a.lfo1.rate", 0.9).start();
+        r.on(60);
+        double low = 1, high = 0;
+        r.run(1.0,
+              [&]
+              {
+                  const double duty = static_cast<double>(r.voice().last[ChDuty1]);
+                  low = std::min(low, duty);
+                  high = std::max(high, duty);
+              });
+        CHECK(low == Approx(0.5).margin(0.005));
+        CHECK(high == Approx(oscStyle(0).pwMax).margin(0.005));
+    }
+    {
+        Rig one, two;
+        one.start();
+        two.set("a.osc1.tri", 1).start();
+        one.on(45);
+        two.on(45);
+        auto& a = one.tap();
+        auto& b = two.tap();
+        one.run(1.0);
+        two.run(1.0);
+        const double f0 = noteHz(45), pi = std::numbers::pi;
+        // At harmonic 2 the triangle has nothing, so the sawtooth shows the factor alone.
+        const double factor = toneLevel(b.osc[0], 2 * f0, two.fo()) / toneLevel(a.osc[0], 2 * f0, one.fo());
+        CHECK(decibels(factor * std::sqrt(2.0)) == Approx(0).margin(0.1));
+        // Sawtooth -2/pi sin(wt), triangle -8/pi^2 cos(wt): the fundamentals are in quadrature.
+        const double sum = std::hypot(2 / pi, 8 / (pi * pi)) / std::sqrt(2.0);
+        CHECK(decibels(toneLevel(b.osc[0], f0, two.fo()) / sum) == Approx(0).margin(0.1));
+    }
+}
+
+TEST_CASE("AC-E5.1 spread and drift follow the style and the generator")
+{
+    for (int style = 0; style < numStyles - 1; ++style) // PS has values per pitch class, see AC-E5.3
+    {
+        Rig r;
+        r.set("a.voice.variation", 100).set("a.osc2.level", 1).set("a.osc3.level", 1);
+        for (const char* o : { "1", "2", "3" })
+            r.set(std::string("a.osc") + o + ".style", style);
+        r.start();
+        for (int v = 0; v < 4; ++v)
+            r.on(60);
+        r.on(64);
+        const auto& data = oscStyle(style);
+        for (int o = 0; o < 3; ++o)
+        {
+            Random g;
+            g.seed(0, 0, 0);
+            double expected = 0;
+            for (int i = 0; i <= o; ++i)
+                expected = g.g();
+            CHECK(data.spread * r.voice(0).spread[o] == Approx(data.spread * expected).margin(0.01));
+        }
+        r.run(5.0,
+              [&]
+              {
+                  for (int o = 0; o < 3; ++o)
+                  {
+                      const double fi = noteHz(60);
+                      const double ideal = fi / (1 + data.tauUs * 1e-6 * fi);
+                      const double deviation = cents(r.voice(0).frequency[o], ideal);
+                      const double drift = deviation - data.spread * r.voice(0).spread[o];
+                      if (std::abs(drift) > data.drift + 0.01)
+                          FAIL_CHECK("style " << style << " drift " << drift);
+                      if (style == static_cast<int>(Style::J6) && std::abs(deviation) > 1e-6)
+                          FAIL_CHECK("J6 deviates by " << deviation);
+                  }
+              });
+    }
+}
+
+TEST_CASE("AC-E5.2 octaves of the divider style keep their phase relation")
+{
+    for (const auto style : { Style::PS, Style::J8 })
+    {
+        Rig r;
+        r.set("a.voice.variation", 100).set("a.osc1.style", static_cast<double>(style)).start();
+        r.on(48);
+        r.on(60);
+        r.run(0.1);
+        const auto relation = [&]
+        {
+            const double low = r.voice(0).dsp.u[VoiceDsp::UsPhase1] / 4294967296.0;
+            const double high = r.voice(1).dsp.u[VoiceDsp::UsPhase1] / 4294967296.0;
+            return 2 * low - high;
+        };
+        const double before = relation();
+        double worst = 0;
+        r.run(sanitized ? 3.0 : 10.0,
+              [&]
+              {
+                  double change = relation() - before;
+                  change -= std::round(change);
+                  worst = std::max(worst, std::abs(change));
+              });
+        if (style == Style::PS)
+            CHECK(worst < 0.001);
+        else
+            CHECK(worst > 0.01);
+    }
+}
+
+TEST_CASE("AC-E5.3 three oscillators with three styles")
+{
+    Rig r;
+    r.set("a.voice.variation", 100).set("a.osc1.style", 1).set("a.osc2.style", 3).set("a.osc3.style", 8);
+    r.set("a.osc2.level", 1).set("a.osc3.level", 1).start();
+    r.on(60);
+    r.on(72);
+    r.run(0.02);
+    const double f = noteHz(60);
+    CHECK(cents(r.voice(0).frequency[0], f) == Approx(0).margin(1e-6));
+    const auto& ob = oscStyle(3);
+    const double own = cents(r.voice(0).frequency[1], f / (1 + ob.tauUs * 1e-6 * f));
+    CHECK(own == Approx(ob.spread * r.voice(0).spread[1] + ob.drift * r.voice(0).drift[1]).margin(0.01));
+    const auto& ps = oscStyle(8);
+    const double shared = ps.spread * r.layer().classSpread[0] + ps.drift * r.layer().classDrift[0];
+    CHECK(cents(r.voice(0).frequency[2], f) == Approx(shared).margin(0.01));
+    CHECK(cents(r.voice(1).frequency[2], 2 * f) == Approx(shared).margin(0.01));
+
+    r.set("a.osc.sync", 1).set("a.osc2.semi", 7);
+    r.run(0.1);
+    auto& t = r.tap(0);
+    r.run(1.0);
+    // One period of oscillator 1 later the synced oscillator is at the same point of its wave.
+    const double period = r.fo() / r.voice(0).frequency[0];
+    std::vector<float> now, later;
+    for (size_t i = 0; i < 48000; ++i)
+    {
+        const double at = static_cast<double>(i) + period;
+        const auto k = static_cast<size_t>(at);
+        const auto part = static_cast<float>(at - static_cast<double>(k));
+        now.push_back(t.osc[1][i]);
+        later.push_back(t.osc[1][k] + part * (t.osc[1][k + 1] - t.osc[1][k]));
+    }
+    CHECK(correlation(now, later) > 0.99);
+}
+
+TEST_CASE("AC-E5.4 a style change leaves the phase alone")
+{
+    Rig r;
+    r.set("a.voice.variation", 100).start();
+    r.on(60);
+    r.run(0.1);
+    double last = r.voice().dsp.u[VoiceDsp::UsPhase1] / 4294967296.0;
+    int style = 0;
+    r.run(0.5,
+          [&]
+          {
+              const double now = r.voice().dsp.u[VoiceDsp::UsPhase1] / 4294967296.0;
+              const double advance = noteHz(60) * r.dt();
+              double change = now - last - advance;
+              change -= std::round(change);
+              if (std::abs(change) > noteHz(60) / r.fo())
+                  FAIL_CHECK("phase jumped by " << change);
+              last = now;
+              style = (style + 1) % numStyles;
+              r.set("a.osc1.style", style);
+          });
+}
+
+TEST_CASE("AC-E6.1 the sub-oscillator is divided from oscillator 1")
+{
+    for (const int two : { 0, 1 })
+    {
+        Rig r;
+        r.set("a.osc1.level", 0).set("a.sub.level", 1).set("a.sub.oct", two).start();
+        r.on(69);
+        auto& t = r.tap();
+        r.run(1.1);
+        const double f1 = r.voice().frequency[0];
+        const double fsub = f1 / (two ? 4 : 2);
+        const double found = strongest(t.mixer, r.fo(), 9600, 65536);
+        CHECK(found == Approx(fsub).epsilon(0.001));
+        // Edges of the sub fall on the wraps of oscillator 1's sawtooth.
+        std::vector<double> wraps, edges;
+        for (size_t i = 9601; i < 30000; ++i)
+        {
+            const auto cross = [i](const std::vector<float>& x)
+            { return static_cast<double>(i) - static_cast<double>(x[i] / (x[i] - x[i - 1])); };
+            if (t.osc[0][i] < 0 && t.osc[0][i - 1] > 0)
+                wraps.push_back(cross(t.osc[0]));
+            if ((t.mixer[i] < 0) != (t.mixer[i - 1] < 0))
+                edges.push_back(cross(t.mixer));
+        }
+        REQUIRE(edges.size() > 10);
+        for (const double e : edges)
+        {
+            double nearest = 1e9;
+            for (const double w : wraps)
+                nearest = std::min(nearest, std::abs(w - e));
+            CHECK(nearest < 1.0);
+        }
+    }
+}
+
+TEST_CASE("AC-E6.2 noise level and colour")
+{
+    const int pink = GENERATE(0, 1);
+    Rig r;
+    r.set("a.osc1.level", 0).set("a.noise.level", 1).set("a.noise.color", pink).start();
+    r.on(60);
+    auto& t = r.tap();
+    r.run(sanitized ? 3 : 12);
+    CHECK(decibels(rms(t.mixer) / 0.4) == Approx(0).margin(0.5));
+    if (pink == 0 || sanitized)
+        return;
+    std::vector<double> power(32768);
+    const std::vector<float> host = decimate(t.mixer, 2);
+    for (size_t at = 0; at + 65536 < host.size(); at += 32768)
+    {
+        const auto m = spectrum(host, at, 65536);
+        for (size_t i = 0; i < m.size(); ++i)
+            power[i] += m[i] * m[i];
+    }
+    const auto octave = [&](double f)
+    {
+        double sum = 0;
+        int n = 0;
+        for (auto i = static_cast<size_t>(f / std::sqrt(2.0) * 65536 / 48000);
+             static_cast<double>(i) * 48000 / 65536 < f * std::sqrt(2.0); ++i, ++n)
+            sum += power[i];
+        return 10 * std::log10(sum / n);
+    };
+    double last = octave(100);
+    for (double f = 200; f <= 10000; f *= 2)
+    {
+        const double now = octave(f);
+        CAPTURE(f);
+        CHECK(now - last == Approx(-3).margin(0.5));
+        last = now;
+    }
+}
+
+TEST_CASE("AC-E6.3 the mixer adds without a limit")
+{
+    Rig r;
+    for (const char* o : { "1", "2", "3" })
+        r.set(std::string("a.osc") + o + ".saw", 0).set(std::string("a.osc") + o + ".sine", 1).set(
+            std::string("a.osc") + o + ".level", 1);
+    r.start();
+    r.on(60);
+    r.step();
+    for (int o = 1; o < 3; ++o)
+        r.voice().dsp.u[VoiceDsp::UsPhase1 + o] = r.voice().dsp.u[VoiceDsp::UsPhase1];
+    auto& t = r.tap();
+    r.run(1.0);
+    CHECK(peak(t.mixer, static_cast<size_t>(0.5 * r.fo())) == Approx(3.0).margin(0.1));
+    CHECK(paramInfo(idOf("a.osc1.level")).valueAt(0.5) == Approx(0.25));
+    r.pos("a.osc1.level", 0.5).set("a.osc2.level", 0).set("a.osc3.level", 0);
+    r.run(0.2);
+    r.clearAudio();
+    r.run(0.2);
+    CHECK(peak(t.mixer) == Approx(0.25).margin(0.005));
+}
+
+TEST_CASE("AC-E7.1 hard sync is periodic and band-limited")
+{
+    Rig r;
+    r.set("a.osc.sync", 1).set("a.osc2.level", 1).set("a.osc2.semi", 7).start();
+    r.on(72);
+    auto& t = r.tap();
+    r.run(1.6);
+    double where = 0;
+    const double level = aliasLevel(decimate(t.osc[1], 2), noteHz(72), r.fs, 20000, 4800, &where);
+    CAPTURE(where);
+    CHECK(level < -60);
+}
+
+TEST_CASE("AC-E7.2 envelope amount, invert and no self-modulation")
+{
+    Rig r;
+    r.set("a.xmod.envAmt", 0.25).set("a.xmod.toOsc1", 1).set("a.osc2.level", 1).start();
+    r.force(SrcEnv1, 1);
+    r.on(60);
+    r.run(0.1);
+    CHECK(cents(r.measureFrequency(0, 0.3), noteHz(60)) == Approx(1200).margin(5));
+    r.set("a.xmod.invert", 1);
+    r.run(0.1);
+    CHECK(cents(r.measureFrequency(0, 0.3), noteHz(60)) == Approx(-1200).margin(5));
+
+    Rig self;
+    self.set("a.xmod.src", 0).set("a.xmod.toOsc2", 1).set("a.xmod.oscAmt", 1).set("a.osc2.level", 1).start();
+    self.on(60);
+    self.run(0.1);
+    CHECK(cents(self.measureFrequency(1, 0.3), noteHz(60)) == Approx(0).margin(0.2));
+}
+
+TEST_CASE("AC-E7.3 linear modulation and modulation of the filter")
+{
+    {
+        Rig r;
+        r.set("a.xmod.lin", 1).set("a.xmod.oscAmt", 1).set("a.xmod.toOsc1", 1).set("a.osc2.level", 1).start();
+        r.on(60);
+        r.step();
+        auto& t = r.tap();
+        t.probe.forceSource = true;
+        t.probe.forcedSource = 0.5f;
+        r.run(0.1);
+        const double from = r.voice().dsp.u[VoiceDsp::UsPhase1] / 4294967296.0;
+        r.run(1.0);
+        const double span = 3000 * r.dt();
+        const double part = r.voice().dsp.u[VoiceDsp::UsPhase1] / 4294967296.0 - from;
+        const double expected = 3 * noteHz(60) * span;
+        const double measured = part + std::round(expected - part);
+        CHECK(measured / expected == Approx(1).epsilon(0.001));
+    }
+    {
+        Rig r;
+        r.set("a.xmod.oscAmt", 0.2).set("a.xmod.toFlt", 1).set("a.osc2.level", 1).set("a.flt.cutoff", 1000);
+        r.start();
+        r.on(60);
+        r.step();
+        auto& t = r.tap();
+        t.probe.forceSource = true;
+        t.probe.forcedSource = 1;
+        r.run(0.1);
+        CHECK(r.voice().fc / 2000 == Approx(1).epsilon(0.001));
+    }
+}

@@ -7,7 +7,7 @@
 #include <tmpl_test/Aliasing.h>
 #include <tmpl_test/OfflineRenderer.h>
 
-using Processor = ExampleSynthAudioProcessor;
+using Processor = PolySubAudioProcessor;
 using namespace tmpl_test;
 using Catch::Generators::from_range;
 
@@ -35,7 +35,7 @@ float rms(const juce::AudioBuffer<float>& buffer, int channel)
 
 // ---- State ---------------------------------------------------------------------------------------
 
-TEST_CASE("ExampleSynth: state save -> load restores identical parameters", "[state]")
+TEST_CASE("PolySub: state save -> load restores identical parameters", "[state]")
 {
     Processor original;
     setParameter(original, "gain", -3.5f);
@@ -50,15 +50,15 @@ TEST_CASE("ExampleSynth: state save -> load restores identical parameters", "[st
     CHECK(saveState(restored) == saved);
 }
 
-TEST_CASE("ExampleSynth: unversioned state from before versioning loads", "[state]")
+TEST_CASE("PolySub: unversioned state from before versioning loads", "[state]")
 {
     // Version 0: no stateVersion attribute, "release" missing -> default.
     Processor processor;
     setParameter(processor, "release", 4000.0f);
-    loadState(processor, stateFromXml(R"(<ExampleSynth>
+    loadState(processor, stateFromXml(R"(<PolySub>
                                              <PARAM id="gain" value="-3.0"/>
                                              <PARAM id="attack" value="10.0"/>
-                                           </ExampleSynth>)"));
+                                           </PolySub>)"));
 
     auto& apvts = processor.getValueTreeState();
     // Stored values pass through the normalised range, which is not bit-exact on every platform.
@@ -67,7 +67,7 @@ TEST_CASE("ExampleSynth: unversioned state from before versioning loads", "[stat
     CHECK(apvts.getRawParameterValue("release")->load() == Catch::Approx(200.0f).margin(1.0e-4));
 }
 
-TEST_CASE("ExampleSynth: invalid state data is ignored", "[state]")
+TEST_CASE("PolySub: invalid state data is ignored", "[state]")
 {
     Processor processor;
     setParameter(processor, "gain", -7.0f);
@@ -83,7 +83,7 @@ TEST_CASE("ExampleSynth: invalid state data is ignored", "[state]")
 
 // ---- Bus layouts ---------------------------------------------------------------------------------
 
-TEST_CASE("ExampleSynth: bus layouts", "[buses]")
+TEST_CASE("PolySub: bus layouts", "[buses]")
 {
     Processor processor;
 
@@ -102,7 +102,7 @@ TEST_CASE("ExampleSynth: bus layouts", "[buses]")
 
 // ---- Rendering -----------------------------------------------------------------------------------
 
-TEST_CASE("ExampleSynth: silence without notes", "[render]")
+TEST_CASE("PolySub: silence without notes", "[render]")
 {
     const auto sampleRate = GENERATE(from_range(sampleRates));
     Processor processor;
@@ -114,7 +114,7 @@ TEST_CASE("ExampleSynth: silence without notes", "[render]")
         CHECK(isSilent(output, ch)); // also proves that host garbage in the buffer is cleared
 }
 
-TEST_CASE("ExampleSynth: a note produces signal and stops after its release", "[render]")
+TEST_CASE("PolySub: a note produces signal and stops after its release", "[render]")
 {
     const auto sampleRate = GENERATE(from_range(sampleRates));
     Processor processor;
@@ -135,7 +135,7 @@ TEST_CASE("ExampleSynth: a note produces signal and stops after its release", "[
     CHECK(processor.getTailLengthSeconds() == Catch::Approx(0.05));
 }
 
-TEST_CASE("ExampleSynth: note starts exactly at its MIDI timestamp", "[render]")
+TEST_CASE("PolySub: note starts exactly at its MIDI timestamp", "[render]")
 {
     const auto sampleRate = GENERATE(from_range(sampleRates));
     const auto blockSizes = GENERATE(std::vector<int> { 512 }, std::vector<int> { 1 }, oddBlockSizes);
@@ -151,7 +151,7 @@ TEST_CASE("ExampleSynth: note starts exactly at its MIDI timestamp", "[render]")
     CHECK(firstSampleAbove(output, 1) == timestamp);
 }
 
-TEST_CASE("ExampleSynth: polyphony and voice stealing", "[render]")
+TEST_CASE("PolySub: polyphony and voice stealing", "[render]")
 {
     Processor processor;
     OfflineRenderer renderer(processor, mainOnly, 48000.0, oddBlockSizes);
@@ -165,7 +165,7 @@ TEST_CASE("ExampleSynth: polyphony and voice stealing", "[render]")
     CHECK(output.getMagnitude(0, output.getNumSamples()) < 1.0f); // 16 voices at most, with headroom
 }
 
-TEST_CASE("ExampleSynth: aux outputs receive their MIDI channel", "[render][buses]")
+TEST_CASE("PolySub: aux outputs receive their MIDI channel", "[render][buses]")
 {
     Processor processor;
     OfflineRenderer renderer(processor, allOutputs, 48000.0, oddBlockSizes);
@@ -195,7 +195,7 @@ TEST_CASE("ExampleSynth: aux outputs receive their MIDI channel", "[render][buse
     }
 }
 
-TEST_CASE("ExampleSynth: notes for a disabled aux bus play on the main output", "[render][buses]")
+TEST_CASE("PolySub: notes for a disabled aux bus play on the main output", "[render][buses]")
 {
     Processor processor;
     OfflineRenderer renderer(processor, makeLayout({}, { stereo, disabled, stereo }), 48000.0, oddBlockSizes);
@@ -208,7 +208,7 @@ TEST_CASE("ExampleSynth: notes for a disabled aux bus play on the main output", 
     CHECK(isSilent(output, aux2));
 }
 
-TEST_CASE("ExampleSynth: MIDI from the message thread reaches the audio thread", "[render][realtime]")
+TEST_CASE("PolySub: MIDI from the message thread reaches the audio thread", "[render][realtime]")
 {
     Processor processor;
     OfflineRenderer renderer(processor, mainOnly, 48000.0, oddBlockSizes);
@@ -224,7 +224,7 @@ TEST_CASE("ExampleSynth: MIDI from the message thread reaches the audio thread",
 // High notes at the lowest common sample rate are the worst case for aliasing. Keep this test when
 // you replace the sine with saw/square oscillators, wavetables or FM: naive oscillators fail it.
 
-TEST_CASE("ExampleSynth: high notes do not alias", "[render][aliasing]")
+TEST_CASE("PolySub: high notes do not alias", "[render][aliasing]")
 {
     const auto sampleRate = GENERATE(44100.0, 48000.0);
     const int note = GENERATE(96, 108, 120); // C7 (2.1 kHz), C8 (4.2 kHz), C9 (8.4 kHz)

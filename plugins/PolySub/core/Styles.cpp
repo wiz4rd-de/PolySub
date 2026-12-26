@@ -1,0 +1,296 @@
+#include "Styles.h"
+
+#include <algorithm>
+#include <complex>
+#include <numbers>
+
+namespace polysub
+{
+
+namespace
+{
+constexpr double pi = std::numbers::pi;
+
+double expLaw(double a, double b, double x) { return a * std::pow(b / a, x); }
+double expPos(double a, double b, double v) { return v <= a ? 0.0 : std::log(v / a) / std::log(b / a); }
+double powLaw(double p, double a, double b, double x) { return a + (b - a) * std::pow(x, p); }
+double powPos(double p, double a, double b, double v) { return v <= a ? 0.0 : std::pow((v - a) / (b - a), 1.0 / p); }
+double unit(double x) { return std::clamp(x, 0.0, 1.0); }
+
+constexpr double p5Exponent = 0.73;
+double p5Time(double x) { return 0.001 * std::pow(30000.0, std::pow(x, p5Exponent)); }
+double p5Position(double t)
+{
+    return t <= 0.001 ? 0.0 : std::pow(std::log(t / 0.001) / std::log(30000.0), 1.0 / p5Exponent);
+}
+
+struct TimeLaw
+{
+    char kind; // 'e' = EXP, 'p' = POW(2), '5' = the P5 law
+    double a, b;
+    double at(double x) const
+    {
+        return kind == 'e' ? expLaw(a, b, x) : (kind == 'p' ? powLaw(2, a, b, x) : p5Time(x));
+    }
+    double pos(double v) const
+    {
+        return unit(kind == 'e' ? expPos(a, b, v) : (kind == 'p' ? powPos(2, a, b, v) : p5Position(v)));
+    }
+};
+
+constexpr TimeLaw attackLaws[numStyles] = { { 'e', 0.001, 6 },  { 'p', 0.001, 3 }, { '5', 0, 0 },
+                                            { 'e', 0.001, 10 }, { 'e', 0.001, 20 }, { 'e', 0.001, 1 },
+                                            { 'e', 0.001, 10 }, { 'e', 0.001, 15 }, { 'e', 0.001, 5 } };
+constexpr TimeLaw decayLaws[numStyles] = { { 'e', 0.001, 12 }, { 'p', 0.002, 12 }, { '5', 0, 0 },
+                                           { 'e', 0.002, 15 }, { 'e', 0.001, 20 }, { 'e', 0.01, 10 },
+                                           { 'e', 0.002, 20 }, { 'e', 0.001, 15 }, { 'e', 0.005, 10 } };
+
+struct RateLaw
+{
+    double a, b;
+};
+// J8: 30 Hz at the top, 9.8 octaves down to the bottom.
+const RateLaw rateLaws[numStyles] = { { 30.0 * std::pow(2.0, -9.8), 30 }, { 0.3, 20 },   { 0.04, 20 },
+                                      { 0.1, 20 },                        { 0.05, 40 },  { 0.7, 60 },
+                                      { 0.1, 100 },                       { 0.033, 50 }, { 0.1, 100 } };
+constexpr double lfoDelayMax[numStyles] = { 4, 2, 5, 5, 5, 5, 5, 8, 5 };
+
+constexpr std::array<double, 5> scaled(double s, double a0, double a1, double a2, double a3, double a4)
+{
+    return { s * a0, s * a1, s * a2, s * a3, s * a4 };
+}
+
+constexpr std::array<std::array<double, 5>, numFilterModes> weights { {
+    scaled(1, 0, 1, 0, 0, 0),       // LP1
+    scaled(1, 0, 0, 1, 0, 0),       // LP2
+    scaled(1, 0, 0, 0, 1, 0),       // LP3
+    scaled(1, 0, 0, 0, 0, 1),       // LP4
+    scaled(1, 1, -1, 0, 0, 0),      // HP1
+    scaled(1, 1, -2, 1, 0, 0),      // HP2
+    scaled(1, 1, -3, 3, -1, 0),     // HP3
+    scaled(2, 0, 1, -1, 0, 0),      // BP2
+    scaled(4, 0, 0, 1, -2, 1),      // BP4
+    scaled(1, 1, -2, 2, 0, 0),      // Notch
+    scaled(1, 1, -6, 12, -8, 0),    // Phase
+    scaled(2.6, 0, 1, -2, 1, 0),    // HP2+LP1
+    scaled(3.08, 0, 1, -3, 3, -1),  // HP3+LP1
+    scaled(1, 0, 1, -2, 2, 0),      // Notch+LP1
+    scaled(1, 0, 1, -6, 12, -8),    // Phase+LP1
+} };
+} // namespace
+
+const StyleTexts& styleTexts(int style)
+{
+    static constexpr StyleTexts texts[numStyles] = {
+        { "J8", "Roland Jupiter-8", "Jupiter-8", "Stable VCOs with a little drift",
+          "Rings but never howls, 4-pole with a 2-pole tap", "Fast and snappy", "Slow to fast, long delay",
+          "Never self-oscillates" },
+        { "J6", "Roland Juno-6/60", "Juno-6/60", "Perfectly stable DCO, sub locked to the oscillator",
+          "4-pole, self-oscillates cleanly", "Soft slider law", "Musical range, short delay",
+          "Self-oscillates near the top" },
+        { "P5", "Sequential Prophet-5", "Prophet-5", "Lively VCOs", "4-pole, thins the bass as resonance rises",
+          "Very wide time range", "Slow to fast", "Self-oscillates from 70 %" },
+        { "OB", "Oberheim OB-Xa", "OB-Xa", "Loosely tuned VCOs, wide and fat",
+          "2-pole that gets louder with resonance, or 4-pole", "Punchy", "Slow to fast",
+          "4-pole oscillates from 93 %" },
+        { "M12", "Oberheim Matrix-12", "Matrix-12", "Auto-tuned VCOs, nearly perfect pitch",
+          "4-pole core with all 15 modes, clean", "Computed, with a straight attack", "Computed, very even",
+          "Self-oscillates at the very top" },
+        { "CS", "Yamaha CS-80", "CS-80", "Individually tuned voices, clearly uneven",
+          "Gentle 2-pole, resonance never takes over", "Short attacks, long decays", "Fast, reaches a growl",
+          "Never self-oscillates" },
+        { "MM", "Moog Memorymoog", "Memorymoog", "Drifting VCOs, strong low end", "Ladder, saturates when driven",
+          "Slow and heavy when you want it", "Reaches the audio range", "Self-oscillates from 80 %" },
+        { "P6", "Korg Polysix", "Polysix", "Steady VCO, pulse can close completely",
+          "Bright 4-pole, self-oscillates", "Even time range", "Very slow to fast, longest delay",
+          "Self-oscillates from 89 %" },
+        { "PS", "Korg PS-3300", "PS-3300", "Divider oscillators, octaves locked in phase",
+          "2-pole with a rough peak, no self-oscillation", "Slow and organ-like", "Reaches the audio range",
+          "Never self-oscillates" },
+    };
+    return texts[static_cast<size_t>(style)];
+}
+
+const OscStyleData& oscStyle(int style)
+{
+    static constexpr OscStyleData data[numStyles] = {
+        { 1.5, 1.0, 0.4, 0.992 }, { 0.0, 0.0, 0.0, 0.95 }, { 3.0, 2.5, 1.0, 0.99 },
+        { 5.0, 3.0, 1.0, 0.99 },  { 0.7, 0.5, 0.2, 0.98 }, { 6.0, 3.0, 0.8, 0.90 },
+        { 4.0, 5.0, 1.5, 1.00 },  { 2.5, 2.0, 0.6, 1.00 }, { 3.0, 2.0, 0.0, 0.95 },
+    };
+    return data[static_cast<size_t>(style)];
+}
+
+const FilterStyleData& filterStyle(int style)
+{
+    static constexpr double none = 1.0e9;
+    static constexpr FilterStyleData data[numStyles] = {
+        { 1.27, 0.70, 3.80, 1.0, 3.95, 0.23, 0.281, 0.260 }, // J8
+        { 1.27, 0.70, 4.35, 1.5, none, 0.23, 0.281, 0.260 }, // J6
+        { 1.00, 1.00, 5.70, 1.0, none, 0.00, 0.626, 0.861 }, // P5
+        { 1.00, 1.00, 4.30, 1.0, none, 0.00, 0.626, 0.861 }, // OB (Core A)
+        { 1.50, 1.50, 4.06, 1.0, none, 0.15, 0.851, 2.490 }, // M12
+        { 3.00, 1.00, 0.00, 1.0, none, 0.00, 0.000, 0.000 }, // CS
+        { 0.80, 2.00, 5.00, 1.0, none, 0.00, 0.062, 0.512 }, // MM
+        { 1.10, 0.90, 4.60, 1.2, none, 0.10, 0.547, 0.880 }, // P6
+        { 0.60, 1.00, 1.85, 1.0, 1.95, 0.00, 0.000, 0.000 }, // PS
+    };
+    return data[static_cast<size_t>(style)];
+}
+
+ResolvedFilter resolveFilter(int style, int mode)
+{
+    const auto st = static_cast<Style>(style);
+    if (st == Style::PS)
+        return { FilterCore::SallenKey, ModeLP2, mode != ModeLP2 };
+
+    if (st == Style::CS)
+    {
+        switch (mode)
+        {
+            case ModeLP2:
+            case ModeHP2:
+            case ModeBP2:
+            case ModeNotch: return { FilterCore::Svf, mode, false };
+            case ModeHP1:
+            case ModeHP3: return { FilterCore::Svf, ModeHP2, true };
+            case ModeBP4:
+            case ModeHP2LP1:
+            case ModeHP3LP1: return { FilterCore::Svf, ModeBP2, true };
+            case ModePhase:
+            case ModeNotchLP1: return { FilterCore::Svf, ModeNotch, true };
+            default: return { FilterCore::Svf, ModeLP2, true };
+        }
+    }
+
+    if (st == Style::OB && (mode == ModeLP2 || mode == ModeHP2 || mode == ModeBP2 || mode == ModeNotch))
+        return { FilterCore::Svf, mode, false };
+
+    return { st == Style::MM ? FilterCore::Ladder : FilterCore::Ota, mode, false };
+}
+
+double filterResonance(int style, FilterCore core, double r)
+{
+    if (core == FilterCore::Svf)
+        return 0.5 * std::pow(static_cast<Style>(style) == Style::OB ? 24.0 : 10.0, r);
+    const auto& d = filterStyle(style);
+    return d.kMax * (d.kPow == 1.0 ? r : std::pow(r, d.kPow));
+}
+
+double filterTune(int style, double k)
+{
+    if (k <= 4.0)
+        return 1.0;
+    const auto& d = filterStyle(style);
+    const double delta = k - 4.0;
+    return 1.0 + d.tuneA * delta / (1.0 + d.tuneB * delta);
+}
+
+const std::array<double, 5>& modeWeights(int mode) { return weights[static_cast<size_t>(mode)]; }
+
+double filterMagnitude(int style, int mode, double fc, double r, double f)
+{
+    using C = std::complex<double>;
+    const auto filter = resolveFilter(style, mode);
+    const double q = filterResonance(style, filter.core, r);
+    const C s(0.0, f / fc);
+
+    if (filter.core == FilterCore::SallenKey)
+        return std::abs(1.0 / (s * s + (2.0 - q) * s + 1.0));
+
+    if (filter.core == FilterCore::Svf)
+    {
+        const C den = s * s + s / q + 1.0;
+        switch (filter.mode)
+        {
+            case ModeHP2: return std::abs(s * s / den);
+            case ModeBP2: return std::abs(s / q / den);
+            case ModeNotch: return std::abs((s * s + 1.0) / den);
+            default: return std::abs(1.0 / den);
+        }
+    }
+
+    const C x = 1.0 / (1.0 + s);
+    const auto& a = modeWeights(filter.mode);
+    const C x2 = x * x;
+    const C sum = a[0] + a[1] * x + a[2] * x2 + a[3] * x2 * x + a[4] * x2 * x2;
+    return std::abs((1.0 + filterStyle(style).c * q) * sum / (1.0 + q * x2 * x2));
+}
+
+double highpassMagnitude(bool slope12, double fh, double r, double f)
+{
+    using C = std::complex<double>;
+    const C s(0.0, f / fh);
+    return slope12 ? std::abs(s * s / (s * s + s / highpassQ(r) + 1.0)) : std::abs(s / (1.0 + s));
+}
+
+double envAttackTime(int style, double x) { return attackLaws[style].at(unit(x)); }
+double envDecayTime(int style, double x) { return decayLaws[style].at(unit(x)); }
+double envAttackPosition(int style, double seconds) { return attackLaws[style].pos(seconds); }
+double envDecayPosition(int style, double seconds) { return decayLaws[style].pos(seconds); }
+
+double envAttackTarget(int style)
+{
+    static constexpr double targets[numStyles] = { 1.5, 1.5, 1.3, 1.3, 0.0, 1.2, 1.3, 1.3, 1.1 };
+    return targets[style];
+}
+
+double lfoRateHz(int style, double x) { return expLaw(rateLaws[style].a, rateLaws[style].b, unit(x)); }
+double lfoRatePosition(int style, double hz) { return unit(expPos(rateLaws[style].a, rateLaws[style].b, hz)); }
+double lfoDelaySeconds(int style, double x) { return lfoDelayMax[style] * unit(x) * unit(x); }
+double lfoDelayPosition(int style, double s) { return unit(std::sqrt(std::max(0.0, s) / lfoDelayMax[style])); }
+
+double lfoShape(int wave, double phase)
+{
+    switch (wave)
+    {
+        case 0: return phase < 0.25 ? 4 * phase : (phase < 0.75 ? 2 - 4 * phase : 4 * phase - 4);
+        case 1: return std::sin(2 * pi * phase);
+        case 2: return 2 * phase - 1;
+        case 3: return 1 - 2 * phase;
+        case 4: return phase < 0.5 ? 1.0 : -1.0;
+        default: return 0;
+    }
+}
+
+namespace
+{
+/** Rate laws a*(b/a)^speed of the slot effects; the J6 and ensemble laws "c * 4^(s - 0.5)" in that form. */
+constexpr double fxLow[numFxTypes] = { 1, 0.513 / 2, 0.863 / 2, 9.5 / 2, 0.2, 0.1, 0.6 / 2, 0.15, 0.75 };
+constexpr double fxHigh[numFxTypes] = { 1, 0.513 * 2, 0.863 * 2, 9.5 * 2, 8, 10, 0.6 * 2, 3, 30 };
+} // namespace
+
+double fxRateHz(int type, double speed)
+{
+    return type == FxOff ? 0.0 : expLaw(fxLow[type], fxHigh[type], unit(speed));
+}
+double fxRatePosition(int type, double hz)
+{
+    return type == FxOff ? 0.5 : unit(expPos(fxLow[type], fxHigh[type], hz));
+}
+
+StyleEffects styleEffects(int style)
+{
+    switch (static_cast<Style>(style))
+    {
+        case Style::J6: return { false, false, FxJ6Chorus1, FxOff, false };
+        case Style::P6: return { false, false, FxP6Ensemble, FxOff, false };
+        case Style::CS: return { false, false, FxCsChorus, FxOff, false };
+        case Style::PS: return { false, true, FxOff, FxOff, false };
+        default: return { false, false, FxOff, FxOff, false };
+    }
+}
+
+double delaySeconds(bool sync, double freeMs, int note, int feel, double bpm)
+{
+    double t = freeMs * 0.001;
+    if (sync)
+    {
+        static constexpr double quarters[3] = { 1.0, 0.5, 0.25 };
+        static constexpr double factors[3] = { 1.0, 2.0 / 3.0, 1.5 };
+        t = 60.0 / std::max(1.0e-3, bpm) * quarters[note] * factors[feel];
+    }
+    return std::clamp(t, 0.001, 3.0);
+}
+
+} // namespace polysub
