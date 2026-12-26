@@ -52,6 +52,7 @@ struct DisplayState
     int envelopePage = 0, lfoPage = 0;
     bool routing = false;
     PresetFilter filter;
+    double modWheel = 0; ///< place of the wheel strip, 0..1
 };
 
 class Session final : private juce::Timer

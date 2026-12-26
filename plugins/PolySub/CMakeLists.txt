@@ -29,6 +29,8 @@ target_include_directories(polysub_core PUBLIC core)
 target_compile_features(polysub_core PUBLIC cxx_std_20)
 set_target_properties(polysub_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 template_enable_warnings(polysub_core)
+# The padding that alignas causes is intended.
+target_compile_options(polysub_core PUBLIC $<$<CXX_COMPILER_ID:MSVC>:/wd4324>)
 # The engine renders many times faster than real time only when it is optimised; the debug and
 # sanitizer builds of the tests would take very long without.
 target_compile_options(polysub_core PRIVATE $<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O2>)
@@ -44,6 +46,7 @@ add_template_plugin(PolySub
     SOURCES
         source/HostParameters.h
         source/Mailbox.h
+        source/PluginEditor.cpp
         source/PluginEditor.h
         source/PluginProcessor.cpp
         source/PluginProcessor.h
@@ -52,7 +55,44 @@ add_template_plugin(PolySub
         source/Session.cpp
         source/Session.h
         source/Settings.cpp
-        source/Settings.h)
+        source/Settings.h
+        source/ui/Controls.cpp
+        source/ui/Controls.h
+        source/ui/Drawings.cpp
+        source/ui/Drawings.h
+        source/ui/Graphs.cpp
+        source/ui/Graphs.h
+        source/ui/Group.h
+        source/ui/Header.cpp
+        source/ui/Header.h
+        source/ui/Look.cpp
+        source/ui/Look.h
+        source/ui/MatrixView.cpp
+        source/ui/MatrixView.h
+        source/ui/Overlays.cpp
+        source/ui/Overlays.h
+        source/ui/PlayView.cpp
+        source/ui/PlayView.h
+        source/ui/SoundView.cpp
+        source/ui/SoundView.h
+        source/ui/Theme.cpp
+        source/ui/Theme.h
+        source/ui/Ui.cpp
+        source/ui/Ui.h)
+juce_add_binary_data(PolySubAssets SOURCES
+    resources/BarlowSemiCondensed-Medium.ttf
+    resources/BarlowSemiCondensed-Regular.ttf
+    resources/BarlowSemiCondensed-SemiBold.ttf)
+set_target_properties(PolySubAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(PolySub PRIVATE PolySubAssets)
+# The About dialog names the commit of the build.
+execute_process(COMMAND git rev-parse --short HEAD
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE polysub_commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(NOT polysub_commit)
+    set(polysub_commit "unknown")
+endif()
+set_source_files_properties(source/ui/Overlays.cpp PROPERTIES COMPILE_DEFINITIONS "POLYSUB_COMMIT=\"${polysub_commit}\"")
 # The search field, the shortcuts and the computer keyboard need it (§9.3).
 set_target_properties(PolySub PROPERTIES JUCE_EDITOR_WANTS_KEYBOARD_FOCUS TRUE)
 target_include_directories(PolySub PUBLIC source)
