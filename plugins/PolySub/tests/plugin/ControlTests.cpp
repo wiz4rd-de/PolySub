@@ -4,6 +4,14 @@
 
 #include <set>
 
+#if JUCE_WINDOWS
+    #define NOMINMAX
+    #define WIN32_LEAN_AND_MEAN
+    #include <windows.h>
+#else
+    #include <ctime>
+#endif
+
 using namespace polysub;
 using namespace polysub::test;
 
@@ -48,6 +56,19 @@ void visitEverything(Screen& s, const std::function<void(const juce::String& pla
     look("Curve");
     s->context().closeAll();
     s.settle();
+}
+
+/** Seconds that the threads of this process have computed. */
+double processorTime()
+{
+#if JUCE_WINDOWS
+    FILETIME created, ended, kernel, user;
+    GetProcessTimes(GetCurrentProcess(), &created, &ended, &kernel, &user);
+    const auto seconds = [](const FILETIME& t) { return 1e-7 * (4294967296.0 * t.dwHighDateTime + t.dwLowDateTime); };
+    return seconds(kernel) + seconds(user);
+#else
+    return static_cast<double>(std::clock()) / CLOCKS_PER_SEC;
+#endif
 }
 
 juce::Rectangle<int> parentArea(Screen& s, const std::string& id, int levels = 1)
@@ -581,4 +602,23 @@ TEST_CASE("AC-N5.1 every control reports its name and value to screen readers")
                             CHECK(c->getAccessibilityHandler()->getTitle().isNotEmpty());
                         }
                     });
+}
+
+TEST_CASE("AC-N1.4 the open editor at rest")
+{
+    Folders folders;
+    Instance instance;
+    Screen s(instance);
+    for (const auto view : { View::Play, View::Sound })
+    {
+        s->showView(view);
+        s.settle();
+        pump(500);
+        const double before = processorTime();
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        pump(10000);
+        const double percent = 100 * (processorTime() - before) / (0.001 * (juce::Time::getMillisecondCounterHiRes() - start));
+        WARN("Idle editor: " << percent << " % of one core");
+        CHECK(percent <= 5);
+    }
 }

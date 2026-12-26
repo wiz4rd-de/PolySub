@@ -270,3 +270,41 @@ TEST_CASE("The host transport drives the tempo and a missing one leaves p.tempo"
     CHECK(i.processor->monitor.tempo == Approx(77).epsilon(1e-4));
     i.renderer.setPlayHead(nullptr);
 }
+
+TEST_CASE("AC-N3.1 company, codes and bundle ID")
+{
+    const auto code = [](juce::uint32 c)
+    {
+        juce::String text;
+        for (int shift = 24; shift >= 0; shift -= 8)
+            text += static_cast<juce::juce_wchar>((c >> shift) & 0xff);
+        return text;
+    };
+    CHECK(juce::String(JucePlugin_Manufacturer) == "Marco Funk");
+    CHECK(code(JucePlugin_ManufacturerCode) == "Mfnk");
+    CHECK(code(JucePlugin_PluginCode) == "Psub");
+    CHECK(juce::String(JUCE_STRINGIFY(JucePlugin_CFBundleIdentifier)) == "com.marcofunk.PolySub");
+    CHECK(juce::String(JucePlugin_Name) == "PolySub");
+    CHECK(juce::String(JucePlugin_VersionString) == "1.0.0");
+    CHECK(juce::String(JucePlugin_ManufacturerWebsite) == "https://github.com/wiz4rd-de");
+    CHECK(JucePlugin_IsSynth == 1);
+    CHECK(JucePlugin_ProducesMidiOutput == 0);
+    // The template's placeholder check is part of the configuration and looks for these two.
+    const auto settings = juce::File(POLYSUB_SOURCE_DIR).getChildFile("CMakeLists.txt").loadFileAsString();
+    CHECK(settings.contains("set(TEMPLATE_MANUFACTURER_CODE \"Mfnk\")"));
+    CHECK(settings.contains("com.marcofunk"));
+}
+
+TEST_CASE("AC-N4.1 the engine library knows nothing of JUCE")
+{
+    // PolySubCoreTests builds and runs it without JUCE; this looks at the sources.
+    const auto files = juce::File(POLYSUB_SOURCE_DIR).getChildFile("plugins/PolySub/core").findChildFiles(juce::File::findFiles, true);
+    CHECK(files.size() > 15);
+    for (const auto& f : files)
+    {
+        INFO(f.getFileName());
+        CHECK_FALSE(f.loadFileAsString().containsIgnoreCase("#include <juce"));
+        CHECK_FALSE(f.loadFileAsString().containsIgnoreCase("#include \"juce"));
+        CHECK_FALSE(f.loadFileAsString().contains("juce::"));
+    }
+}

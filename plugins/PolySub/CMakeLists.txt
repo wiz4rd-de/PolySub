@@ -142,4 +142,29 @@ if(TEMPLATE_BUILD_TESTS)
             tests/plugin/SessionTests.cpp)
     target_include_directories(PolySubTests PRIVATE tests/plugin tools)
     target_compile_definitions(PolySubTests PRIVATE POLYSUB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+
+    # AC-N1.2 replaces the allocation functions, so it is a program of its own.
+    add_executable(PolySubRealtimeTests
+        tests/realtime/RealtimeTests.cpp
+        tests/realtime/Watch.cpp
+        tests/realtime/Watch.h
+        "${TEMPLATE_TEST_MAIN}")
+    target_include_directories(PolySubRealtimeTests PRIVATE tests/plugin bench)
+    target_include_directories(PolySubRealtimeTests SYSTEM PRIVATE $<TARGET_PROPERTY:PolySub,INCLUDE_DIRECTORIES>)
+    target_link_libraries(PolySubRealtimeTests PRIVATE PolySub template::shared template::test_harness Catch2::Catch2 ${CMAKE_DL_LIBS})
+    template_enable_warnings(PolySubRealtimeTests)
+    template_register_tests(PolySubRealtimeTests)
+
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+        # The tests of the interface open the real editor; they get a virtual screen where there is none.
+        set_target_properties(PolySubTests PROPERTIES CROSSCOMPILING_EMULATOR "${CMAKE_SOURCE_DIR}/scripts/with-display.sh")
+
+        add_test(NAME "AC-U6.1 no colour, font size or line width literal outside the theme table"
+            COMMAND "${CMAKE_SOURCE_DIR}/scripts/check-theme-literals.sh")
+        # The limits are defined for this system and for optimised code (§9.1).
+        if(CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
+            add_test(NAME "AC-N1.1 benchmarks" COMMAND polysub_bench --check)
+            set_tests_properties("AC-N1.1 benchmarks" PROPERTIES RUN_SERIAL TRUE TIMEOUT 900 LABELS benchmark)
+        endif()
+    endif()
 endif()
