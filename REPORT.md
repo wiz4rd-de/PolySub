@@ -42,7 +42,8 @@ synth" on the Play view.
 | macOS, universal build, with `pluginval` for VST3 | 179 | 100 % |
 | Windows, with `pluginval` for VST3 | 179 | 100 % |
 
-These are the runs on GitHub for this pull request. On macOS, `auval` and `pluginval` for the AU pass as well.
+These are the runs on GitHub for this pull request; the [known gaps](#known-gaps) name an occasional crash of
+`pluginval` itself on Linux. On macOS, `auval` and `pluginval` for the AU pass as well.
 
 Every criterion of SPEC.md §13 has its ID in the name of its test, except AC-N2.1, which is the `pluginval`
 tests. The interface tests operate the real editor with mouse and key events. [PLAN.md](PLAN.md) says which
@@ -150,10 +151,12 @@ No feature of the spec is missing. These things could not be tested or measured,
 - **The standalone was tried without an audio device**, because the build machine has none. Loading, editing,
   assigning, saving, searching and undoing with mouse and keyboard worked; audio output and a real MIDI
   keyboard are untested.
-- **`pluginval` itself crashes on Linux in about one of 100 runs**, while it removes the plugin at the end. The
-  crash is in the JUCE version inside `pluginval` 1.0.4 (`RunLoop::Impl`); the JUCE version of this project
-  has a guard against it. The three crashes caught in the debugger all ended there, without any code of PolySub.
-  If the Linux job fails with "Segmentation fault" after "Fuzz parameters", run it again.
+- **`pluginval` sometimes crashes on Linux after its last test**, while it removes the plugin: in 2 of the last 16
+  runs on GitHub, and in about one of 200 short runs on the build machine. Three crashes caught in the debugger on
+  the build machine all ended in the JUCE version inside `pluginval` 1.0.4 (`RunLoop::Impl`), without any code of
+  PolySub; the JUCE version of this project has a guard against exactly this case. The two crashes on GitHub look
+  the same but were not traced. The test is unchanged. If the Linux job fails with "Segmentation fault" after
+  "Fuzz parameters", run it again; a `pluginval` built with a newer JUCE should end this.
 - **The 50 ms until a change by the host shows** are measured with a clock on Linux and Windows only, because the
   timers of GitHub's virtual Macs run late (decision 43).
 - **Screen readers:** each control reports its name and value, but no screen reader was tried.
