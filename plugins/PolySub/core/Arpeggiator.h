@@ -77,6 +77,9 @@ public:
     void clear() { count = 0; }
     int size() const { return count; }
     const Note& entry(int i) const { return list[static_cast<size_t>(i)]; }
+    int soundingKey() const { return current.key; }
+    /** Place of the sounding note in the pattern, from 0; -1 while nothing sounds. */
+    int patternStep() const { return current.key < 0 ? -1 : position - 1; }
     bool contains(int key) const
     {
         for (int i = 0; i < count; ++i)
@@ -162,29 +165,35 @@ public:
     double gateEnd = 0;   ///< exact end of its note, -1: with the next step
     double lastEnd = 0;
 
+    // ---- The pattern (R-A1), also for the drawing of the interface ----
+    /** Steps of one cycle; `ascending` is the number of notes times the range. */
+    static int cycleLength(int mode, int ascending)
+    {
+        if (mode == UpDownExclusive)
+            return std::max(1, 2 * ascending - 2);
+        return mode == UpDownInclusive ? 2 * ascending : ascending;
+    }
+    /** The place in the ascending order that step i of a cycle plays; for RandomNote the step itself. */
+    static int placeOfStep(int mode, int ascending, int i)
+    {
+        switch (mode)
+        {
+            case Down: return ascending - 1 - i;
+            case UpDownExclusive: return i < ascending ? i : 2 * ascending - 2 - i;
+            case UpDownInclusive: return i < ascending ? i : 2 * ascending - 1 - i;
+            default: return i;
+        }
+    }
+
 private:
     Note next(const Settings& s)
     {
         const int ascending = count * s.range;
-        int length = ascending;
-        if (s.mode == UpDownExclusive)
-            length = std::max(1, 2 * ascending - 2);
-        else if (s.mode == UpDownInclusive)
-            length = 2 * ascending;
-
-        const int i = position % length;
+        const int i = position % cycleLength(s.mode, ascending);
         position = i + 1;
-        int k = i;
-        switch (s.mode)
-        {
-            case Down: k = ascending - 1 - i; break;
-            case UpDownExclusive: k = i < ascending ? i : 2 * ascending - 2 - i; break;
-            case UpDownInclusive: k = i < ascending ? i : 2 * ascending - 1 - i; break;
-            case RandomNote:
-                k = std::min(ascending - 1, static_cast<int>(0.5 * (random.u() + 1.0) * ascending));
-                break;
-            default: break;
-        }
+        const int k = s.mode == RandomNote
+                          ? std::min(ascending - 1, static_cast<int>(0.5 * (random.u() + 1.0) * ascending))
+                          : placeOfStep(s.mode, ascending, i);
         Note n = list[static_cast<size_t>(k % count)];
         n.key += 12 * (k / count);
         return n;

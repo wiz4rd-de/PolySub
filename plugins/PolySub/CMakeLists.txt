@@ -33,10 +33,47 @@ template_enable_warnings(polysub_core)
 # sanitizer builds of the tests would take very long without.
 target_compile_options(polysub_core PRIVATE $<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O2>)
 
+# =================================================================================================
+# The plugin
+# =================================================================================================
+add_template_plugin(PolySub
+    PRODUCT_NAME  "PolySub"
+    VERSION       1.0.0
+    PLUGIN_CODE   Psub
+    TYPE          instrument
+    SOURCES
+        source/HostParameters.h
+        source/Mailbox.h
+        source/PluginEditor.h
+        source/PluginProcessor.cpp
+        source/PluginProcessor.h
+        source/PresetLibrary.cpp
+        source/PresetLibrary.h
+        source/Session.cpp
+        source/Session.h
+        source/Settings.cpp
+        source/Settings.h)
+# The search field, the shortcuts and the computer keyboard need it (§9.3).
+set_target_properties(PolySub PROPERTIES JUCE_EDITOR_WANTS_KEYBOARD_FOCUS TRUE)
+target_include_directories(PolySub PUBLIC source)
+target_link_libraries(PolySub PUBLIC polysub_core)
+# Only the tests run message loops of their own.
+target_compile_definitions(PolySub PUBLIC JUCE_MODAL_LOOPS_PERMITTED=1)
+
+# =================================================================================================
+# Tools: the benchmark of §9.1 and the generator of docs/PARAMETERS.md
+# =================================================================================================
 add_executable(polysub_bench bench/Bench.cpp bench/Scenarios.h)
 target_link_libraries(polysub_bench PRIVATE polysub_core)
 template_enable_warnings(polysub_bench)
 
+add_executable(polysub_params tools/ParameterDocs.cpp tools/ParameterDocs.h)
+target_link_libraries(polysub_params PRIVATE polysub_core)
+template_enable_warnings(polysub_params)
+
+# =================================================================================================
+# Tests
+# =================================================================================================
 if(TEMPLATE_BUILD_TESTS)
     # Links the engine library and Catch2 only: the engine works without JUCE (AC-N4.1).
     add_executable(PolySubCoreTests
@@ -53,4 +90,12 @@ if(TEMPLATE_BUILD_TESTS)
     target_compile_options(PolySubCoreTests PRIVATE $<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O1>)
     template_enable_warnings(PolySubCoreTests)
     template_register_tests(PolySubCoreTests)
+
+    template_add_plugin_tests(PolySub
+        SOURCES
+            tests/plugin/Instance.h
+            tests/plugin/ProcessorTests.cpp
+            tests/plugin/SessionTests.cpp)
+    target_include_directories(PolySubTests PRIVATE tests/plugin tools)
+    target_compile_definitions(PolySubTests PRIVATE POLYSUB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 endif()

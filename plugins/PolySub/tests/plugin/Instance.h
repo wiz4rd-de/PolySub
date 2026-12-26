@@ -1,0 +1,94 @@
+#pragma once
+
+// One plugin instance with preset and settings folders of its own.
+
+#include "PluginProcessor.h"
+#include "Session.h"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
+#include <tmpl_test/OfflineRenderer.h>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace polysub::test
+{
+
+using Catch::Approx;
+
+inline const auto stereo = tmpl_test::makeLayout({}, { juce::AudioChannelSet::stereo() });
+
+/** A temporary place for presets and settings, removed at the end. */
+struct Folders
+{
+    Folders() : root(juce::File::createTempFile("polysub-test"))
+    {
+        root.createDirectory();
+        places::useRootForTests(root);
+    }
+    ~Folders()
+    {
+        places::useRootForTests({});
+        root.deleteRecursively();
+    }
+    Folders(const Folders&) = delete;
+    Folders& operator=(const Folders&) = delete;
+    juce::File root;
+};
+
+inline int idOf(const std::string& id)
+{
+    const int i = findParam(id);
+    if (i < 0)
+        throw std::invalid_argument("unknown parameter " + id);
+    return i;
+}
+
+struct Instance
+{
+    explicit Instance(double sampleRate = 48000, std::vector<int> blocks = { 256 })
+        : processor(std::make_unique<PolySubAudioProcessor>()), renderer(*processor, stereo, sampleRate, std::move(blocks))
+    {
+    }
+    Session& session() { return processor->session(); }
+    double pos(const std::string& id) { return session().position(idOf(id)); }
+    double value(const std::string& id) { return session().value(idOf(id)); }
+    void set(const std::string& id, double value) { session().change(idOf(id), paramInfo(idOf(id)).positionOf(value)); }
+    void setPos(const std::string& id, double x) { session().change(idOf(id), x); }
+    /** As a host automates it. */
+    void hostSets(const std::string& id, double x) { processor->parameter(idOf(id)).setValue(static_cast<float>(x)); }
+
+    juce::AudioBuffer<float> run(double seconds, const juce::MidiBuffer& midi = {})
+    {
+        auto out = renderer.render({}, midi, static_cast<int>(seconds * renderer.getSampleRate()));
+        session().update();
+        return out;
+    }
+    juce::AudioBuffer<float> play(double seconds, std::initializer_list<juce::MidiMessage> messages)
+    {
+        juce::MidiBuffer midi;
+        for (const auto& m : messages)
+            midi.addEvent(m, 0);
+        return run(seconds, midi);
+    }
+    std::vector<float> positions() { return tmpl_test::parameterValues(*processor); }
+
+    std::unique_ptr<PolySubAudioProcessor> processor;
+    tmpl_test::OfflineRenderer renderer;
+};
+
+inline juce::MidiMessage on(int note, int velocity = 100)
+{
+    return juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(velocity));
+}
+inline juce::MidiMessage off(int note) { return juce::MidiMessage::noteOff(1, note); }
+inline juce::MidiMessage cc(int number, int value) { return juce::MidiMessage::controllerEvent(1, number, value); }
+
+/** Lets timers and messages run. */
+inline void pump(int milliseconds) { juce::MessageManager::getInstance()->runDispatchLoopUntil(milliseconds); }
+
+} // namespace polysub::test

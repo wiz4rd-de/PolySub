@@ -1,45 +1,41 @@
 #pragma once
 
-#include "Voice.h"
+// The plugin around the engine library: host parameters, buses, MIDI, state. Everything that is not
+// needed on the audio thread is in the Session.
+
+#include "Engine.h"
+#include "HostParameters.h"
+#include "Mailbox.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <tmpl/Realtime.h>
 #include <tmpl/StateVersioning.h>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
+#include <memory>
+#include <vector>
 
-/** Minimal polyphonic instrument: MIDI in, stereo main out plus two optional stereo aux outs.
+class Session;
 
-    MIDI channel 1 plays on the main output, channel 2 on "Aux 1", channel 3 on "Aux 2". If the
-    target aux bus is disabled, the note plays on the main output instead. */
 class PolySubAudioProcessor final : public juce::AudioProcessor
 {
 public:
-    /** Version of the stored state format. Increase it and add a step to migrateState() whenever
-        the stored state changes in a way old versions cannot read as-is. */
+    /** Version of the stored state format, see docs/FIXED_DECISIONS.md. */
     static constexpr int stateVersion = 1;
 
-    static constexpr int maxVoices = 16;
-    static constexpr int numOutputBuses = 3; // main, aux 1, aux 2
-
-    /** Parameter IDs are stored by hosts (automation, presets). Never rename or remove one after a
-        release. The number is the version hint: the release in which the parameter was added. */
-    struct ParamIDs
-    {
-        static inline const juce::ParameterID gain { "gain", 1 };
-        static inline const juce::ParameterID attack { "attack", 1 };
-        static inline const juce::ParameterID release { "release", 1 };
-    };
-
     PolySubAudioProcessor();
+    ~PolySubAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int maximumExpectedSamplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
 
-    void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
+    void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     using AudioProcessor::processBlock;
+    using AudioProcessor::processBlockBypassed;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -48,7 +44,7 @@ public:
     bool acceptsMidi() const override { return JucePlugin_WantsMidiInput != 0; }
     bool producesMidi() const override { return JucePlugin_ProducesMidiOutput != 0; }
     bool isMidiEffect() const override { return JucePlugin_IsMidiEffect != 0; }
-    double getTailLengthSeconds() const override;
+    double getTailLengthSeconds() const override { return 30.0; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -56,45 +52,94 @@ public:
     const juce::String getProgramName(int) override { return {}; }
     void changeProgramName(int, const juce::String&) override {}
 
-    void getStateInformation(juce::MemoryBlock& destData) override;
+    void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
-    /** Sends a short MIDI message (note on/off, controller) from the message thread to the audio
-        thread, e.g. from an on-screen keyboard or a panic button in a custom editor. Lock-free.
-        Returns false for messages longer than 3 bytes or when the queue is full. */
-    bool addMidiFromMessageThread(const juce::MidiMessage& message);
-
     juce::AudioProcessorValueTreeState& getValueTreeState() noexcept { return apvts; }
+    ParameterStore& parameters() noexcept { return store; }
+    HostParameter& parameter(int index) { return *hostParameters[static_cast<size_t>(index)]; }
+    Session& session() noexcept { return *sessionPart; }
+
+    // ---- To the audio thread, without locks for it --------------------------------------------------------------
+    /** Loads a sound as in F-2. */
+    void postPatch(const polysub::EnginePatch& patch) { patches.post(patch, ++postCount); }
+    void postChords(const std::array<polysub::Chord, 2>& chords) { chordBlocks.post(chords, ++postCount); }
+    void postSettings(const polysub::EngineSettings& settings);
+    /** Notes, bend and wheel of the on-screen keyboard. Message thread only. */
+    bool postKeyboard(polysub::Event::Kind kind, int a, int b = 0);
+    std::atomic<bool> holdButton { false };
+    std::atomic<bool> learningController { false }; ///< controllers go to the session instead of the engine
+    std::atomic<bool> learningChord { false };      ///< the same for new notes
+
+    // ---- From the audio thread -----------------------------------------------------------------------------------
+    struct MidiReport
+    {
+        enum class Kind : std::uint8_t
+        {
+            Controller,
+            NoteOn,
+            NoteOff,
+            ProgramChange
+        };
+        Kind kind {};
+        int a = 0;
+    };
+    bool popReport(MidiReport& r) { return reports.pop(r); }
+
+    /** What the meters and the keyboard show (R-U5). */
+    struct Monitor
+    {
+        std::atomic<int> voices { 0 };
+        std::atomic<float> load { 0 };                       ///< 0..1 of the available time, averaged over 1 s
+        std::atomic<std::uint32_t> midiCount { 0 };
+        std::array<std::atomic<float>, 2> peak {};           ///< the reader sets them back to 0
+        std::array<std::atomic<std::uint64_t>, 2> keys {};   ///< pressed or played by the arpeggiator
+        std::array<std::atomic<std::uint64_t>, 2> arpKeys {}; ///< the arpeggiator's list
+        std::atomic<int> arpNote { -1 };                     ///< sounding note of the arpeggiator
+        std::atomic<int> arpStep { -1 };                     ///< its place in the pattern
+        std::atomic<bool> hasHostTempo { false };
+        std::atomic<double> tempo { 120 };
+        std::array<std::atomic<std::int8_t>, 128> controllers {}; ///< last received values, -1: none
+    };
+    Monitor monitor;
+
+    /** Test interface: only while no audio runs. */
+    polysub::Engine& engineForTests() noexcept { return *engine; }
 
 private:
-    struct ShortMidiMessage
-    {
-        std::array<std::uint8_t, 3> bytes {};
-        int size = 0;
-    };
+    static juce::AudioProcessorValueTreeState::ParameterLayout
+    createParameterLayout(ParameterStore& store, std::vector<HostParameter*>& pointers);
 
-    using BusChannels = std::array<std::array<float*, 2>, numOutputBuses>;
+    void takeMail();
+    int collectEvents(const juce::MidiBuffer& midi);
+    void add(const polysub::Event& e);
+    void addMidi(const std::uint8_t* bytes, int size, int offset);
+    polysub::Transport readTransport() const;
+    void publish(const juce::AudioBuffer<float>& buffer, juce::int64 startTicks);
 
-    static BusesProperties createBusesProperties();
-    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
-
-    void handleMidiEvent(const juce::MidiMessage& message) noexcept;
-    void startVoice(int note, int channel, float velocity) noexcept;
-    void render(const BusChannels& channels, int startSample, int endSample) noexcept;
-
+    ParameterStore store;
+    std::vector<HostParameter*> hostParameters;
     juce::AudioProcessorValueTreeState apvts;
-    juce::AudioParameterFloat& gainParam;
-    juce::AudioParameterFloat& attackParam;
-    juce::AudioParameterFloat& releaseParam;
+    std::unique_ptr<polysub::Engine> engine;
 
-    tmpl::SpscQueue<ShortMidiMessage, 256> midiFromMessageThread;
+    Mailbox<polysub::EnginePatch> patches;
+    Mailbox<std::array<polysub::Chord, 2>> chordBlocks;
+    Mailbox<polysub::EngineSettings> settingsBlocks;
+    std::atomic<std::uint32_t> postCount { 0 };
+    std::atomic<int> oversampling { 2 };
 
-    std::array<SineVoice, maxVoices> voices;
-    std::array<bool, numOutputBuses> busEnabled {};
-    std::uint64_t noteCounter = 0;
-    float attackSamples = 0.0f;
-    float releaseSamples = 0.0f;
-    juce::SmoothedValue<float> gain;
+    polysub::EngineSettings settings; ///< audio thread
+    tmpl::SpscQueue<polysub::Event, 512> keyboard;
+    tmpl::SpscQueue<MidiReport, 1024> reports;
+    static constexpr int maxEvents = 8192;
+    std::vector<polysub::Event> events;
+    int numEvents = 0;
+    bool lastHold = false;
+
+    juce::int64 busyTicks = 0;
+    int measuredSamples = 0;
+
+    std::unique_ptr<Session> sessionPart;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PolySubAudioProcessor)
 };
