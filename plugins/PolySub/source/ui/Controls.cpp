@@ -809,13 +809,9 @@ juce::Path waveIcon(Wave wave)
     juce::Path p;
     const auto line = [&p](std::initializer_list<juce::Point<float>> points)
     {
-        for (const auto& q : points)
-        {
-            if (p.isEmpty())
-                p.startNewSubPath(q);
-            else
-                p.lineTo(q);
-        }
+        p.startNewSubPath(*points.begin());
+        for (const auto* q = points.begin() + 1; q != points.end(); ++q)
+            p.lineTo(*q);
     };
     switch (wave)
     {

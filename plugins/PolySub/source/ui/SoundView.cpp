@@ -798,7 +798,7 @@ SoundView::SoundView(Ui& u) : Group(u, false)
     for (int i = 0; i < numStyles; ++i)
     {
         const auto& t = styleTexts(i);
-        const int x = left + 274 + 974 * i / 9, right = left + 274 + 974 * (i + 1) / 9 - 4;
+        const int x = left + 274 + 978 * i / 9, right = left + 274 + 978 * (i + 1) / 9 - 4;
         auto& b = button(t.label, { x, 8, right - x, 32 }, [this, i] { ui.session.setAllStyles(i); }, ActionButton::Kind::Synth);
         b.setTooltip("Set every stage to " + juce::String(t.reference));
         b.setAccessibleName(b.getTooltip());

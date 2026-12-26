@@ -190,9 +190,9 @@ void StandardLook::chip(juce::Graphics& g, Area area, const juce::String& t, con
     g.setColour(s.isOn ? dot : background(s, theme.chip, theme.raisedHover));
     g.fillRoundedRectangle(area, theme.controlRadius);
     const auto colour = s.isOn ? theme.window : theme.text;
-    const auto font = theme.font(Weight::Regular, theme.valueSize);
+    const auto font = theme.font(Weight::SemiBold, theme.valueSize);
     const auto all = count.isEmpty() ? t : t + "  " + count;
-    const float width = juce::GlyphArrangement::getStringWidth(font, all) + 3 * theme.dotSize;
+    const float width = juce::GlyphArrangement::getStringWidth(font, all) + 3 * theme.dotSize + 2;
     auto inner = area.withSizeKeepingCentre(juce::jmin(width, area.getWidth() - theme.dotSize), area.getHeight());
     const auto left = inner.removeFromLeft(3 * theme.dotSize);
     sourceDot(g, { left.getX() + theme.dotSize, left.getCentreY() }, 1.8f * theme.dotSize, s.isOn ? theme.window : dot);

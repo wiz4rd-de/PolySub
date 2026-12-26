@@ -656,7 +656,7 @@ void ArpView::paint(juce::Graphics& g)
     const auto area = getLocalBounds().toFloat().reduced(10);
     const auto list = bars();
     const auto [low, high] = std::minmax_element(list.begin(), list.end(), [](const Bar& a, const Bar& b) { return a.key < b.key; });
-    const float step = area.getWidth() / static_cast<float>(list.size()), gate = static_cast<float>(ui.session.value(patchParam(pp::arpGate)));
+    const float step = area.getWidth() / static_cast<float>(list.size()), gate = static_cast<float>(0.01 * ui.session.value(patchParam(pp::arpGate)));
     const float span = static_cast<float>(juce::jmax(1, high->key - low->key));
     const float barHeight = juce::jlimit(3.0f, 10.0f, area.getHeight() / (span + 1));
     const int sounding = soundingStep();

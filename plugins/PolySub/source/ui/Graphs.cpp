@@ -15,13 +15,9 @@ juce::Path through(const std::vector<juce::Point<float>>& points)
 {
     juce::Path p;
     p.preallocateSpace(3 * static_cast<int>(points.size()) + 3);
-    for (const auto& q : points)
-    {
-        if (p.isEmpty())
-            p.startNewSubPath(q);
-        else
-            p.lineTo(q);
-    }
+    p.startNewSubPath(points.front());
+    for (size_t i = 1; i < points.size(); ++i)
+        p.lineTo(points[i]);
     return p;
 }
 

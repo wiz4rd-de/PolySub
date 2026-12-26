@@ -194,8 +194,8 @@ Header::Header(Ui& u) : Group(u, false)
     balance = besideKnob(pp::balance, "A/B", 938);
     besideKnob(pp::volume, "Volume", 1010);
     meters = new Meters(ui);
-    keepOther(std::unique_ptr<juce::Component>(meters), { 1088, 0, 162, 56 });
-    menu = iconButton("Menu", linesOf({ { { 0, 0 }, { 16, 0 } }, { { 0, 6 }, { 16, 6 } }, { { 0, 12 }, { 16, 12 } } }), { 1246, 13, 30, 30 }, [this] { showMainMenu(); });
+    keepOther(std::unique_ptr<juce::Component>(meters), { 1082, 0, 164, 56 });
+    menu = iconButton("Menu", linesOf({ { { 0, 0 }, { 16, 0 } }, { { 0, 6 }, { 16, 6 } }, { { 0, 12 }, { 16, 12 } } }), { 1248, 13, 30, 30 }, [this] { showMainMenu(); });
 }
 
 void Header::paint(juce::Graphics& g) { g.fillAll(ui.theme.frame); }

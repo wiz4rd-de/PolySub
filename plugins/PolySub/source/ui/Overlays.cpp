@@ -705,7 +705,7 @@ void SettingsDialog::addRow(const juce::String& name, const juce::StringArray& v
 
 SettingsDialog::SettingsDialog(Ui& u) : Overlay(u, "Settings")
 {
-    setBox(620, 510);
+    setBox(620, 466);
     addTitleRow();
     nextY = boxArea.getY() + 64;
     keep(std::make_unique<Caption>(ui, "Master tune", Weight::Regular, ui.theme.valueSize, false)).setBounds(boxArea.getX() + padding, nextY, 240, 40);

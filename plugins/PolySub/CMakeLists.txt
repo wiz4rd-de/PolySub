@@ -135,6 +135,8 @@ if(TEMPLATE_BUILD_TESTS)
         SOURCES
             tests/plugin/Instance.h
             tests/plugin/ProcessorTests.cpp
+            tests/plugin/Screen.h
+            tests/plugin/UiProbe.cpp
             tests/plugin/SessionTests.cpp)
     target_include_directories(PolySubTests PRIVATE tests/plugin tools)
     target_compile_definitions(PolySubTests PRIVATE POLYSUB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
