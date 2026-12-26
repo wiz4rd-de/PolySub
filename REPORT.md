@@ -22,7 +22,8 @@ and it has not been measured on the Core i7-4770. Both are yours to check, see t
 ## How to run it
 
 [README.md](README.md#build-and-test) has the build commands for each system and the plugin folders. Without
-building: the CI run of the pull request offers the plugins of all three systems under "Artifacts".
+building: the CI runs of the pull request offer the plugins under "Artifacts", "Full build" those for macOS and
+Windows, "CI" those for Linux.
 
 The quickest start on Linux after a build:
 
