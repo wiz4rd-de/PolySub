@@ -58,13 +58,13 @@ jobs:
         if: matrix.preset == 'linux-release'
         run: cmake -DBUILD_DIR=build/linux-release -DOUTPUT=dist/plugins-linux-x86_64.zip -P cmake/PackagePlugins.cmake
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.preset == 'linux-release'
         with:
-          name: plugins-linux-x86_64
           path: dist/plugins-linux-x86_64.zip
+          archive: false # already a zip; GitHub would wrap it in a second one
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: logs-${{ matrix.preset }}

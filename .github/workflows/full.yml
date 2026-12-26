@@ -48,11 +48,11 @@ jobs:
         run: scripts/docker-build.sh linux-release
       - name: Package
         run: cmake -DBUILD_DIR=build/linux-release -DOUTPUT=dist/plugins-linux-x86_64.zip -P cmake/PackagePlugins.cmake
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: plugins-linux-x86_64
           path: dist/plugins-linux-x86_64.zip
-      - uses: actions/upload-artifact@v4
+          archive: false # already a zip; GitHub would wrap it in a second one
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: logs-linux
@@ -84,11 +84,11 @@ jobs:
           done
       - name: Package
         run: cmake -DBUILD_DIR=build/macos-release -DOUTPUT=dist/plugins-macos-universal.zip -P cmake/PackagePlugins.cmake
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: plugins-macos-universal
           path: dist/plugins-macos-universal.zip
-      - uses: actions/upload-artifact@v4
+          archive: false # already a zip; GitHub would wrap it in a second one
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: logs-macos
@@ -114,12 +114,12 @@ jobs:
       - name: Package
         shell: bash # PowerShell splits the argument at ".zip"
         run: cmake -DBUILD_DIR=build/windows-release -DOUTPUT=dist/plugins-windows-x64.zip -P cmake/PackagePlugins.cmake
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: plugins-windows-x64
           path: dist/plugins-windows-x64.zip
+          archive: false # already a zip; GitHub would wrap it in a second one
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: logs-windows
@@ -136,11 +136,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: plugins-*
           path: dist
           merge-multiple: true
+          skip-decompress: true # keep the zips as they are for the release
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}

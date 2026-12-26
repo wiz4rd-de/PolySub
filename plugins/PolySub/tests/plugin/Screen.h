@@ -66,7 +66,7 @@ public:
     /** What the timers of the session and the editor do. */
     void settle(double seconds = 0.04)
     {
-        pump(1); // messages of windows, text fields and lists
+        pumpPosted(); // messages of windows, text fields and lists
         session().update();
         editor->update(seconds);
         session().update();
