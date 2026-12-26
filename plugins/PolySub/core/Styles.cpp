@@ -169,6 +169,27 @@ ResolvedFilter resolveFilter(int style, int mode)
     return { st == Style::MM ? FilterCore::Ladder : FilterCore::Ota, mode, false };
 }
 
+FilterModes filterModes(int style)
+{
+    const auto isOriginal = [st = static_cast<Style>(style)](int mode)
+    {
+        switch (st)
+        {
+            case Style::M12: return true;
+            case Style::J8:
+            case Style::OB: return mode == ModeLP2 || mode == ModeLP4;
+            case Style::CS:
+            case Style::PS: return mode == ModeLP2;
+            default: return mode == ModeLP4;
+        }
+    };
+    FilterModes modes;
+    for (int mode = 0; mode < numFilterModes; ++mode)
+        if (!resolveFilter(style, mode).fallback)
+            (isOriginal(mode) ? modes.original : modes.extended).push_back(mode);
+    return modes;
+}
+
 double filterResonance(int style, FilterCore core, double r)
 {
     if (core == FilterCore::Svf)

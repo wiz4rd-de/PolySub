@@ -90,7 +90,7 @@ public:
     void setLabel(const juce::String& text);
     double position() const { return ui.session.position(current); }
     int choice() const { return ui.session.choice(current); }
-    juce::String valueText() const;
+    virtual juce::String valueText() const;
 
     /** Dimmed when this returns false. */
     std::function<bool()> isEffective;
@@ -107,7 +107,9 @@ public:
     bool enterText(const juce::String& text);
     void setToDefault() { setPosition(info().defaultPosition); }
     /** For keys and the wheel: discrete controls move by whole steps. */
-    void nudge(double by);
+    virtual void nudge(double by);
+    /** For the keys Home and End. */
+    virtual void goToEnd(bool isLast) { ui.session.nudge(current, isLast ? 1 : 0); }
 
 protected:
     /** A press that is neither a context menu nor a choice for MIDI learn. */
@@ -235,24 +237,47 @@ private:
 };
 
 /** A drop-down list, with an optional caption to its left. */
-class Selector final : public ParamControl
+class Selector : public ParamControl
 {
 public:
     Selector(Ui& u, int parameter, const juce::String& label, int captionWidth = 0);
-    /** Other texts for the entries ("LP4 (plays as LP2)"). */
+    /** Other texts for the entries. */
     std::function<juce::String(int)> entryText;
-    void openList();
     bool keyPressed(const juce::KeyPress& key) override;
-    juce::String shownEntry() const { return entry(choice()); }
     juce::String entry(int i) const;
 
 protected:
+    static constexpr int divider = -1;
+    /** The values in the order of the list, with `divider` between groups. */
+    virtual std::vector<int> listed() const;
+    /** The value that is shown and ticked. */
+    virtual int shownChoice() const { return choice(); }
+    void openList();
     void draw(juce::Graphics& g) override;
     void pressedAt(const juce::MouseEvent& e) override;
     juce::AccessibilityRole role() const override { return juce::AccessibilityRole::comboBox; }
 
 private:
     int captionWidth;
+};
+
+/** The modes the filter style can play: those of the reference, a divider, the others. A mode that the style
+    does not have is kept; the closest one is shown and ticked in its place (R-E9). */
+class FilterModeSelector final : public Selector
+{
+public:
+    using Selector::Selector;
+    juce::String valueText() const override { return entry(shownChoice()); }
+    juce::String statusText() const override;
+    void nudge(double by) override;
+    void goToEnd(bool isLast) override;
+
+protected:
+    std::vector<int> listed() const override;
+    int shownChoice() const override;
+
+private:
+    std::vector<int> playable() const;
 };
 
 /** The filled accent button with the label of the style; opens the chooser (R-U9). */

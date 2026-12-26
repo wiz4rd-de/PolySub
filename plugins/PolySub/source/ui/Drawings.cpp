@@ -335,9 +335,9 @@ juce::String FilterView::handleText(int h, bool isDragged) const
 
 juce::String FilterView::note() const
 {
-    const int style = ui.session.choice(ui.at(lp::fltStyle));
-    const auto r = resolveFilter(style, ui.session.choice(ui.at(lp::fltMode)));
-    return r.fallback ? juce::String(styleTexts(style).label) + " plays this as " + toJuce(filterModeLabels()[static_cast<size_t>(r.mode)]) : juce::String();
+    const int mode = ui.session.choice(ui.at(lp::fltMode));
+    const bool isReplaced = resolveFilter(ui.session.choice(ui.at(lp::fltStyle)), mode).fallback;
+    return isReplaced ? "Closest to " + toJuce(filterModeNames()[static_cast<size_t>(mode)]) : juce::String();
 }
 
 void FilterView::paint(juce::Graphics& g)

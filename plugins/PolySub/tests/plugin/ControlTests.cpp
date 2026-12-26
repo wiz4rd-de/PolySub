@@ -320,8 +320,8 @@ TEST_CASE("AC-U2.1 operating selectors, switches and sliders")
     Screen s(instance);
     s->showView(View::Sound);
     s.click(s.component("a.flt.mode"));
-    CHECK(s.dialog<MenuList>().items().size() == 15);
-    s.pick("BP2");
+    CHECK(s.dialog<MenuList>().items().size() == 15 + 1); // and the divider
+    s.pick("Band-pass 6 dB/oct per side");
     CHECK(instance.value("a.flt.mode") == 7);
     s.focus(s.component("a.flt.mode"));
     s.key(juce::KeyPress::downKey);
@@ -330,6 +330,24 @@ TEST_CASE("AC-U2.1 operating selectors, switches and sliders")
     CHECK(instance.value("a.flt.mode") == 7);
     s.wheel(s.component("a.flt.mode"), false);
     CHECK(instance.value("a.flt.mode") == 8);
+    // The order of the list counts, not that of the parameter: J8 has LP2 and LP4 on top.
+    s.key(juce::KeyPress::homeKey);
+    CHECK(instance.value("a.flt.mode") == 1);
+    s.key(juce::KeyPress::upKey);
+    CHECK(instance.value("a.flt.mode") == 1);
+    s.key(juce::KeyPress::downKey);
+    CHECK(instance.value("a.flt.mode") == 3);
+    s.key(juce::KeyPress::downKey);
+    CHECK(instance.value("a.flt.mode") == 0);
+    s.key(juce::KeyPress::endKey);
+    CHECK(instance.value("a.flt.mode") == 14);
+    // The keys pass over the divider of the open list.
+    s.key(juce::KeyPress::homeKey);
+    s.key(juce::KeyPress::spaceKey);
+    s.key(juce::KeyPress::downKey);
+    s.key(juce::KeyPress::downKey);
+    s.key(juce::KeyPress::returnKey);
+    CHECK(instance.value("a.flt.mode") == 0);
 
     auto& slope = s.control<MultiSwitch>("a.hpf.mode");
     s.click(s.centre(slope) + juce::Point<float>(30, 0));

@@ -115,6 +115,21 @@ private:
 // Filter, amplifier
 // ================================================================================================
 
+/** The high-pass in front of the main filter, a filter of its own with every style (R-E8). */
+class HighPassBlock final : public Group
+{
+public:
+    explicit HighPassBlock(Ui& u) : Group(u, false)
+    {
+        heading("High-pass", { 10, 4, 120, 20 });
+        knob(lp::hpfCutoff, "Cutoff", 4, 25);
+        knob(lp::hpfReso, "Resonance", 62, 25).isEffective = [this] { return isOn(lp::hpfMode); };
+        multiSwitch(lp::hpfMode, "High-pass slope", { 126, 28, 124, 28 });
+        toggle(lp::hpfLink, "Moves with filter", { 126, 62, 124, 26 });
+    }
+    void paint(juce::Graphics& g) override { ui.look->block(g, getLocalBounds().toFloat()); }
+};
+
 class FilterPanel final : public Group
 {
 public:
@@ -122,28 +137,20 @@ public:
     {
         heading("Filter", { 10, 10, 44, 28 });
         keep(std::make_unique<CharacterSelector>(ui, lp::fltStyle, "Filter"), { 58, 10, 62, 28 });
-        selector(lp::fltMode, "Filter mode", { 208, 11, 190, 26 }).entryText = [this](int mode)
-        {
-            const auto& labels = filterModeLabels();
-            const auto r = resolveFilter(choice(lp::fltStyle), mode);
-            const auto name = toJuce(labels[static_cast<size_t>(mode)]);
-            return r.fallback ? name + " (plays as " + toJuce(labels[static_cast<size_t>(r.mode)]) + ")" : name;
-        };
-        keep(std::make_unique<FilterView>(ui), { 10, 45, 388, 138 });
+        keep(std::make_unique<FilterModeSelector>(ui, lp::fltMode, "Filter mode"), { 158, 11, 240, 26 }).setTooltip("Filter mode");
+        keep(std::make_unique<FilterView>(ui), { 10, 45, 388, 110 });
         const std::pair<int, const char*> knobs[] = { { lp::fltCutoff, "Cutoff" }, { lp::fltReso, "Resonance" }, { lp::fltEnvAmt, "Envelope" },
                                                       { lp::fltLfoDepth, "LFO 1" }, { lp::fltKeyTrack, "Keys" }, { lp::fltVelAmt, "Velocity" } };
         int x = 10;
         for (const auto& [parameter, label] : knobs)
         {
-            knob(parameter, label, x, 190);
+            knob(parameter, label, x, 161);
             x += 67;
         }
-        knob(lp::hpfCutoff, "High-pass", 10, 268);
-        knob(lp::hpfReso, "HP reso", 70, 268).isEffective = [this] { return isOn(lp::hpfMode); };
-        multiSwitch(lp::hpfMode, "High-pass slope", { 136, 272, 124, 28 });
-        toggle(lp::hpfLink, "Moves with filter", { 136, 306, 124, 26 });
-        multiSwitch(lp::fltEnvSrc, "Filter envelope", { 268, 272, 130, 28 });
-        keep(std::make_unique<CurveButton>(ui, lp::fltLfoCurve, lp::fltLfoDepth, curvePrefix(true)), { 268, 307, 130, 24 });
+        keep(std::make_unique<HighPassBlock>(ui), { 10, 238, 258, 102 });
+        caption("Envelope from", { 278, 246, 120, 16 });
+        multiSwitch(lp::fltEnvSrc, "Filter envelope", { 278, 266, 120, 28 });
+        keep(std::make_unique<CurveButton>(ui, lp::fltLfoCurve, lp::fltLfoDepth, curvePrefix(true)), { 278, 301, 120, 24 });
     }
 };
 

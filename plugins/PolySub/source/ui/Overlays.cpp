@@ -102,12 +102,19 @@ public:
         setTitle(menu.list[static_cast<size_t>(i)].text);
         setWantsKeyboardFocus(false);
         setMouseClickGrabsKeyboardFocus(false);
+        setAccessible(!menu.list[static_cast<size_t>(i)].isDivider);
     }
     void paint(juce::Graphics& g) override
     {
         const auto& t = menu.ui.theme;
         const auto& item = menu.list[static_cast<size_t>(index)];
         auto area = getLocalBounds().toFloat();
+        if (item.isDivider)
+        {
+            g.setColour(t.lineStrong);
+            g.drawLine(area.getX(), area.getCentreY(), area.getRight(), area.getCentreY(), t.hairline);
+            return;
+        }
         const bool isLit = menu.highlighted == index;
         if (item.isTicked || isLit)
         {
@@ -142,7 +149,7 @@ private:
 MenuList::MenuList(Ui& u, juce::Rectangle<int> next, std::vector<MenuItem> menuItems, const juce::String& title)
     : Overlay(u, title, false), list(std::move(menuItems))
 {
-    constexpr int rowHeight = 26, border = 6, mostRows = 20;
+    constexpr int rowHeight = 26, dividerHeight = 9, border = 6, mostRows = 20;
     const int count = static_cast<int>(list.size());
     const int columns = (count + mostRows - 1) / mostRows;
     rows = (count + columns - 1) / juce::jmax(1, columns);
@@ -151,13 +158,21 @@ MenuList::MenuList(Ui& u, juce::Rectangle<int> next, std::vector<MenuItem> menuI
     for (const auto& item : list)
         widest = juce::jmax(widest, juce::GlyphArrangement::getStringWidth(font, item.text) + (item.dot.isTransparent() ? 0.0f : 3 * ui.theme.dotSize));
     const int columnWidth = juce::jmax(static_cast<int>(widest) + 24, columns == 1 ? next.getWidth() - 2 * border : 0);
-    const int width = columns * columnWidth + 2 * border, height = rows * rowHeight + 2 * border;
+    const auto heightOf = [&](int i) { return list[static_cast<size_t>(i)].isDivider ? dividerHeight : rowHeight; };
+    int tallest = 0;
+    for (int i = 0, column = 0; i < count; ++i)
+    {
+        column = i % rows == 0 ? heightOf(i) : column + heightOf(i);
+        tallest = juce::jmax(tallest, column);
+    }
+    const int width = columns * columnWidth + 2 * border, height = tallest + 2 * border;
     const int y = next.getBottom() + 2 + height <= canvasHeight ? next.getBottom() + 2 : juce::jmax(0, next.getY() - 2 - height);
     setBox({ juce::jlimit(0, canvasWidth - width, next.getX()), juce::jmin(y, canvasHeight - height), width, height });
-    for (int i = 0; i < count; ++i)
+    for (int i = 0, top = 0; i < count; ++i)
     {
-        keep(std::make_unique<Item>(*this, i))
-            .setBounds(boxArea.getX() + border + (i / rows) * columnWidth, boxArea.getY() + border + (i % rows) * rowHeight, columnWidth, rowHeight);
+        top = i % rows == 0 ? boxArea.getY() + border : top;
+        keep(std::make_unique<Item>(*this, i)).setBounds(boxArea.getX() + border + (i / rows) * columnWidth, top, columnWidth, heightOf(i));
+        top += heightOf(i);
         if (list[static_cast<size_t>(i)].isTicked)
             highlighted = i;
     }

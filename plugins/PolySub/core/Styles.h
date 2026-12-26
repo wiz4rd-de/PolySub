@@ -6,6 +6,7 @@
 #include "Params.h"
 
 #include <array>
+#include <vector>
 
 namespace polysub
 {
@@ -81,6 +82,14 @@ struct ResolvedFilter
     bool fallback; ///< the style does not offer the chosen mode
 };
 ResolvedFilter resolveFilter(int style, int mode);
+
+/** The modes a style can play, each part in the order of the parameter (R-E9). */
+struct FilterModes
+{
+    std::vector<int> original; ///< those of the reference
+    std::vector<int> extended; ///< those the reference does not have
+};
+FilterModes filterModes(int style);
 
 /** Core A: k(r). Core B: Q(r). Core C: K(r). */
 double filterResonance(int style, FilterCore core, double r);

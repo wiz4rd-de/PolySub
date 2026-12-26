@@ -20,6 +20,9 @@ struct MenuItem
     bool isTicked = false;
     bool isHeader = false; ///< shown, but nothing to pick
     juce::Colour dot = {};
+    bool isDivider = false;
+
+    static MenuItem divider() { return { {}, nullptr, false, true, {}, true }; }
 };
 
 /** Something that has a text for the status line while the pointer is on it or it has the focus. */

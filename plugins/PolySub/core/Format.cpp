@@ -124,7 +124,7 @@ std::string valueText(int index, double x, const PositionSource& all)
     const auto& info = paramInfo(index);
     const double v = info.valueAt(x);
     if (info.law == Law::Choice)
-        return (*info.labels)[static_cast<size_t>(info.indexAt(x))];
+        return (*info.names)[static_cast<size_t>(info.indexAt(x))];
     if (info.law == Law::Switch)
         return v != 0 ? "On" : "Off";
     if (info.law == Law::Depth)
@@ -293,7 +293,7 @@ std::optional<double> parseValue(int index, std::string_view text, const Positio
     {
         const auto wanted = lower(text);
         for (size_t i = 0; i < info.labels->size(); ++i)
-            if (lower((*info.labels)[i]) == wanted)
+            if (lower((*info.names)[i]) == wanted || lower((*info.labels)[i]) == wanted)
                 return info.positionOfIndex(static_cast<int>(i));
         return {};
     }
