@@ -3,7 +3,7 @@
 # ASan/UBSan, macOS also runs auval.
 #
 # Runs for pull requests to main, which are the release pull requests, weekly and on demand. Pushes and pull
-# requests to develop start nothing: develop is tested locally or with "Run workflow".
+# requests to develop/** start nothing: those branches are tested locally or with "Run workflow".
 # release.yml publishes the zips of such a run when the tag is pushed.
 name: Full build
 

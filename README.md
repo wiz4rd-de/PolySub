@@ -65,36 +65,29 @@ shrinks it from there. On Linux, `xrdb -query | grep Xft.dpi` shows what the des
 | Branch | Purpose |
 | --- | --- |
 | `main` | releases only, one commit per release, linear history; releases are tagged here |
-| `develop` | cut from `main`; everything for the next release lands here |
-| feature branches | short-lived, cut from `develop`; their pull requests go to `develop`, never to `main` |
+| `develop/<description>` | cut fresh from `main` for each release, e.g. `develop/filter-section-improvement`; everything for that release lands here |
+| feature branches | short-lived, cut from the `develop/…` branch; their pull requests go there, never to `main` |
 
-Pushes and pull requests to `develop` start no builds on GitHub. Test there with a local build, or start one for
+Pushes and pull requests to `develop/…` start no builds on GitHub. Test there with a local build, or start one for
 all three systems by hand: *Actions → Full build → Run workflow*, and pick the branch.
 
 A release:
 
-1. Raise `VERSION` in [plugins/PolySub/CMakeLists.txt](plugins/PolySub/CMakeLists.txt) on `develop`.
-2. Open a pull request from `develop` to `main`. It runs all tests and builds the packages for Linux, macOS and
-   Windows.
-3. When it is green, merge it with **Squash and merge**.
-4. Tag the new commit on `main` and push the tag. This publishes the packages of step 2 as a GitHub release within
-   a minute or so; nothing is built again. The tag has to match `VERSION`.
+1. Raise `VERSION` in [plugins/PolySub/CMakeLists.txt](plugins/PolySub/CMakeLists.txt) on the `develop/…` branch.
+2. Open a pull request from it to `main`. This runs all tests and builds the packages for Linux, macOS and Windows.
+3. When it is green, merge it with **Squash and merge**, and delete the `develop/…` branch.
+4. Tag the new commit on `main` and push the tag. The tag has to match `VERSION`. This publishes the packages of
+   step 2 as a GitHub release; nothing is built again.
 
    ```bash
    git fetch origin
    git tag v1.1.0 origin/main
    git push origin v1.1.0
    ```
-5. Cut `develop` anew from `main`. Without this step the next release pull request runs into conflicts, because
-   `main` has the squashed commit and `develop` the single ones. The first command makes sure that `develop` holds
-   nothing that is not released yet.
 
-   ```bash
-   git diff --quiet origin/main origin/develop && git push --force-with-lease origin origin/main:develop
-   ```
-
-   Local copies follow with `git switch develop && git fetch && git reset --hard origin/develop`. A feature branch
-   that is still open moves over with `git rebase --onto origin/develop <last commit of the old develop>`.
+The next `develop/…` branch starts from the new `main`. Don't go on with the old one: it has the single commits,
+`main` the squashed one, and the next release pull request would run into conflicts. There is no branch called just
+`develop`, since Git cannot have it next to `develop/…`.
 
 ## Source code
 
@@ -303,7 +296,7 @@ zwei Wegen:
 2. **Alles andere über die Template-Synchronisation.** `.github/workflows/template-sync.yml`
    ([actions-template-sync](https://github.com/AndreasAugustin/actions-template-sync)) prüft montags
    und auf Knopfdruck (*Actions → Template sync → Run workflow*), ob sich das Template geändert hat,
-   und öffnet dann einen PR auf `develop` mit den Änderungen (Doku, Skripte, Presets, Core-Version).
+   und öffnet dann einen PR auf den neuesten `develop/…`-Branch mit den Änderungen (Doku, Skripte, Presets, Core-Version).
    Was in `.templatesyncignore` steht (Plugins, Produkt-Doku, Workflows, Top-Level-`CMakeLists.txt`), bleibt
    unberührt. Die Datei wird selbst nie synchronisiert und kann pro Repo angepasst werden.
    Im Template selbst läuft der Workflow nicht.
