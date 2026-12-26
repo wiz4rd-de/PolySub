@@ -11,6 +11,7 @@
 #include <catch2/generators/catch_generators_range.hpp>
 #include <tmpl_test/OfflineRenderer.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -99,6 +100,19 @@ inline juce::MidiMessage cc(int number, int value) { return juce::MidiMessage::c
 /** Lets timers and messages run. */
 inline void pump(int milliseconds) { juce::MessageManager::getInstance()->runDispatchLoopUntil(milliseconds); }
 
+/** Runs until every message posted so far has arrived. A fixed time is not enough for that: a slow message,
+    such as painting under the sanitizers, can use it up while others still wait behind it. */
+inline void pumpPosted()
+{
+    const auto arrived = std::make_shared<bool>(false);
+    juce::MessageManager::callAsync([arrived] { *arrived = true; });
+    const auto start = juce::Time::getMillisecondCounterHiRes();
+    do
+        pump(1);
+    while (!*arrived && juce::Time::getMillisecondCounterHiRes() - start < 5000);
+    CHECK(*arrived);
+}
+
 /** Milliseconds until `isDone(n)` holds after `change(n)`; the lowest of three, as for the benchmarks
     (§9.1), because other programs run on the same machine. */
 template <typename Change, typename Done>
@@ -127,7 +141,16 @@ double timeToShow(Change change, Done isDone)
 #if JUCE_MAC
     struct Ticks final : juce::Timer
     {
-        void timerCallback() override { ++count; }
+        // One pump can last for several ticks. The tick that shows the change is the last one that counts.
+        void timerCallback() override
+        {
+            if (hasShown == nullptr)
+                return;
+            ++count;
+            if (hasShown())
+                hasShown = nullptr;
+        }
+        std::function<bool()> hasShown;
         int count = 0;
     } ticks;
     ticks.startTimer(17);
@@ -135,12 +158,14 @@ double timeToShow(Change change, Done isDone)
     for (int n = 0; n < 3; ++n)
     {
         pump(50);
-        const int before = ticks.count;
+        ticks.count = 0;
         const auto start = juce::Time::getMillisecondCounterHiRes();
         change(n);
+        ticks.hasShown = [&isDone, n] { return isDone(n); };
         while (!isDone(n) && juce::Time::getMillisecondCounterHiRes() - start < 2000)
             pump(2);
-        most = juce::jmax(most, isDone(n) ? ticks.count - before : 1000);
+        ticks.hasShown = nullptr;
+        most = juce::jmax(most, isDone(n) ? ticks.count : 1000);
     }
     return 17.0 * most;
 #else
