@@ -595,7 +595,7 @@ void KeyboardPart::Keys::focusLost(FocusChangeType cause)
     Control::focusLost(cause);
 }
 
-KeyboardPart::Strip::Strip(Ui& u, bool bend) : Control(u), isBend(bend), position(bend ? 0.5 : u.session.display.modWheel)
+KeyboardPart::Strip::Strip(Ui& u, bool isBender) : Control(u), isBend(isBender), position(isBender ? 0.5 : u.session.display.modWheel)
 {
     setAccessibleName(isBend ? "Pitch bend" : "Mod wheel");
     setTooltip(getTitle());

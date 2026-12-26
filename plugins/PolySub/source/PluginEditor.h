@@ -37,6 +37,7 @@ public:
     PlayView& playView() { return *play; }
     SoundView& soundView() { return *sound; }
     MatrixView& matrixView() { return *matrix; }
+    std::uint32_t shownValues() const { return shownVersion; }
 
 private:
     struct EditorLook;

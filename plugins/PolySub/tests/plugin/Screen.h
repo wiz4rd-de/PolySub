@@ -143,6 +143,7 @@ public:
     {
         time += 10;
         pointer = p;
+        juce::ModifierKeys::currentModifiers = mods; // JUCE takes Shift, Ctrl and Alt from here
         auto* peer = editor->getPeer();
         peer->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, onScreen(p), mods, 0.0f, 0.0f, time);
     }
@@ -211,6 +212,7 @@ public:
     bool key(const juce::KeyPress& k)
     {
         const bool used = editor->getPeer()->handleKeyPress(k);
+        pump(5); // text fields answer Enter and Escape with a message
         settle();
         return used;
     }
