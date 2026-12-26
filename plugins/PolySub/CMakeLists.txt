@@ -154,7 +154,6 @@ if(TEMPLATE_BUILD_TESTS)
             "AC-N1.4 the open editor at rest"
             "AC-P5.1 the browser with more than two thousand user presets"
             "AC-P5.1 two thousand user presets"
-            "AC-U5.1 measuring"
             "AC-U5.1 a change by the host shows within 50 ms"
             "AC-U11.2 the text of the Set all row"
             "Limits for opening the editor, loading a preset and memory")

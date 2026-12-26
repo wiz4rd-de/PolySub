@@ -17,8 +17,8 @@ are in [DECISIONS.md](DECISIONS.md). A slice is done when its acceptance criteri
 | 10 | Factory presets, preset files, state, settings | §4.4 to 4.7, R-P, App. A | AC-P, AC-X2, AC-D1.3 | done |
 | 11 | Plugin processor, host side | §9.4 | AC-D1.1, AC-P2.1, AC-C | done |
 | 12 | Interface: frame, Play, Sound, Matrix, dialogs | §5, §6, R-U, §11 | AC-U, AC-F | done |
-| 13 | Documents: PARAMETERS.md, LICENSES.md, README, REPORT.md | §9.6, §15 | AC-D1.1 | REPORT.md open |
-| 14 | pluginval, CI on three systems, final run | §9.2 | AC-N1.1, N2.1 | pluginval passes on Linux; CI on macOS and Windows open |
+| 13 | Documents: PARAMETERS.md, LICENSES.md, README, REPORT.md | §9.6, §15 | AC-D1.1 | done |
+| 14 | pluginval, CI on three systems, final run | §9.2 | AC-N1.1, N2.1 | done |
 
 ## Where the tests are
 

@@ -416,7 +416,7 @@ TEST_CASE("AC-U11.2 the text of the Set all row")
     CHECK(s.hasText("Characters: All Juno-6/60"));
     CHECK(litButtons() == juce::StringArray { "Roland Juno-6/60" });
     const auto& style = paramInfo(idOf("a.lfo3.style"));
-    const double took = lowestTime([&](int n) { instance.hostSets("a.lfo3.style", style.positionOfIndex(static_cast<int>(n == 1 ? Style::J6 : Style::P5))); },
+    const double took = timeToShow([&](int n) { instance.hostSets("a.lfo3.style", style.positionOfIndex(static_cast<int>(n == 1 ? Style::J6 : Style::P5))); },
                                    [&](int n) { return s.hasText(n == 1 ? "Characters: All Juno-6/60" : "Characters: Mixed"); });
     WARN("Shown after " << took << " ms");
     CHECK(took <= speedLimit(50));

@@ -118,6 +118,36 @@ double lowestTime(Change change, Done isDone)
     return lowest;
 }
 
+/** Milliseconds until the editor shows a change: `lowestTime`, except on macOS. The virtual Macs of the CI
+    deliver a timer of 17 ms after 35 to 140 ms and a sleep of 2 ms after 10 to 17 ms, so a clock would
+    measure the machine. There, the time is counted in ticks of a timer with the period of the editor's. */
+template <typename Change, typename Done>
+double timeToShow(Change change, Done isDone)
+{
+#if JUCE_MAC
+    struct Ticks final : juce::Timer
+    {
+        void timerCallback() override { ++count; }
+        int count = 0;
+    } ticks;
+    ticks.startTimer(17);
+    int most = 0;
+    for (int n = 0; n < 3; ++n)
+    {
+        pump(50);
+        const int before = ticks.count;
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        change(n);
+        while (!isDone(n) && juce::Time::getMillisecondCounterHiRes() - start < 2000)
+            pump(2);
+        most = juce::jmax(most, isDone(n) ? ticks.count - before : 1000);
+    }
+    return 17.0 * most;
+#else
+    return lowestTime(change, isDone);
+#endif
+}
+
 /** The limits for time and processor load are for optimised code. Debug and sanitizer builds are several times slower. */
 constexpr double speedLimit(double value)
 {

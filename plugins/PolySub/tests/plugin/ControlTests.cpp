@@ -528,73 +528,6 @@ TEST_CASE("AC-U4.1 the status line shows values in the law of the character")
     CHECK(s.right().isEmpty());
 }
 
-#if JUCE_MAC
-#include <objc/message.h>
-#include <objc/runtime.h>
-#endif
-TEST_CASE("AC-U5.1 measuring")
-{
-    Folders folders;
-    Instance instance;
-    Screen s(instance);
-    s->showView(View::Sound);
-    pump(50);
-    juce::String text;
-    for (int round = 0; round < 3; ++round)
-    {
-#if JUCE_MAC
-        if (round == 1)
-        {
-            using Send = id (*)(id, SEL);
-            using SendText = id (*)(id, SEL, const char*);
-            using Begin = id (*)(id, SEL, unsigned long long, id);
-            const auto info = reinterpret_cast<Send>(objc_msgSend)(reinterpret_cast<id>(objc_getClass("NSProcessInfo")), sel_registerName("processInfo"));
-            const auto why = reinterpret_cast<SendText>(objc_msgSend)(reinterpret_cast<id>(objc_getClass("NSString")), sel_registerName("stringWithUTF8String:"), "test");
-            const auto token = reinterpret_cast<Begin>(objc_msgSend)(info, sel_registerName("beginActivityWithOptions:reason:"), 0x00FFFFFFULL | 0xFF00000000ULL, why);
-            reinterpret_cast<Send>(objc_msgSend)(token, sel_registerName("retain"));
-            pump(200);
-        }
-#endif
-        if (round == 2)
-            s->setVisible(false);
-        struct Ticks final : juce::Timer
-        {
-            void timerCallback() override { times.push_back(juce::Time::getMillisecondCounterHiRes()); }
-            std::vector<double> times;
-        } ticks;
-        ticks.startTimer(17);
-        auto last = juce::Time::getMillisecondCounterHiRes();
-        const auto begin = last;
-        text << "\nROUND " << round << " pumps ";
-        for (int i = 0; i < 40; ++i)
-        {
-            if (i % 10 == 5)
-            {
-                instance.hostSets("a.flt.reso", 0.3 + 0.01 * i);
-                text << "[set] ";
-            }
-            const auto shown = s->shownValues();
-            pump(2);
-            const auto now = juce::Time::getMillisecondCounterHiRes();
-            text << juce::String(now - last, 1) << (shown != s->shownValues() ? "[shown] " : " ");
-            last = now;
-        }
-        text << "\nticks at ";
-        for (auto t : ticks.times)
-            text << juce::String(t - begin, 1) << " ";
-        auto t0 = juce::Time::getMillisecondCounterHiRes();
-        s->createComponentSnapshot(s->getLocalBounds());
-        text << "\ndrawing all " << juce::String(juce::Time::getMillisecondCounterHiRes() - t0, 1);
-        t0 = juce::Time::getMillisecondCounterHiRes();
-        juce::Thread::sleep(2);
-        text << " sleep 2: " << juce::String(juce::Time::getMillisecondCounterHiRes() - t0, 1);
-        t0 = juce::Time::getMillisecondCounterHiRes();
-        s->showView(View::Sound);
-        text << " refresh " << juce::String(juce::Time::getMillisecondCounterHiRes() - t0, 1);
-    }
-    FAIL(text);
-}
-
 TEST_CASE("AC-U5.1 a change by the host shows within 50 ms")
 {
     Folders folders;
@@ -605,7 +538,7 @@ TEST_CASE("AC-U5.1 a change by the host shows within 50 ms")
     pump(50);
     // The picture changes without any call from the test: only timers run.
     const auto before = knob.createComponentSnapshot(knob.getLocalBounds());
-    const double took = lowestTime([&](int n) { instance.hostSets("a.flt.reso", 0.6 + 0.1 * n); },
+    const double took = timeToShow([&](int n) { instance.hostSets("a.flt.reso", 0.6 + 0.1 * n); },
                                    [&](int) { return s.session().values().version() == s->shownValues(); });
     WARN("Shown after " << took << " ms");
     CHECK(took <= speedLimit(50));
