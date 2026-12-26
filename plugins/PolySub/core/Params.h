@@ -241,6 +241,10 @@ struct ParamInfo
     double positionOf(double value) const;
     int indexAt(double position) const; ///< discrete parameters
     double positionOfIndex(int index) const;
+    /** The position as the host parameter keeps it: exact steps for discrete parameters, multiples of
+        2^-20 for the others. Every way into the engine uses this, so that a restored state is equal
+        bit by bit (R-P2). */
+    double hosted(double position) const;
 };
 
 const std::vector<ParamInfo>& paramTable();

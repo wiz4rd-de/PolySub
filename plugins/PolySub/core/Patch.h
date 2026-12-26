@@ -23,6 +23,25 @@ struct Patch
 };
 
 const std::vector<std::string>& categoryLabels(); ///< the twelve of §4.4
+inline constexpr int maxNameLength = 32, maxAuthorLength = 32, maxCommentLength = 200; ///< characters
+
+/** Removes control characters and outer spaces and cuts to `maxLength` Unicode characters. */
+std::string cleanText(std::string_view text, int maxLength);
+/** The chord of these offsets (§4.4): sorted, without doubles, from 0 to 24, at most eight. */
+Chord makeChord(std::vector<int> offsets);
+
+// ---- Preset files (§4.5) ----
+enum class PresetResult
+{
+    Loaded,
+    NotAPreset,
+    Newer
+};
+std::string writePreset(const Patch& patch);
+/** Leaves `patch` alone unless the result is Loaded. */
+PresetResult readPreset(std::string_view text, Patch& patch);
+/** The file name of a preset of this name, with the extension. */
+std::string presetFileName(std::string_view name);
 
 /** Parameters of a layer that carry a style, in the order of §5.2: oscillators, filter, envelopes, LFOs. */
 const std::vector<int>& styleParams();

@@ -10,6 +10,8 @@ add_library(polysub_core STATIC
     core/Engine.h
     core/Format.cpp
     core/Format.h
+    core/Json.cpp
+    core/Json.h
     core/Layer.cpp
     core/Layer.h
     core/MathUtil.h

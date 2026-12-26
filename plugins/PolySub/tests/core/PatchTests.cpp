@@ -253,3 +253,75 @@ TEST_CASE("R-U4 value texts and typed values")
             all.patch.positions[static_cast<size_t>(i)] = paramInfo(i).defaultPosition;
         }
 }
+
+TEST_CASE("AC-P1.1 reading preset files")
+{
+    Patch p;
+    const char* text = R"({"format": "polysub-patch", "version": 1, "meta": {"name": "  Caf\u00e9 \ud83c\udfb9 ", "category": "Pad"},
+        "params": {"a.no.such": 3, "a.flt.cutoff": 90000, "a.flt.mode": "LP9", "a.osc1.saw": false, "a.osc1.feet": 4,
+                   "a.flt.reso": 0.25, "p.keyMode": "Split"}, "chord": {"a": [7, 0, 3, 3, 40], "b": "x"}, "more": [1, {}]})";
+    REQUIRE(readPreset(text, p) == PresetResult::Loaded);
+    CHECK(p.name == "Caf\xc3\xa9 \xf0\x9f\x8e\xb9");
+    CHECK(p.category == "Pad");
+    CHECK(p.author.empty());
+    CHECK(valueOf(p, "a.flt.cutoff") == Approx(20000));
+    CHECK(valueOf(p, "a.flt.mode") == 3); // LP4
+    CHECK(valueOf(p, "a.osc1.saw") == 0);
+    CHECK(valueOf(p, "a.osc1.feet") == 2);
+    CHECK(valueOf(p, "a.flt.reso") == Approx(0.25));
+    CHECK(valueOf(p, "p.keyMode") == 2);
+    CHECK(p.sound.chords[0] == makeChord({ 0, 3, 7 }));
+    CHECK(p.sound.chords[1] == Chord {});
+
+    const auto before = p.sound.positions;
+    const auto read = [&p](const char* t) { return readPreset(t, p); };
+    CHECK(read("") == PresetResult::NotAPreset);
+    CHECK(read("{") == PresetResult::NotAPreset);
+    CHECK(read("[1, 2,]") == PresetResult::NotAPreset);
+    CHECK(read(R"({"format": "other", "version": 1})") == PresetResult::NotAPreset);
+    CHECK(read(R"({"format": "polysub-patch"})") == PresetResult::NotAPreset);
+    CHECK(read(R"({"format": "polysub-patch", "version": 2})") == PresetResult::Newer);
+    CHECK(read("{\"format\": \"polysub-patch\", \"version\": 1, \"x\": \"\xff\"}") == PresetResult::NotAPreset);
+    CHECK(p.sound.positions == before);
+}
+
+TEST_CASE("AC-F13.1 a written preset gives every position within 1e-6")
+{
+    Random random;
+    random.seed(5, 0, 0);
+    for (int round = 0; round < 40; ++round)
+    {
+        Patch p, q;
+        for (int i = 0; i < numParams; ++i)
+        {
+            const auto x = static_cast<double>(random.next() % 1048577) / 1048576.0;
+            p.sound.positions[static_cast<size_t>(i)] = paramInfo(i).hosted(round % 4 == 0 ? x * x * x * x * x : x);
+        }
+        p.name = "Quote \" and \\ and \xe2\x82\xac";
+        p.sound.chords[1] = makeChord({ 1, 2, 24 });
+        REQUIRE(readPreset(writePreset(p), q) == PresetResult::Loaded);
+        CHECK(q.name == p.name);
+        CHECK(q.sound.chords == p.sound.chords);
+        double worst = 0;
+        for (size_t i = 0; i < static_cast<size_t>(numParams); ++i)
+            worst = std::max(worst, std::abs(q.sound.positions[i] - p.sound.positions[i]));
+        CHECK(worst <= 1.0e-6);
+    }
+}
+
+TEST_CASE("AC-D1.3 texts of a patch and file names")
+{
+    CHECK(cleanText(std::string(33, 'x'), 32) == std::string(32, 'x'));
+    std::string accents;
+    for (int i = 0; i < 40; ++i)
+        accents += "\xc3\xa9";
+    CHECK(cleanText(accents, 32).size() == 64);
+    CHECK(cleanText("  a\nb  ", 32) == "a b");
+    CHECK(cleanText("   ", 32).empty());
+    CHECK(presetFileName("A/B: \"C\"?") == "A_B_ _C__.polysub");
+    CHECK(presetFileName("Dots.. .") == "Dots.polysub");
+    CHECK(presetFileName("con") == "_con.polysub");
+    CHECK(presetFileName("Lpt1") == "_Lpt1.polysub");
+    CHECK(presetFileName("COM0") == "COM0.polysub");
+    CHECK(presetFileName("...") == "_.polysub");
+}

@@ -91,7 +91,7 @@ public:
 
     /** Applies settings at once; a new oversampling factor frees all voices. */
     void setSettings(const EngineSettings& newSettings);
-    void setChord(int layer, const Chord& chord) { layers[static_cast<size_t>(layer)].chord = chord; }
+    void setChord(int layer, const Chord& chord);
     /** Loads a patch as in F-2: fade, all voices free, lines clear, then the new values. */
     void loadPatch(const EnginePatch& patch);
     /** Takes effect at the next control step. */

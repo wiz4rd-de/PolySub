@@ -511,6 +511,14 @@ double ParamInfo::positionOfIndex(int index) const
     return n > 1 ? static_cast<double>(std::clamp(index, 0, n - 1)) / (n - 1) : 0.0;
 }
 
+double ParamInfo::hosted(double x) const
+{
+    if (isDiscrete())
+        return positionOfIndex(indexAt(x));
+    constexpr double steps = 1048576.0;
+    return std::round(std::clamp(x, 0.0, 1.0) * steps) / steps;
+}
+
 double ParamInfo::valueAt(double x) const
 {
     x = std::clamp(x, 0.0, 1.0);

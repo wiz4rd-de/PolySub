@@ -15,7 +15,9 @@ std::string fixed(double v, int decimals)
 {
     char text[64];
     std::snprintf(text, sizeof(text), "%.*f", decimals, v);
-    return text;
+    std::string s = text;
+    std::replace(s.begin(), s.end(), ',', '.'); // decimal comma of the C locale
+    return s;
 }
 
 double curveValue(const ParamInfo& info, double position, const PositionSource& all)

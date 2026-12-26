@@ -324,9 +324,9 @@ TEST_CASE("AC-C3.1 soft takeover")
         r.step();
     };
     send(20);
-    CHECK(position() == 0.8);
+    CHECK(position() == Approx(0.8).margin(1e-6));
     send(40);
-    CHECK(position() == 0.8);
+    CHECK(position() == Approx(0.8).margin(1e-6));
     send(105);
     CHECK(position() == Approx(105 / 127.0));
     send(110);
@@ -334,7 +334,7 @@ TEST_CASE("AC-C3.1 soft takeover")
     r.pos("a.flt.reso", 0.2); // changed by something else: the controller has to pass again
     r.step();
     send(100);
-    CHECK(position() == 0.2);
+    CHECK(position() == Approx(0.2).margin(1e-6));
     send(10);
     CHECK(position() == Approx(10 / 127.0));
 }

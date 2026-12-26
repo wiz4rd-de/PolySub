@@ -569,8 +569,8 @@ TEST_CASE("AC-E18.2 resonators")
           {
               const auto& f = r.layer().effects.resonatorFrequency;
               const double one = std::log2(f[0] / 300), two = std::log2(f[1] / 1000), three = std::log2(f[2] / 3000);
-              CHECK(one == Approx(-two).margin(1e-6));
-              CHECK(one == Approx(three).margin(1e-6));
+              CHECK(one == Approx(-two).margin(1e-5));
+              CHECK(one == Approx(three).margin(1e-5));
               moved = moved || one > 0.98;
           });
     CHECK(moved);
@@ -890,7 +890,7 @@ TEST_CASE("AC-E21.1 the eight macros")
             r.on(60);
             const double value = read(r);
             for (int i = 0; i < 2 * lp::count; ++i)
-                if (r.engine->position(i) != before[static_cast<size_t>(i)])
+                if (r.engine->position(i) != paramInfo(i).hosted(before[static_cast<size_t>(i)]))
                     FAIL("a macro moved " << paramInfo(i).id);
             return value;
         };
