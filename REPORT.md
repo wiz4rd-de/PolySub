@@ -53,15 +53,16 @@ file covers which criteria.
 
 Load of one core at 48 kHz, 2× oversampling and blocks of 256 samples, over 20 s, best of three runs.
 
-| Benchmark | Limit | GitHub runner, Ubuntu 24.04 | Build machine, Intel Xeon |
+| Benchmark | Limit | GitHub runners, Ubuntu 24.04 | Build machine, Intel Xeon |
 | --- | --- | --- | --- |
-| Full load, highest of the nine characters | 30 % | 16.1 % (P6) | 17.9 % (P6) |
-| Full load, lowest of the nine characters | | 11.8 % (CS) | 13.2 % (CS) |
-| Eight voices | 8 % | 2.8 % | 3.2 % |
-| Idle | 1 % | 0.03 % | 0.04 % |
+| Full load, highest of the nine characters | 30 % | 16.1 to 26.2 % | 17.9 % (P6) |
+| Full load, lowest of the nine characters | | 11.6 to 19.8 % (CS) | 13.2 % (CS) |
+| Eight voices | 8 % | 2.7 to 4.5 % | 3.2 % |
+| Idle | 1 % | 0.03 to 0.05 % | 0.04 % |
 
-Neither machine is the Core i7-4770 from 2013 that the limits are meant for. It is probably slower per core
-than both, so the full load can come close to the limit there. The other two benchmarks have a wide margin.
+The runs on GitHub differ because each run gets another machine; the engine was the same. None of these machines
+is the Core i7-4770 from 2013 that the limits are meant for. If it is slower per core than the slowest of them,
+the full load can exceed 30 % there. The other two benchmarks have a wide margin.
 
 Other limits of §9.1, measured on the build machine with a virtual screen:
 
