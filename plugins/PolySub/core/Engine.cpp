@@ -5,6 +5,13 @@
 namespace polysub
 {
 
+namespace
+{
+/** Hosts keep parameters in single precision. The engine uses the same number whatever way a position
+    takes, so that a restored state renders the same samples (R-P2). */
+double asHosted(double position) { return static_cast<double>(static_cast<float>(position)); }
+} // namespace
+
 bool isReservedController(int number)
 {
     return number == 0 || number == 1 || number == 4 || number == 11 || number == 32 || number == 64 || number >= 120;
@@ -120,6 +127,8 @@ void Engine::setSettings(const EngineSettings& s)
 void Engine::loadPatch(const EnginePatch& patch)
 {
     incoming = patch;
+    for (auto& x : incoming.positions)
+        x = asHosted(x);
     loading = true;
     // Changes that were waiting belong to the old sound.
     numQueued = 0;
@@ -194,6 +203,7 @@ void Engine::setParameter(int index, double position)
 void Engine::applyParameter(int index, double position, bool byController)
 {
     const auto k = static_cast<size_t>(index);
+    position = asHosted(position);
     if (position == positions[k])
         return;
     positions[k] = position;
@@ -527,7 +537,7 @@ void Engine::mappedController(int number, int value)
     if (settings.softTakeover && !ccEngaged[n])
     {
         const double current = positions[static_cast<size_t>(index)];
-        const bool passed = std::abs(position - current) < 1.0e-9 || (last >= 0 && (last - current) * (position - current) <= 0);
+        const bool passed = std::abs(position - current) < 1.0e-6 || (last >= 0 && (last - current) * (position - current) <= 0);
         if (!passed)
             return;
     }

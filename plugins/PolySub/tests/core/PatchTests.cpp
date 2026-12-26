@@ -1,0 +1,255 @@
+// AC-P3.1 (contents), AC-X2: the factory bank and the signature checks of Appendix A; value texts.
+
+#include "Patch.h"
+#include "Rig.h"
+
+using namespace polysub;
+using namespace polysub::test;
+
+namespace
+{
+struct Positions : PositionSource
+{
+    explicit Positions(const EnginePatch& p) : patch(p) {}
+    double position(int i) const override { return patch.positions[static_cast<size_t>(i)]; }
+    EnginePatch patch;
+};
+
+double valueOf(const Patch& p, const std::string& id)
+{
+    return Positions(p.sound).value(idOf(id));
+}
+
+/** Level of the output without any oscillator, two seconds after a key press. */
+double howl(const Patch& p, double reso)
+{
+    Rig r;
+    r.patch = p.sound;
+    for (const char* id : { "osc1.level", "osc2.level", "osc3.level", "sub.level", "noise.level" })
+        r.set(std::string("a.") + id, 0).set(std::string("b.") + id, 0);
+    r.set("a.flt.reso", reso).set("b.flt.reso", reso).set("a.fx1.type", 0).set("a.env2.sustain", 1).start();
+    r.on(60);
+    auto& t = r.tap();
+    r.run(3);
+    return decibels(peak(t.filter, t.filter.size() - 48000));
+}
+
+double sideBySide(const Patch& p)
+{
+    Rig r;
+    r.patch = p.sound;
+    r.start();
+    r.on(48);
+    r.on(55);
+    r.run(3);
+    return correlation(r.left, r.right, 4800);
+}
+} // namespace
+
+TEST_CASE("AC-P3.1 the factory bank holds the sixteen presets")
+{
+    const char* names[16] = { "Init",    "J8 Pure", "J6 Pure", "P5 Pure",      "OB Pure",  "M12 Pure",
+                              "CS Pure", "MM Pure", "P6 Pure", "PS Pure",      "Juno into OB", "Twin DCO",
+                              "Three makers", "Moog ensemble", "Prophet sync delay", "PS resonator pad" };
+    const char* categories[16] = { "Other", "Brass", "Pad",   "Keys", "Brass",   "Pad",  "Strings", "Bass",
+                                   "Strings", "Organ", "Pad", "Keys", "Lead", "Strings", "Lead", "Pad" };
+    REQUIRE(factoryBank().size() == 16);
+    for (size_t i = 0; i < 16; ++i)
+    {
+        const auto& p = factoryBank()[i];
+        CHECK(p.name == names[i]);
+        CHECK(p.category == categories[i]);
+        CHECK(p.author == "PolySub");
+        CHECK(p.comment.empty());
+    }
+    CHECK(factoryBank()[0].sound.positions == EnginePatch::init().positions);
+    const auto value = [](int preset, const char* id) { return valueOf(factoryBank()[static_cast<size_t>(preset)], id); };
+    CHECK(value(1, "a.flt.cutoff") == Approx(800));
+    CHECK(value(2, "a.env2.sustain") == Approx(0.6));
+    CHECK(value(3, "a.osc2.fine") == Approx(8));
+    CHECK(value(6, "b.layer.detune") == Approx(8));
+    CHECK(value(6, "a.layer.detune") == Approx(0));
+    CHECK(value(7, "a.osc3.fine") == Approx(-7));
+    CHECK(value(9, "a.res.depth") == Approx(0.3));
+    CHECK(value(10, "a.env1.style") == 5);
+    CHECK(value(13, "a.fx1.type") == static_cast<double>(FxP6Ensemble));
+    CHECK(value(14, "a.xmod.envAmt") == Approx(0.4));
+    CHECK(value(15, "a.env2.release") == Approx(0.55));
+}
+
+TEST_CASE("AC-X2.1 the recipes carry their style and pass their signature checks")
+{
+    for (int s = 0; s < numStyles; ++s)
+    {
+        const auto& p = recipe(s);
+        const Positions all(p.sound);
+        const auto e = styleEffects(s);
+        CAPTURE(p.name);
+        CHECK(commonStyle(all, 0) == s);
+        CHECK(characterSummary(p.sound) == "all " + styleLabels()[static_cast<size_t>(s)]);
+        CHECK(valueOf(p, "a.ring.on") == (e.ring ? 1 : 0));
+        CHECK(valueOf(p, "a.res.on") == (e.resonators ? 1 : 0));
+        CHECK(valueOf(p, "a.fx1.type") == e.fx1);
+        CHECK(valueOf(p, "a.fx2.type") == e.fx2);
+        CHECK(valueOf(p, "a.dly.on") == 0);
+    }
+    const auto count = [](Style s) { return valueOf(recipe(static_cast<int>(s)), "a.voice.count"); };
+    const auto& j8 = recipe(0);
+    CHECK(valueOf(j8, "a.osc2.fine") - valueOf(j8, "a.osc1.fine") == Approx(6));
+    CHECK(howl(j8, 1) < -80);
+
+    const auto& j6 = recipe(1);
+    CHECK(valueOf(j6, "a.osc2.level") == 0);
+    CHECK(valueOf(j6, "a.osc3.level") == 0);
+    {
+        Rig r;
+        r.patch = j6.sound;
+        r.set("a.voice.variation", 100).start();
+        for (int i = 0; i < 6; ++i)
+            r.on(60);
+        r.on(64);
+        r.run(0.1);
+        CHECK(cents(r.voice(0).frequency[0], 440 * std::exp2(-0.75)) == Approx(0).margin(1e-6));
+    }
+    CHECK(sideBySide(j6) < 0.9);
+    CHECK(howl(j6, 1) > -50);
+
+    CHECK(count(Style::P5) == 5);
+    CHECK(howl(recipe(2), 0.75) > -50);
+    CHECK(howl(recipe(2), 0.6) < -80);
+
+    const auto& ob = recipe(3);
+    CHECK(resolveFilter(3, static_cast<int>(valueOf(ob, "a.flt.mode"))).core == FilterCore::Svf);
+    {
+        Rig r;
+        r.patch = ob.sound;
+        r.start();
+        for (int i = 0; i < 8; ++i)
+            r.on(48 + i);
+        r.run(0.3);
+        std::vector<double> positions;
+        for (int v = 0; v < 8; ++v)
+            positions.push_back(static_cast<double>(r.voice(v).last[ChLeft] / r.voice(v).last[ChRight]));
+        std::sort(positions.begin(), positions.end());
+        for (size_t i = 1; i < 8; ++i)
+            CHECK(positions[i] > positions[i - 1] * 1.01);
+        double levels[2];
+        for (int i = 0; i < 2; ++i)
+        {
+            Rig one;
+            one.patch = ob.sound;
+            one.set("a.flt.reso", i == 0 ? 0 : 0.8).start();
+            one.on(48);
+            one.run(1);
+            levels[i] = rms(one.left);
+        }
+        CHECK(levels[1] > levels[0]);
+    }
+
+    CHECK(count(Style::M12) == 12);
+    CHECK(envAttackTarget(4) == 0);
+    int used = 0;
+    for (int n = 0; n < numSlots; ++n)
+        used += Positions(recipe(4).sound).choice(lp::mx(n, lp::SlotSrc)) != 0 ? 1 : 0;
+    CHECK(used == 4);
+
+    {
+        Rig r;
+        r.patch = recipe(5).sound;
+        r.set("a.voice.variation", 0).set("b.voice.variation", 0).start();
+        r.on(60);
+        r.run(0.02);
+        CHECK(r.layer(0).numSounding() == 1);
+        CHECK(r.layer(1).numSounding() == 1);
+        CHECK(cents(r.voice(0, 1).frequency[0], r.voice(0, 0).frequency[0]) == Approx(8).margin(0.01));
+        const double fc = r.voice().fc, fh = r.voice().fh;
+        r.run(0.05);
+        CHECK(r.voice().fc / fc == Approx(r.voice().fh / fh).epsilon(0.001));
+        CHECK(std::abs(std::log2(r.voice().fc / fc)) > 0.1); // the envelope moves both
+        r.on(64);
+        r.run(1);
+        const double low = r.voice(0).fc, high = r.voice(1).fc;
+        r.send({ .kind = Event::Kind::PolyPressure, .a = 64, .b = 127 });
+        r.run(0.1);
+        CHECK(r.voice(0).fc == Approx(low).epsilon(0.01));
+        CHECK(r.voice(1).fc == Approx(2 * high).epsilon(0.02));
+    }
+    CHECK(howl(recipe(5), 1) < -80);
+
+    CHECK(count(Style::MM) == 6);
+    {
+        Rig r;
+        r.patch = recipe(6).sound;
+        r.start();
+        r.on(48);
+        auto& t = r.tap();
+        r.run(3);
+        CHECK(peak(t.highpass) > 2.0);
+        for (int o = 0; o < 3; ++o)
+            CHECK(peak(t.osc[o]) > 0.9);
+    }
+
+    CHECK(valueOf(recipe(7), "a.osc2.level") + valueOf(recipe(7), "a.osc3.level") == 0);
+    CHECK(sideBySide(recipe(7)) < 0.9);
+    CHECK(howl(recipe(7), 1) > -50);
+
+    CHECK(count(Style::PS) == 16);
+    CHECK(howl(recipe(8), 1) < -80);
+}
+
+TEST_CASE("AC-X2.2 the J8 recipe with all characters set to J6")
+{
+    auto p = recipe(0);
+    forAllStyles(0, static_cast<int>(Style::J6), [&](int i, double x) { p.sound.positions[static_cast<size_t>(i)] = x; });
+    p.set("a.osc2.level", 0);
+    CHECK(howl(p, 1) > -50);
+    CHECK(howl(recipe(0), 1) < -80);
+    CHECK(valueOf(p, "a.fx1.type") == static_cast<double>(FxJ6Chorus1));
+    CHECK(oscStyle(static_cast<int>(valueOf(p, "a.osc1.style"))).spread == 0);
+}
+
+TEST_CASE("R-U4 value texts and typed values")
+{
+    Positions all(EnginePatch::init());
+    const auto text = [&](const char* id, double x) { return valueText(idOf(id), x, all); };
+    const auto choose = [&](const char* id, double v)
+    { all.patch.positions[static_cast<size_t>(idOf(id))] = paramInfo(idOf(id)).positionOf(v); };
+    CHECK(text("a.env1.attack", 0.5) == "77.5 ms");
+    CHECK(text("a.env1.attack", 1) == "6.00 s");
+    choose("a.env1.style", 5);
+    CHECK(text("a.env1.attack", 0.5) == "31.6 ms");
+    CHECK(text("a.flt.cutoff", 0.5) == "632 Hz");
+    CHECK(text("a.flt.cutoff", 1) == "20.0 kHz");
+    CHECK(text("a.osc.lfoDepth", 0.5) == "1.50 st");
+    CHECK(text("a.osc.lfoDepth", 0.3) == "32.4 cents");
+    choose("a.osc.lfoCurve", 2);
+    CHECK(text("a.osc.lfoDepth", 0.5) == "3.00 st");
+    CHECK(text("a.osc1.fine", 0.75) == "+25.0 cents");
+    CHECK(text("a.osc1.fine", 0.5) == "0.00 cents");
+    CHECK(text("p.split", 60 / 127.0) == "C4");
+    CHECK(text("a.fx1.speed", 0.5) == "50.0 %");
+    choose("a.fx1.type", FxCsChorus);
+    CHECK(text("a.fx1.speed", 0.5) == "0.67 Hz");
+    CHECK(text("a.osc1.feet", 0.5) == "8\xe2\x80\xb2");
+
+    const auto parse = [&](const char* id, const char* typed) { return parseValue(idOf(id), typed, all); };
+    CHECK(paramInfo(idOf("a.flt.cutoff")).valueAt(*parse("a.flt.cutoff", "440 Hz")) == Approx(440));
+    CHECK(paramInfo(idOf("a.flt.cutoff")).valueAt(*parse("a.flt.cutoff", "1,5 kHz")) == Approx(1500));
+    CHECK_FALSE(parse("a.flt.cutoff", "loud").has_value());
+    CHECK_FALSE(parse("a.flt.cutoff", "3 dB").has_value());
+    CHECK(fxRateHz(FxCsChorus, *parse("a.fx1.speed", "2 Hz")) == Approx(2));
+    CHECK(*parse("a.osc.lfoDepth", "3 st") == Approx(0.5));
+    CHECK(paramInfo(idOf("p.split")).valueAt(*parse("p.split", "F#3")) == 54);
+    // Every text that the interface shows can be typed again.
+    for (int i = 0; i < numParams; ++i)
+        for (const double x : { 0.0, 0.2, 0.5, 0.8, 1.0 })
+        {
+            all.patch.positions[static_cast<size_t>(i)] = x;
+            const auto shown = valueText(i, x, all);
+            const auto back = parseValue(i, shown, all);
+            CAPTURE(paramInfo(i).id, x, shown);
+            REQUIRE(back.has_value());
+            CHECK(valueText(i, *back, all) == shown);
+            all.patch.positions[static_cast<size_t>(i)] = paramInfo(i).defaultPosition;
+        }
+}

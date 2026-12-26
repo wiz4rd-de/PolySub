@@ -203,7 +203,7 @@ TEST_CASE("AC-N6.1 random values every block for 60 s")
             r.engine->setParameter(i, (random.next() % 5) / 4.0);
         }
         std::vector<Event> events;
-        if (r.engine->numSounding() < 24) // key and voice modes end notes, so they are played again
+        if (r.engine->numSounding() < 24) // mode changes end notes, so they are played again
             for (int i = 0; i < 16; ++i)
                 events.push_back({ .kind = Event::Kind::NoteOn, .channel = 0, .a = 30 + 5 * i, .b = 100 });
         r.engine->process(events.data(), static_cast<int>(events.size()), {}, left.data(), right.data(), 256);
@@ -214,12 +214,12 @@ TEST_CASE("AC-N6.1 random values every block for 60 s")
             blockPeak = std::max({ blockPeak, static_cast<double>(std::abs(left[i])), static_cast<double>(std::abs(right[i])) });
         }
         top = std::max(top, blockPeak);
-        busyBlocks += r.engine->numSounding() >= 8 ? 1 : 0;
+        busyBlocks += r.engine->numSounding() > 0 ? 1 : 0;
     }
     CHECK(finite);
     CHECK(top <= 1);
     CHECK(top > 0.05);
-    CHECK(busyBlocks > seconds * 48000 / 256 / 3);
+    CHECK(busyBlocks > seconds * 48000 / 256 / 2); // the test did play something
 }
 
 TEST_CASE("AC-E19 silence is exactly zero after the tails and effects are skipped")

@@ -8,12 +8,16 @@ add_library(polysub_core STATIC
     core/Effects.h
     core/Engine.cpp
     core/Engine.h
+    core/Format.cpp
+    core/Format.h
     core/Layer.cpp
     core/Layer.h
     core/MathUtil.h
     core/Modulators.h
     core/Params.cpp
     core/Params.h
+    core/Patch.cpp
+    core/Patch.h
     core/Simd.h
     core/Styles.cpp
     core/Styles.h
@@ -38,6 +42,7 @@ if(TEMPLATE_BUILD_TESTS)
         tests/core/FilterTests.cpp
         tests/core/ModulatorTests.cpp
         tests/core/OscillatorTests.cpp
+        tests/core/PatchTests.cpp
         tests/core/Rig.h
         tests/core/StyleTests.cpp
         tests/core/VoiceTests.cpp)
