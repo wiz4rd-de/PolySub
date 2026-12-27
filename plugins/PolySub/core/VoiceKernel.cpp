@@ -208,6 +208,41 @@ I4 nextRandom(I4& state)
 /** Uniform -1..1 */
 F4 toBipolar(I4 r) { return toFloatSigned(r ^ I4(0x80000000u)) * F4(toHalfCycles); }
 
+/** Low-pass in front of Core A: passes 20 kHz within 0.05 dB, 60 dB down from 28 kHz at
+    fo = 96 kHz. The saturation turns
+    everything it is fed into new overtones; what lies above the hearing range would fold back into it. An
+    elliptic filter of the sixth order, frequencies relative to the edge of the pass band. */
+void runBandLimit(float edge, Lanes& v, F4* x, int n)
+{
+    struct Section
+    {
+        float frequency, damping, highShare; ///< y = lp + highShare * hp
+    };
+    static constexpr Section sections[numBandSections] = {
+        { 0.651752f, 1.682953f, 0.013466f },
+        { 0.918510f, 0.702193f, 0.180011f },
+        { 1.072131f, 0.179822f, 0.414903f },
+    };
+    for (int k = 0; k < numBandSections; ++k)
+    {
+        F4 s1 = v.f[VoiceDsp::FsBand + 2 * k], s2 = v.f[VoiceDsp::FsBand + 2 * k + 1];
+        const float gain = edge * sections[k].frequency;
+        const F4 g(gain), a(sections[k].damping + gain), high(sections[k].highShare);
+        const F4 h(1.0f / (1.0f + gain * (sections[k].damping + gain)));
+        for (int i = 0; i < n; ++i)
+        {
+            const F4 hp = (x[i] - a * s1 - s2) * h;
+            const F4 v1 = g * hp, bp = v1 + s1;
+            s1 = bp + v1;
+            const F4 v2 = g * bp, lp = v2 + s2;
+            s2 = lp + v2;
+            x[i] = lp + high * hp;
+        }
+        v.f[VoiceDsp::FsBand + 2 * k] = s1;
+        v.f[VoiceDsp::FsBand + 2 * k + 1] = s2;
+    }
+}
+
 constexpr float stateLimit = 64.0f;
 /** Uniform noise of this amplitude has an RMS of 1e-5. */
 constexpr float noiseFloor = 1.7320508e-5f;
@@ -781,6 +816,8 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
         for (int i = 0; i < n; ++i)
             g[i] = gf += step[ChG];
     }
+    if (p.core == FilterCore::Ota || p.core == FilterCore::Ladder)
+        runBandLimit(p.bandG, v, mix, n);
     {
         I4 floorState = v.u[VoiceDsp::UsFloor];
         for (int i = 0; i < n; ++i)
