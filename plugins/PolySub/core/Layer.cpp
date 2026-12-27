@@ -15,6 +15,7 @@ constexpr double dampSeconds = 0.02;
 constexpr double coreFadeSeconds = 0.005;
 constexpr double driftSegment = 2.0;
 constexpr double fcLowest = 16.0, fcHighest = 30000.0;
+constexpr double bandLimit = 20000.0; ///< in front of Core A (R-E9)
 
 constexpr double feetSemitones[5] = { -24, -12, 0, 12, 24 };
 
@@ -138,6 +139,7 @@ void Layer::setOversampling(int oversampling)
     kernel.oversampling = os;
     const double g = std::tan(pi * 5.0 / fo);
     kernel.dcCoefficient = static_cast<float>(g / (1.0 + g));
+    kernel.bandG = static_cast<float>(std::tan(pi * bandLimit / fo));
     kernel.logFcMin = static_cast<float>(std::log2(fcLowest / fo));
     kernel.logFhMin = static_cast<float>(std::log2(5.0 / fo));
 

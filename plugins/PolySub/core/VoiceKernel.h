@@ -44,6 +44,7 @@ enum Channel
 using Channels = std::array<float, numChannels>;
 
 inline constexpr int numPinkSections = 6;
+inline constexpr int numBandSections = 3;
 
 /** State of one voice in the kernel. `f` and `u` are moved to and from SIMD lanes as a block. */
 struct VoiceDsp
@@ -61,7 +62,8 @@ struct VoiceDsp
         FsDc,
         FsHpf1,
         FsHpf2,
-        FsS1, ///< filter states
+        FsBand, ///< band limit in front of Core A, two states per section
+        FsS1 = FsBand + 2 * numBandSections, ///< filter states
         FsS2,
         FsS3,
         FsS4,
@@ -96,7 +98,7 @@ struct VoiceDsp
     }
     void clearCore()
     {
-        for (int i = FsS1; i <= FsY4; ++i)
+        for (int i = FsBand; i <= FsY4; ++i)
             f[i] = 0;
     }
     void clearBlep()
@@ -162,6 +164,7 @@ struct KernelParams
 
     FilterCore core = FilterCore::Ota;
     float vs = 1, vf = 1, compensation = 0;
+    float bandG = 0; ///< tan(pi f / fo) of the band limit in front of Core A
     int svfMode = 0; ///< FilterMode of Core B
     std::array<float, 5> weights {};
     float logFcMin = -20, logFcMax = -1, logFhMin = -20;

@@ -611,7 +611,7 @@ Symbols used throughout: `fs` host sample rate; `OS` oversampling factor (2 or 4
 - **Latency** is the decimator's group delay in host samples, padded to a whole number, plus the delay of the limiter (R-E19). It is reported to the host. Changing the oversampling setting stops all voices and reports the new latency.
 - **Determinism:** the same build renders the same MIDI, parameter and settings input to the same samples on every run.
 
-**R-E2 Levels.** Every oscillator waveform spans ±1.0. The voice output factor is 0.25 (R-E10). With the Init patch, one note at velocity 127 peaks at −18.9 dBFS ± 0.5 dB on each side (0.64 × 0.25 × 0.707 = 0.113; the last factor is the centre position of the pan law). Peaks above −0.3 dBFS are turned down by the limiter (R-E19); a lower patch volume keeps the limiter out of the sound.
+**R-E2 Levels.** Every oscillator waveform spans ±1.0. The voice output factor is 0.25 (R-E10). With the Init patch, one note at velocity 127 has a nominal peak of −18.9 dBFS on each side (0.64 × 0.25 × 0.707 = 0.113; the last factor is the centre position of the pan law) and an RMS of −23.8 dBFS ± 0.2 dB. The band limit of R-E9 makes the corner of a bright sawtooth overshoot: note 60 peaks at −18.2 dBFS ± 0.5 dB, other notes up to 2 dB above the nominal peak. The loudness does not change. Peaks above −0.3 dBFS are turned down by the limiter (R-E19); a lower patch volume keeps the limiter out of the sound.
 
 **R-E3 Pitch.** For oscillator n of a voice, in semitones:
 
@@ -713,10 +713,12 @@ Resonance position: `r = clamp(flt.reso + matrix Resonance + 0.5·m2, 0, 1)`, m2
   - OTA form: `yi' = ω·Vs·tanh((y(i−1) − yi)/Vs)`. Ladder form: `yi' = ω·Vs·(tanh(y(i−1)/Vs) − tanh(yi/Vs))`.
   - `y0 = g_in·x − k·Vf·tanh(y4/Vf)`, `g_in = 1 + c·k`.
   - Output `y = Σ a_i·y_i` with the mode's coefficients below.
+  - Band limit (D): for this core x first passes an elliptic low-pass of the sixth order at `fo`: flat within 0.1 dB up to 20 kHz, 60 dB down from 28 kHz at `fo` = 96 kHz. The saturation turns everything it is fed into new overtones, and what lies above the hearing range would fold back into it. The low-pass stands in front of the feedback loop, so cutoff, resonance and self-oscillation are not affected.
   - Small-signal response, with `X = 1/(1 + s)`, s = jf/fc: `H = g_in · Σ a_i·X^i / (1 + k·X^4)`. It self-oscillates at fc when k ≥ 4.
 - **Core B, two-pole state-variable:** `hp = x − bp/Q − (bp − Vs·tanh(bp/Vs)) − lp`, `bp' = ω·hp`, `lp' = ω·bp`. The bracket is 0 for small signals and adds damping above Vs, so the resonance peak is limited for loud inputs. (A saturated damping term in its place would take the damping away when it is needed: the filter would grow without limit.) Outputs: LP2 = lp, HP2 = hp, BP2 = bp/Q, Notch = lp + hp. It does not self-oscillate.
 - **Core C, Sallen-Key low-pass:** `y1' = ω·(x + K·Vs·tanh((y1 − y2)/Vs) − y1)`, `y2' = ω·(y1 − y2)`, output y2. Small-signal: `H = 1/(s² + (2 − K)·s + 1)`.
 - White noise with an RMS of 10⁻⁵ from the voice's own generator (R-E20) is added to x in every core, so that a self-oscillating filter starts without an input signal.
+- **Aliasing of Core A** (LP4, 48 kHz): for one sawtooth at notes 60, 84 and 96 with the cutoff at 2 and 20 kHz and r = 0.3, every alias component below 20 kHz is at least 60 dB below the fundamental at OS = 2 and at least 85 dB at OS = 4. For three sawtooths at full level with fc = 12 kHz and r = 0.65 the limits are 45 and 75 dB.
 - All cores are solved as zero-delay-feedback systems at `fo` (§14 gives the latitude for the solver). The stated small-signal responses hold for inputs of 0.01 peak within ±0.5 dB from 20 Hz to `fo`/24 and within ±1.5 dB up to `fo`/12 (4 and 8 kHz at `fo` = 96 kHz); above that the frequency warping of the discrete filter is accepted. Where the formula gives less than −50 dB, the result only has to be below −45 dB.
 
 *Modes of Core A* (derived from the pole-mixing network of the Matrix-12, SM Xpander p.26–27: the output is a weighted sum of the input node and the four section outputs, which gives fifteen responses from one four-pole filter; the weights are D, computed from the transfer functions):
@@ -1270,7 +1272,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E1.2 | Given the same input, when it is rendered twice in new instances, then the renders are identical sample for sample |
 | AC-E1.3 | Given oversampling 2× and 4×, when the latency is read, then it equals the decimator's group delay plus the 1 ms of the limiter, and a change of the setting frees all voices |
 | AC-E1.4 | Given `flt.cutoff` jumping from 200 Hz to 5 kHz, when fc is read per control step, then it reaches 63 % of the way after 5 ms ± 1 ms |
-| AC-E2.1 | Given the Init patch, when one note is held, then the peak of each output channel is −18.9 dBFS ± 0.5 dB |
+| AC-E2.1 | Given the Init patch, when one note is held, at note 60, then each output channel has an RMS of −23.8 dBFS ± 0.2 dB and a peak of −18.2 dBFS ± 0.5 dB |
 | AC-E3.1 | Given notes 21, 60 and 108, each `feet`, `semi` −12/0/+12, `fine` ±100 cents, `layer.transpose` ±24, `layer.detune` ±100 cents, master tune ±100 cents and `p.scale` of the note's pitch class ±100 cents, one at a time, then the measured frequency is within ±0.2 cents of R-E3 |
 | AC-E3.2 | Given `bend.up` 7 and `bend.down` 12, when bend is +1 and −1, then the pitch moves +7 and −12 semitones ± 1 cent; with `osc2.bendSw` off Oscillator 2 does not move |
 | AC-E3.3 | Given `osc2.kbd` off and `osc2.low` on at 8′, then Oscillator 2 runs at 2.04 Hz ± 1 % for every key |
@@ -1296,6 +1298,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E9.5 | Given a held note with `flt.cutoff` 500 Hz, when the style changes from J8 to CS, then the voice output falls to 0 and returns within 10 ms ± one control step, and no two successive output samples differ by more than 0.05; when it changes from J8 to P5, there is no fade and the filter state is continuous |
 | AC-E9.6 | Given style OB and a 110 Hz sawtooth with fc = 2 kHz: in LP2 the output RMS at r = 0.8 is higher than at r = 0; in LP4 it is lower. Given style MM, fc = 5 kHz, r = 0 and a 110 Hz sine injected at the filter input, the total harmonic distortion at the filter output exceeds 5 % for an amplitude of 3 and is below 0.5 % for an amplitude of 0.05 |
 | AC-E9.7 | Given each style, then the original and the additional modes together are exactly the modes it plays without a fallback, each once and in the order of the table; the original modes are those of "Modes per style" |
+| AC-E9.8 | Given J8, J6, P5, OB, M12, MM and P6 in LP4, then the aliasing limits of R-E9 hold; given M12 in HP1 with fc = 20 Hz at 44.1 to 192 kHz, then a small sine from 500 Hz to 19.9 kHz passes within ±0.1 dB and one of 34 kHz is at least 55 dB down |
 | AC-E10.1 | Given `amp.velAmt` 0.5 and velocity 64 (Linear curve), then the gain factor is 0.752 ± 0.002; given `amp.lfoDepth` at depth 0.5, the level swings between 0.5 and 1; `kbd.levelHigh` +1 at note 96 gives +12 dB ± 0.1; `press.level` 1 without pressure gives −12 dB ± 0.1 |
 | AC-E10.2 | Given `amp.pan` −1, 0, +1, then left/right gains are (1, 0), (0.707, 0.707), (0, 1) ± 0.001; with `amp.spread` 1 voices 0 and 1 sit at −1/8 and +1/8 |
 | AC-E10.3 | Given `amp.sine` at 1 and the filter closed (cutoff 20 Hz, all levels 0), then the output is a sine at Oscillator 1's pitch; given `amp.envMode` Gate, the level rises and falls in 2 ms ramps |
