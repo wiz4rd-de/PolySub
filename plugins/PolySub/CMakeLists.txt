@@ -14,6 +14,7 @@ add_library(polysub_core STATIC
     core/Json.h
     core/Layer.cpp
     core/Layer.h
+    core/Limiter.h
     core/MathUtil.h
     core/Modulators.h
     core/Params.cpp

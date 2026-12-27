@@ -6,7 +6,7 @@ the simplest behaviour that fits the spec where the spec leaves room.
 ## Engine
 
 1. **Order of the parameters inside a layer** (§4.2). The tables list rows such as `osc{n}.style` once per n. They are ordered instance by instance: everything of Oscillator 1, then 2, then 3; the same for envelopes, LFOs, ramps, tracking generators, slots and effect slots. `osc2/3.kbd` and `.low` stand at the end of their oscillator. Reason: hosts then show the controls of one stage together.
-2. **Latency** (R-E1): 16 samples at 2×, 19 at 4×. The decimators are half-band filters with 63 taps (and 27 taps for the first stage at 4×), attenuation 96 dB.
+2. **Latency** (R-E1): 16 samples at 2×, 19 at 4×, plus 1 ms for the limiter (48 samples at 48 kHz). The decimators are half-band filters with 63 taps (and 27 taps for the first stage at 4×), attenuation 96 dB.
 3. **Band-limiting** (R-E4): polynomial corrections (polyBLEP and polyBLAMP with four points) with two oversampled samples of delay inside the voice.
 4. **A key press in Single trigger while the envelope is releasing** (R-E11): it starts the envelope although the voice is not free, because the note would otherwise be silent.
 5. **"Held" includes keys whose key-up is deferred** by the pedal or Hold (R-E15, R-A1), for the Single condition, Damp, Legato and Latch.
@@ -71,3 +71,9 @@ the simplest behaviour that fits the spec where the spec leaves room.
 46. **Keys and mouse wheel on the mode list** (§5.3) step through the modes in the order of the list. While a character plays the closest mode, they start from the mode that is heard, because that is the one shown.
 47. **"Envelope from"** (§5.3): the switch Env 1, Env 2 of the filter has a caption now, because it stands beside the high-pass block and would otherwise be read as part of it.
 48. **Height of the filter display** (§5.3): 110 px instead of 138 px, which makes the room for the high-pass block.
+
+## Output level
+
+49. **Limiter instead of a clamp** (R-E19): the output used to be cut off at ±1.0, which is digital clipping. The limiter looks 1 ms ahead, so that the gain is down before the peak comes. Without that delay the first peak would have to be cut off after all.
+50. **Mark beside the meter** (§5.1): it used to show clipping, which no longer exists. It now shows that the limiter works.
+51. **Level of "PS resonator pad"** (Appendix A.10): `amp.level` has the gain 0.28 instead of 0.64, 7 dB less. It was the only factory preset that went well above 0 dBFS with eight notes.

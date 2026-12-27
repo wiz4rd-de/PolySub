@@ -71,14 +71,14 @@ public:
         else
             midiTime -= elapsed;
         now.midi = midiTime > 0;
+        limitTime = m.limited.exchange(false, std::memory_order_relaxed) ? 2.0 : limitTime - elapsed;
+        now.limited = limitTime > 0;
         for (size_t c = 0; c < 2; ++c)
         {
             const float peak = m.peak[c].exchange(0, std::memory_order_relaxed);
             const double db = juce::Decibels::gainToDecibels(static_cast<double>(peak), -60.0);
             level[c] = juce::jmax(db, level[c] - 30.0 * elapsed);
-            clipTime[c] = peak >= 1.0f ? 2.0 : clipTime[c] - elapsed;
             now.bar[c] = juce::roundToInt(barLength * juce::jlimit(0.0, 1.0, (level[c] + 60) / 60));
-            now.clip[c] = clipTime[c] > 0;
         }
         if (now == shown)
             return;
@@ -108,7 +108,7 @@ public:
             g.fillRect(120.0f, y, static_cast<float>(barLength), 6.0f);
             g.setColour(t.accentHighlight);
             g.fillRect(120.0f, y, static_cast<float>(shown.bar[c]), 6.0f);
-            g.setColour(shown.clip[c] ? t.warning : t.meterTrack);
+            g.setColour(shown.limited ? t.warning : t.meterTrack);
             g.fillRect(122.0f + static_cast<float>(barLength), y, 5.0f, 6.0f);
         }
     }
@@ -118,16 +118,15 @@ private:
     struct Shown
     {
         int voices = 0, load = 0;
-        bool midi = false;
+        bool midi = false, limited = false;
         std::array<int, 2> bar {};
-        std::array<bool, 2> clip {};
         bool operator==(const Shown&) const = default;
     };
     Ui& ui;
     Shown shown;
     std::uint32_t midiCount = 0;
-    double midiTime = 0;
-    std::array<double, 2> level { -60, -60 }, clipTime {};
+    double midiTime = 0, limitTime = 0;
+    std::array<double, 2> level { -60, -60 };
 };
 
 // ================================================================================================
