@@ -59,6 +59,8 @@ public:
     virtual void card(juce::Graphics& g, Area area, const ControlState& s) const = 0;
     virtual void panel(juce::Graphics& g, Area area) const = 0;
     virtual void inset(juce::Graphics& g, Area area) const = 0;
+    /** The outline around a block inside a panel. */
+    virtual void block(juce::Graphics& g, Area area) const = 0;
     virtual void dialog(juce::Graphics& g, Area area) const = 0;
     virtual void focusRing(juce::Graphics& g, Area area) const = 0;
     virtual void sourceDot(juce::Graphics& g, juce::Point<float> centre, float size, juce::Colour colour) const = 0;
@@ -85,6 +87,7 @@ public:
     void card(juce::Graphics&, Area, const ControlState&) const override;
     void panel(juce::Graphics&, Area) const override;
     void inset(juce::Graphics&, Area) const override;
+    void block(juce::Graphics&, Area) const override;
     void dialog(juce::Graphics&, Area) const override;
     void focusRing(juce::Graphics&, Area) const override;
     void sourceDot(juce::Graphics&, juce::Point<float>, float size, juce::Colour) const override;

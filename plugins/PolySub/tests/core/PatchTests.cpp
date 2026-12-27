@@ -240,6 +240,9 @@ TEST_CASE("R-U4 value texts and typed values")
     CHECK(fxRateHz(FxCsChorus, *parse("a.fx1.speed", "2 Hz")) == Approx(2));
     CHECK(*parse("a.osc.lfoDepth", "3 st") == Approx(0.5));
     CHECK(paramInfo(idOf("p.split")).valueAt(*parse("p.split", "F#3")) == 54);
+    CHECK(valueText(idOf("a.flt.mode"), paramInfo(idOf("a.flt.mode")).positionOfIndex(3), all) == "Low-pass 24 dB/oct");
+    CHECK(paramInfo(idOf("a.flt.mode")).indexAt(*parse("a.flt.mode", "high-pass 18 + low-pass 6 dB/oct")) == 12);
+    CHECK(paramInfo(idOf("a.flt.mode")).indexAt(*parse("a.flt.mode", "BP2")) == 7); // the short names of the preset files as well
     // Every text that the interface shows can be typed again.
     for (int i = 0; i < numParams; ++i)
         for (const double x : { 0.0, 0.2, 0.5, 0.8, 1.0 })
@@ -266,6 +269,7 @@ TEST_CASE("AC-P1.1 reading preset files")
     CHECK(p.author.empty());
     CHECK(valueOf(p, "a.flt.cutoff") == Approx(20000));
     CHECK(valueOf(p, "a.flt.mode") == 3); // LP4
+    CHECK(writePreset(p).find("\"a.flt.mode\": \"LP4\"") != std::string::npos); // the short name, not the one on the screen
     CHECK(valueOf(p, "a.osc1.saw") == 0);
     CHECK(valueOf(p, "a.osc1.feet") == 2);
     CHECK(valueOf(p, "a.flt.reso") == Approx(0.25));

@@ -252,6 +252,12 @@ void StandardLook::inset(juce::Graphics& g, Area area) const
     g.fillRoundedRectangle(area, theme.controlRadius);
 }
 
+void StandardLook::block(juce::Graphics& g, Area area) const
+{
+    g.setColour(theme.line);
+    g.drawRoundedRectangle(area.reduced(0.5f * theme.hairline), theme.controlRadius, theme.hairline);
+}
+
 void StandardLook::dialog(juce::Graphics& g, Area area) const
 {
     g.setColour(theme.panel);
