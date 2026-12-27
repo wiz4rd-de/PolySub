@@ -6,6 +6,7 @@
 
 #include "Arpeggiator.h"
 #include "Layer.h"
+#include "Limiter.h"
 
 #include <array>
 #include <bitset>
@@ -87,7 +88,12 @@ public:
     void prepare(double sampleRate, const EngineSettings& settings);
     /** Host samples per control step at a sample rate (R-E1). */
     static int stepSize(double sampleRate) { return sampleRate <= 50000 ? 16 : (sampleRate <= 100000 ? 32 : 64); }
-    int latency() const { return Decimator::latency(settings.oversampling); }
+    /** Delay in host samples: the decimator and the limiter (R-E1). */
+    static int latency(int oversampling, double sampleRate)
+    {
+        return Decimator::latency(oversampling) + Limiter::latency(sampleRate);
+    }
+    int latency() const { return latency(settings.oversampling, fs); }
 
     /** Applies settings at once; a new oversampling factor frees all voices. */
     void setSettings(const EngineSettings& newSettings);
@@ -114,6 +120,8 @@ public:
     const Arpeggiator& arpeggiator() const { return arp; }
     bool isLayerPlayed(int i) const { return i == 0 || keyMode != 0; }
     int numSounding() const;
+    /** The lowest gain of the limiter since the last call, 1 when it had nothing to do. */
+    float takeLimiterGain() { return limiter.takeLowestGain(); }
     double tempo() const { return clock.bpm; }
     bool isLoading() const { return loading; }
     /** Keys that sound because of MIDI, the on-screen keyboard or the arpeggiator. */
@@ -205,6 +213,7 @@ private:
     float balance[2] { 1, 1 };
     float master = 1;
     bool gainsPrimed = false;
+    Limiter limiter;
 
     alignas(16) std::array<float, 128> audio {}; ///< one control step, interleaved
     int available = 0;

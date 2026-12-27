@@ -52,7 +52,7 @@ void PolySubAudioProcessor::postSettings(const polysub::EngineSettings& s)
     oversampling = s.oversampling;
     settingsBlocks.post(s);
     if (s.oversampling != 0)
-        setLatencySamples(polysub::Decimator::latency(s.oversampling));
+        setLatencySamples(polysub::Engine::latency(s.oversampling, getSampleRate() > 0 ? getSampleRate() : 48000.0));
 }
 
 bool PolySubAudioProcessor::postKeyboard(Event::Kind kind, int a, int b)
@@ -235,6 +235,8 @@ void PolySubAudioProcessor::publish(const juce::AudioBuffer<float>& buffer, juce
         if (const float now = buffer.getMagnitude(c, 0, buffer.getNumSamples()); now > peak.load(relaxed))
             peak.store(now, relaxed);
     }
+    if (engine->takeLimiterGain() < 1.0f)
+        monitor.limited.store(true, relaxed);
     if (buffer.getNumChannels() == 1)
         monitor.peak[1].store(monitor.peak[0].load(relaxed), relaxed);
 

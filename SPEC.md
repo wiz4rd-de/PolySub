@@ -404,7 +404,7 @@ The editor has a fixed logical size of 1280 × 800 px, drawn at the interface sc
 4. Undo and Redo buttons (R-U7), drawn at 40 % opacity while there is nothing to undo or redo.
 5. Layer selector with the caption "Layer": two buttons A and B. The selected layer is the one the Sound and Matrix views show. A layer that the key mode does not play (B in Single) is still selectable and editable; its button reads "B off".
 6. Key mode selector (`p.keyMode`, three-way switch), then the knobs Split (`p.split`, shown as a note name, C4 = 60; present only in Split), A/B (`p.balance`; present only in Layer and Split) and Volume (`p.volume`). These two knobs are the only controls of the interface that come and go with a setting.
-7. Meter group: number of sounding voices as "Voices n/32", the CPU load of the audio callback in percent (averaged over 1 s), a MIDI activity dot that lights for 100 ms on any incoming MIDI message, and a stereo peak meter with a clip mark that holds for 2 s.
+7. Meter group: number of sounding voices as "Voices n/32", the CPU load of the audio callback in percent (averaged over 1 s), a MIDI activity dot that lights for 100 ms on any incoming MIDI message, and a stereo peak meter with a mark that lights while the limiter works (R-E19) and holds for 2 s.
 8. Menu button with the entries: Settings…, MIDI controllers…, Tuning…, Init patch, Copy layer A to B, Copy layer B to A, Swap layers, Import preset…, Export preset…, About.
 
 **Status line**, bottom, 28 px high.
@@ -608,10 +608,10 @@ Symbols used throughout: `fs` host sample rate; `OS` oversampling factor (2 or 4
 - **Control step:** 16 host samples for `fs` ≤ 50 kHz, 32 for `fs` ≤ 100 kHz, 64 above. Glide, lag, ramps, LFOs, envelopes, tracking generators, the matrix, drift, macros and parameter smoothing are computed once per control step. The grid of control steps is counted from `prepare`, not from the start of a host block. Their results for pitch, pulse width, cutoff, resonance, levels and pan are linearly interpolated for every oversampled sample. Sync and cross-modulation are computed per oversampled sample.
 - **Smoothing:** each smoothed parameter (§4.1) passes a one-pole low-pass with τ = 5 ms on its value, computed per control step. All other parameters take their new value at the next control step.
 - **Events:** MIDI events and parameter changes take effect at the first control step at or after their sample position, so a render does not depend on the host block size. Events reach the engine library with their sample position. Parameter changes that come through the host interface have no position inside a block and count as sent at the start of the block.
-- **Latency** is the decimator's group delay in host samples, padded to a whole number and reported to the host. Changing the oversampling setting stops all voices and reports the new latency.
+- **Latency** is the decimator's group delay in host samples, padded to a whole number, plus the delay of the limiter (R-E19). It is reported to the host. Changing the oversampling setting stops all voices and reports the new latency.
 - **Determinism:** the same build renders the same MIDI, parameter and settings input to the same samples on every run.
 
-**R-E2 Levels.** Every oscillator waveform spans ±1.0. The voice output factor is 0.25 (R-E10). With the Init patch, one note at velocity 127 peaks at −18.9 dBFS ± 0.5 dB on each side (0.64 × 0.25 × 0.707 = 0.113; the last factor is the centre position of the pan law). The output is clipped to ±1.0 (R-E19); the patch volume is the remedy for clipping.
+**R-E2 Levels.** Every oscillator waveform spans ±1.0. The voice output factor is 0.25 (R-E10). With the Init patch, one note at velocity 127 peaks at −18.9 dBFS ± 0.5 dB on each side (0.64 × 0.25 × 0.707 = 0.113; the last factor is the centre position of the pan law). Peaks above −0.3 dBFS are turned down by the limiter (R-E19); a lower patch volume keeps the limiter out of the sound.
 
 **R-E3 Pitch.** For oscillator n of a voice, in semitones:
 
@@ -931,7 +931,14 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
 
   The CS-80's ring modulator stays off because it is a special effect on the reference too.
 
-**R-E19 Output.** `out = 10^(p.volume/20) · (gA·layerA + gB·layerB)`, then clipped to ±1.0. A mono host bus gets (left + right)/2.
+**R-E19 Output.** `out = limit(10^(p.volume/20) · (gA·layerA + gB·layerB))`. A mono host bus gets (left + right)/2 of the limited signal.
+
+The output never clips digitally (the owner's requirement); distortion is made in the filters, where it belongs to the sound. The limiter works at `fs` and has a fixed ceiling of 0.966 (−0.3 dBFS) and no parameters (D):
+
+- It delays the signal by `D` = 1 ms, rounded to samples.
+- For each input sample, `need = min(1, 0.966 / max(|left|, |right|))`; both channels get the same gain. `m` is the smallest `need` of the last `D` + 1 samples.
+- `held` follows `m` downwards at once and upwards with a time constant of 200 ms. The gain is the mean of the last `D` + 1 values of `held`: a ramp that arrives when the peak leaves the delay.
+- While nothing exceeds the ceiling the gain is exactly 1 and the output is the delayed input, bit by bit.
 
 **R-E20 Voice variation.** All random values come from xorshift32 generators (shifts 13, 17, 5). Every use has its own generator, so that skipping an unused block (§9.1) never changes another one. A generator is seeded with `0x9E3779B9 · (1 + 4096·stream + 64·layer + voice)` modulo 2³², replaced by 1 if zero, layer A = 0, B = 1; its first 16 draws are discarded. `u` is one draw mapped to [−1, 1); `g` is 0.866 times the sum of four successive draws `u` (unit variance).
 
@@ -1206,7 +1213,7 @@ None. The plugin uses no online service and needs no credentials. The host is th
 ## 11. Visual direction
 
 - **Basis:** the clickable mockup approved by the owner (§5): three views, the signal path from left to right, the tab area and the modulation strip below it, a dark panel. The interface is flat and calm: no photo-realistic hardware, no wood, no screws.
-- **Colours** (theme Standard, as named theme values, R-U6): window `#16191a`, panel `#232728`, inset (drawings, switch troughs) `#191c1d`, raised element `#33383a`, chip `#2d3234`, line `#45494b`, text `#f1efe9`, secondary text `#b9bcb8`, accent `#17666f`, accent highlight `#8fd6dd`, warning (clip mark) `#ff9350`.
+- **Colours** (theme Standard, as named theme values, R-U6): window `#16191a`, panel `#232728`, inset (drawings, switch troughs) `#191c1d`, raised element `#33383a`, chip `#2d3234`, line `#45494b`, text `#f1efe9`, secondary text `#b9bcb8`, accent `#17666f`, accent highlight `#8fd6dd`, warning (limiter mark) `#ff9350`.
 - **Source colours** on chips, dots, rings and on the envelope and LFO drawings: Env 1 `#ff9350`, Env 2 `#62c9ff`, Env 3–5 `#ffb98a`, LFO 1 `#cbe14e`, LFO 2 `#ff8dc0`, LFO 3–5 `#e3ee9a`, Velocity and Release velocity `#bca8ff`, Pressure `#ffd75e`, Mod wheel, Bend and Pedals `#6be3b9`, Key, Lag, Tracks, Ramps and Vibrato `#8fd6dd`.
 - **Type:** Barlow Semi Condensed (SIL Open Font License), weights Regular, Medium and SemiBold, taken from the `ofl/barlowsemicondensed` folder of the Google Fonts repository on GitHub and committed to this repository with its licence text; labels 12 px, values 13 px, headings 15 px at 100 % scale.
 - **Controls:** knobs are a ring with a pointer line and a value arc; the arc of a bipolar control starts at 12 o'clock. Character selectors look different from ordinary selectors: a filled accent button with the style label and a small arrow, so that the nine-way choice is recognisable at a glance in every panel. Waveforms are chosen with icon buttons. Drawings stand on the inset colour; their handles are circles in the drawing's colour, hollow for the Start handle of an envelope whose reference has no such control (R-U10). Dimmed controls are drawn at 42 % opacity.
@@ -1261,7 +1268,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | --- | --- |
 | AC-E1.1 | Given a 10 s MIDI file with notes, controllers and parameter automation, when it is rendered by the engine library with block sizes 1, 64, 1,000 and 8,192 and every event at its sample position, then all renders are identical sample for sample |
 | AC-E1.2 | Given the same input, when it is rendered twice in new instances, then the renders are identical sample for sample |
-| AC-E1.3 | Given oversampling 2× and 4×, when the latency is read, then it equals the decimator's group delay reported by the test interface, and a change of the setting frees all voices |
+| AC-E1.3 | Given oversampling 2× and 4×, when the latency is read, then it equals the decimator's group delay plus the 1 ms of the limiter, and a change of the setting frees all voices |
 | AC-E1.4 | Given `flt.cutoff` jumping from 200 Hz to 5 kHz, when fc is read per control step, then it reaches 63 % of the way after 5 ms ± 1 ms |
 | AC-E2.1 | Given the Init patch, when one note is held, then the peak of each output channel is −18.9 dBFS ± 0.5 dB |
 | AC-E3.1 | Given notes 21, 60 and 108, each `feet`, `semi` −12/0/+12, `fine` ±100 cents, `layer.transpose` ±24, `layer.detune` ±100 cents, master tune ±100 cents and `p.scale` of the note's pitch class ±100 cents, one at a time, then the measured frequency is within ±0.2 cents of R-E3 |
@@ -1325,7 +1332,8 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E18.6 | Given the delay synced at 120 BPM, then the times are 500, 250 and 125 ms for 1/4, 1/8, 1/16 Straight, two thirds of those for Triplet and 1.5 times for Dotted, within 1 sample; at 30 BPM with 1/4 Dotted the time is 3,000 ms |
 | AC-E18.7 | Given a sounding repeat, when `dly.time` changes from 250 to 300 ms, then the pitch of the repeats does not change (the measured frequency of a sine in the line stays within 1 cent) and the change completes in 50 ms ± one control step |
 | AC-E18.8 | Given All styles set to each of the nine styles, then `ring.on`, `res.on`, `fx1.type`, `fx2.type` and `dly.on` have the values of the table in R-E18 and every `osc`, `flt`, `env` and `lfo` style of the layer is that style; no other parameter changed |
-| AC-E19.1 | Given 32 loud voices, then no output sample exceeds ±1.0; `p.volume` −6 dB halves the output; a mono bus carries (L + R)/2 |
+| AC-E19.1 | Given 32 loud voices, then no output sample exceeds 0.966; `p.volume` −6 dB halves the output; a mono bus carries (L + R)/2 |
+| AC-E19.2 | Given a 997 Hz sine at the limiter at 44.1, 48 and 192 kHz, then below the ceiling the output is the input delayed by 1 ms, sample for sample; 8 dB above it no sample exceeds 0.966, both channels keep their ratio and harmonics 2, 3, 5 and 7 are at least 60 dB below the tone; once the peaks are over it is a pure delay again |
 | AC-E20.1 | Given v = 0 and two voices playing the same note with forced equal phases and noise off, then their outputs are identical; given v = 1, the drawn deviations equal those of a reference implementation of R-E20's generator in the test |
 | AC-E21.1 | Given each macro at +1 and −1, then the affected quantity changes as in R-E21 (for example macro 1: fc × 8 and ÷ 8; macro 3: T_A of Envelopes 1 and 2 × 8 and ÷ 8) and no parameter position changes |
 
@@ -1545,7 +1553,7 @@ Each is a pure recipe plus changes.
 | `Three makers` | Lead | A.7 | `osc1.style` J8, `osc2.style` J6, `osc3.style` OB, `env1.style` P5, `env2.style` P5 (the owner's example: three oscillators of three makers into the MM filter) |
 | `Moog ensemble` | Strings | A.7 | `osc1.feet` 8′, `env1.style` CS, `env2.style` CS, `env2.attack` x = 0.3, `env2.release` x = 0.5, `fx1.type` P6 Ensemble |
 | `Prophet sync delay` | Lead | A.3 | `osc.sync` on, `osc2.semi` +7, `xmod.envAmt` +0.4, `xmod.toOsc2` on, `dly.on` on, `dly.sync` on, `dly.note` 1/8, `dly.feel` Dotted, `dly.feedback` 40 %, `dly.decay` 0.5, `dly.mix` 0.3 |
-| `PS resonator pad` | Pad | A.9 | `flt.style` M12, `flt.mode` BP2, `fx1.type` J6 Chorus II, `env2.attack` x = 0.4, `env2.release` x = 0.55 |
+| `PS resonator pad` | Pad | A.9 | `flt.style` M12, `flt.mode` BP2, `fx1.type` J6 Chorus II, `amp.level` 0.28, `env2.attack` x = 0.4, `env2.release` x = 0.55 |
 
 `Init` has the category Other. All sixteen have the author "PolySub" and an empty comment.
 

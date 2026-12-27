@@ -94,6 +94,7 @@ void Engine::prepare(double sampleRate, const EngineSettings& newSettings)
     wasPlaying = false;
     clock = {};
     gainsPrimed = false;
+    limiter.prepare(fs);
     available = 0;
     outboxSize = 0;
     ccLast.fill(-1);
@@ -658,8 +659,9 @@ void Engine::startStep(double at)
     {
         m += move;
         for (size_t c = 0; c < 2; ++c)
-            audio[2 * i + c] = std::clamp(m * audio[2 * i + c], -1.0f, 1.0f);
+            audio[2 * i + c] *= m;
     }
+    limiter.process(audio.data(), step);
     master = masterTarget;
     loadFade = fadeTarget;
     available = step;
@@ -743,6 +745,7 @@ void Engine::processBypassed(const Event* events, int numEvents, float* left, fl
     {
         silenceAll();
         clearAllKeys();
+        limiter.reset();
     }
     bypassed = true;
     if (loading)

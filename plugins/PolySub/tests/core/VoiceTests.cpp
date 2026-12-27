@@ -110,7 +110,7 @@ TEST_CASE("AC-E1.2 two instances render the same samples")
     CHECK(renders[0] == renders[1]);
 }
 
-TEST_CASE("AC-E1.3 latency is the group delay of the decimator")
+TEST_CASE("AC-E1.3 latency is the group delay of the decimator and the limiter")
 {
     for (const int os : { 2, 4 })
     {
@@ -129,7 +129,7 @@ TEST_CASE("AC-E1.3 latency is the group delay of the decimator")
         const auto at = std::max_element(out.begin(), out.end()) - out.begin();
         Rig r(48000, os);
         r.start();
-        CHECK(at - 16 == r.engine->latency());
+        CHECK(at - 16 + 48 == r.engine->latency());
         // Symmetric around it
         for (std::ptrdiff_t k = 1; k < 12; ++k)
             CHECK(out[static_cast<size_t>(at - k)] == Approx(out[static_cast<size_t>(at + k)]).margin(1e-6));
@@ -143,7 +143,9 @@ TEST_CASE("AC-E1.3 latency is the group delay of the decimator")
     s.oversampling = 4;
     r.engine->setSettings(s);
     CHECK(r.engine->numSounding() == 0);
-    CHECK(r.engine->latency() == Decimator::latency(4));
+    CHECK(r.engine->latency() == 19 + 48);
+    CHECK(Engine::latency(2, 44100) == 16 + 44);
+    CHECK(Engine::latency(2, 192000) == 16 + 192);
 }
 
 TEST_CASE("AC-E1.3 the decimator meets its pass band and stop band")
@@ -774,7 +776,7 @@ TEST_CASE("AC-E18.8 the effect chains of the nine styles")
 
 // ================================ Output, variation, macros ================================
 
-TEST_CASE("AC-E19.1 clipping, volume and mono")
+TEST_CASE("AC-E19.1 limiter, volume and mono")
 {
     Rig loud;
     loud.patch = bench::fullLoad(Style::OB).patch;
@@ -782,8 +784,10 @@ TEST_CASE("AC-E19.1 clipping, volume and mono")
     for (int i = 0; i < 16; ++i)
         loud.on(36 + 2 * i);
     loud.run(1);
-    CHECK(peak(loud.left) == 1);
-    CHECK(peak(loud.right) <= 1);
+    CHECK(peak(loud.left) <= Approx(0.966).epsilon(1e-6));
+    CHECK(peak(loud.left) > 0.9);
+    CHECK(peak(loud.right) <= Approx(0.966).epsilon(1e-6));
+    CHECK(loud.engine->takeLimiterGain() < 0.7f);
 
     Rig full, half;
     full.start();
@@ -810,6 +814,68 @@ TEST_CASE("AC-E19.1 clipping, volume and mono")
         const size_t at = stereo.left.size() - 1;
         CHECK(mono[15] == Approx(0.5f * (stereo.left[at] + stereo.right[at])).margin(1e-7));
     }
+}
+
+TEST_CASE("AC-E19.2 the limiter only delays below its ceiling and does not cut peaks off")
+{
+    const double fs = GENERATE(44100.0, 48000.0, 192000.0);
+    CAPTURE(fs);
+    Limiter limiter;
+    limiter.prepare(fs);
+    const auto delay = static_cast<size_t>(Limiter::latency(fs));
+    const auto step = static_cast<size_t>(Engine::stepSize(fs));
+    // The right channel is quieter: it has to follow the gain of the left one.
+    const auto render = [&](double level, double seconds)
+    {
+        const size_t n = static_cast<size_t>(seconds * fs) / step * step;
+        std::vector<float> in(2 * n);
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double phase = 2 * std::numbers::pi * 997.0 * static_cast<double>(i) / fs;
+            in[2 * i] = static_cast<float>(level * std::sin(phase));
+            in[2 * i + 1] = 0.25f * in[2 * i];
+        }
+        auto out = in;
+        for (size_t i = 0; i < n; i += step)
+            limiter.process(out.data() + 2 * i, static_cast<int>(step));
+        return std::pair { in, out };
+    };
+    const auto isDelayed = [&](const auto& pair, size_t from)
+    {
+        const auto& [in, out] = pair;
+        for (size_t i = from; i < out.size(); ++i)
+            if (out[i] != in[i - 2 * delay])
+                return false;
+        return true;
+    };
+
+    CHECK(isDelayed(render(0.96, 0.1), 2 * delay));
+    CHECK(limiter.takeLowestGain() == 1.0f);
+
+    // 8 dB too loud, from one sample to the next
+    const auto loud = render(2.5, 1.0).second;
+    CHECK(peak(loud) <= Approx(0.966).epsilon(1e-6));
+    CHECK(limiter.takeLowestGain() == Approx(0.966 / 2.5).epsilon(0.001));
+    std::vector<float> left(loud.size() / 2);
+    bool together = true;
+    for (size_t i = 0; i < left.size(); ++i)
+    {
+        left[i] = loud[2 * i];
+        together = together && std::abs(loud[2 * i + 1] - 0.25f * left[i]) < 1.0e-6f;
+    }
+    CHECK(together);
+    // A clamp at the same level would leave a third harmonic of about -14 dB.
+    const auto settled = static_cast<size_t>(0.5 * fs);
+    const double tone = toneLevel(left, 997, fs, settled);
+    CHECK(tone > 0.94);
+    for (const int harmonic : { 2, 3, 5, 7 })
+        CHECK(decibels(toneLevel(left, 997 * harmonic, fs, settled) / tone) < -60);
+
+    // Back to a pure delay once the peaks are over
+    render(0.5, 3);
+    limiter.takeLowestGain();
+    CHECK(isDelayed(render(0.5, 0.1), 2 * delay));
+    CHECK(limiter.takeLowestGain() == 1.0f);
 }
 
 TEST_CASE("AC-E20.1 variation and its generator")

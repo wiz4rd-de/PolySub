@@ -88,7 +88,7 @@ TEST_CASE("AC-P2.1 a state round trip restores everything and renders the same s
     CHECK(b.session().view() == View::Matrix);
     CHECK(b.session().isModified());
     CHECK(b.session().origin().name == a.session().origin().name);
-    CHECK(b.processor->getLatencySamples() == 19);
+    CHECK(b.processor->getLatencySamples() == 19 + 48);
     CHECK(saveState(*b.processor) == saved);
 
     // Both start from the same place: the first instance is prepared again.
@@ -214,6 +214,20 @@ TEST_CASE("Host bypass gives silence while parameters keep working")
     CHECK(isSilent(out, 0));
     CHECK(i.processor->engineForTests().position(idOf("a.flt.cutoff")) == 0.25);
     CHECK(isSilent(i.run(0.1), 0));
+}
+
+TEST_CASE("R-E19 the mark beside the meter hears when the limiter works")
+{
+    Folders folders;
+    Instance i;
+    i.play(0.3, { on(60, 127) });
+    CHECK_FALSE(i.processor->monitor.limited.load());
+    i.set("p.volume", 6);
+    i.set("a.osc2.level", 1);
+    i.set("a.osc3.level", 1);
+    const auto out = i.play(0.5, { on(36, 127), on(43, 127), on(48, 127), on(52, 127), on(55, 127), on(64, 127) });
+    CHECK(i.processor->monitor.limited.load());
+    CHECK(out.getMagnitude(0, out.getNumSamples()) < 0.97f);
 }
 
 TEST_CASE("AC-C7.1 no MIDI leaves the plugin")

@@ -93,6 +93,7 @@ public:
         std::atomic<float> load { 0 };                       ///< 0..1 of the available time, averaged over 1 s
         std::atomic<std::uint32_t> midiCount { 0 };
         std::array<std::atomic<float>, 2> peak {};           ///< the reader sets them back to 0
+        std::atomic<bool> limited { false };                 ///< the limiter has worked; the reader sets it back
         std::array<std::atomic<std::uint64_t>, 2> keys {};   ///< pressed or played by the arpeggiator
         std::array<std::atomic<std::uint64_t>, 2> arpKeys {}; ///< the arpeggiator's list
         std::atomic<int> arpNote { -1 };                     ///< sounding note of the arpeggiator
