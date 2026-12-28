@@ -265,7 +265,7 @@ the simplest behaviour that fits the spec where the spec leaves room.
 
 ## Sources and calibration values
 
-159. **Calibration values that PolySub misses are listed, not tested** (Appendix D.2): the cross-modulation of the Jupiter-8, the noise level and the 22 Hz of the Juno-60's LFO differ from the service manuals. A test with a wider tolerance would hide that, and a change of the sound needs a decision of the owner.
+159. **Calibration values that PolySub misses are listed, not tested** (Appendix D.2): the 22 Hz of the Juno-60's LFO differ from the service manual. A test with a wider tolerance would hide that, and a change of the sound needs a decision of the owner. The owner decided on 28 December 2026 to fix two more, the cross-modulation of the Jupiter-8 and the noise level of the Juno-60 (below).
 160. **6.9 V of the Memorymoog are not turned into a level** (Appendix D.2): the manual gives no oscillator at the same point, so any factor would be a guess.
 161. **"Rings for about five cycles"** (R-E9): the drawings of the PS-3200 show four to five cycles until the line is flat. "Flat" is read as a tenth of the first swing, about the thickness of the line.
 162. **The tag LIT is gone** (source tags): its last use, the widest pulse of the Juno, is confirmed by the service notes (p. 24). Instead the tags now name what the text already used: data sheet, derived, estimate, and the owner's earlier plugins.
@@ -277,3 +277,10 @@ the simplest behaviour that fits the spec where the spec leaves room.
 165. **The band-pass is no longer turned down above Q = 12** (R-E9): it is an addition of PolySub, scaled to a peak of 0 dB. With loud signals the damping holds the resonance, so the scaling alone would have made it 11 dB quieter at full resonance. Now it stays as loud as before there.
 166. **Limiting stays at Vs = 2** (R-E9): it gives 0.44 % distortion 6 dB below clipping at full resonance, against 0.5 % typical for the oscillating chip in the data sheet, so there is no reason to move it.
 167. **More aliasing at the top of cutoff and resonance is accepted** (R-E9): with one sawtooth at 2× and fc = 16 kHz it rises by 3 to 13 dB at full resonance (to −58 dB for note 60, −53 dB for note 96), because the resonance lifts the aliasing of the oscillator like everything else at the cutoff. A filter without any saturation shows the same. With full filter FM the ringing of one cycle now reaches into the next, and its phase depends on where the samples fall. At full resonance and full depth that gives −27 instead of −52 dB for note 60 and −18 instead of −21 dB for note 84 at 2×. A lower Q would be the only cheap remedy.
+
+## Cross-modulation of the Jupiter-8 and noise of the Juno-60
+
+168. **The style of the modulated oscillator sets the depth** (R-E7): the calibration adjusts the shift of VCO-1. Only the exponential modulation of the pitch changes. The Jupiter-8 has no linear FM, and its cross-modulation reaches neither the pulse width nor the filter.
+169. **6 octaves at the top** (R-E7): the manual names only the centre. A linear slider and an amplifier whose gain is proportional to its control current give twice as much at the top. Up to the centre of the knob the depth is below the 4 octaves that every other style reaches at its top.
+170. **More aliasing with deep cross-modulation is accepted** (R-E7): it depends on the depth alone, and J8 reaches the same depth earlier on the knob. Two sawtooths at note 60 and the centre give −36 dB for the loudest foreign line instead of −69 dB at 2×, and −48 dB at 4×; with two sines there is nothing above −98 dB. At the top the modulated oscillator runs far beyond the audible range for part of each cycle.
+171. **The noise follows Oscillator 1** (R-E6): noise has no style of its own, and the sub-oscillator follows Oscillator 1 too. Pink noise gets the same gain, so that the colour switch does not change the level.

@@ -670,11 +670,12 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
 
         for (int i = 0; i < n; ++i)
         {
-            F4 modulation = zero;
+            F4 modulator = zero, modulation = zero;
             if (p.xmodOn)
             {
                 value[ChXmod] += step[ChXmod];
-                modulation = value[ChXmod] * select(forcedMask, forced, p.xmodPlain ? plainLast : last[source]);
+                modulator = select(forcedMask, forced, p.xmodPlain ? plainLast : last[source]);
+                modulation = value[ChXmod] * modulator;
             }
 
             F4 sum = zero;
@@ -693,7 +694,10 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
                     value[ChPitch1 + o] += step[ChPitch1 + o];
                     F4 pitch = value[ChPitch1 + o];
                     if (!p.xmodLinear)
-                        pitch += F4(4.0f) * modulation; // 48 semitones
+                    {
+                        value[ChXmodPitch1 + o] += step[ChXmodPitch1 + o];
+                        pitch += value[ChXmodPitch1 + o] * modulator;
+                    }
                     const F4 ideal = exp2(min(pitch, F4(40.0f)));
                     increment = ideal / (one + F4(p.tracking[o]) * ideal);
                     if (p.xmodLinear)

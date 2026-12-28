@@ -140,7 +140,7 @@ const OscStyleData& oscStyle(int style)
 {
     static constexpr OscStyleData data[numStyles] = {
         { 1.5, 1.0, 0.4, 0.992 },
-        { 0.0, 0.0, 0.0, 0.95 },
+        { 0.0, 0.0, 0.0, 0.95, {}, 1.74 },
         { 3.0, 2.5, 1.0, 0.99 },
         { 5.0, 3.0, 1.0, 0.99, { 1.0f, 0.77f, 1.0f, 1.0f } },
         { 0.7, 0.5, 0.2, 0.98, { 1.0f, 0.52f, 1.58f, 1.0f } },
@@ -160,6 +160,12 @@ double lowRangeSemitones(int style)
         case Style::MM: return 60; // a second capacitor, about 32 times lower
         default: return 84;        // Jupiter-8
     }
+}
+
+double crossModOctaves(int style, double amount)
+{
+    // The knob has a quadratic law, so the root is its position: 3 octaves at the centre of the Jupiter-8's.
+    return static_cast<Style>(style) == Style::J8 ? 6.0 * std::sqrt(amount) : 4.0 * amount;
 }
 
 const FilterStyleData& filterStyle(int style)

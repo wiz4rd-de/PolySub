@@ -41,10 +41,13 @@ struct OscStyleData
     double tauUs;    ///< high-frequency tracking error, microseconds
     double pwMax;
     WaveLevels levels {};
+    double noise = 1; ///< gain of the noise where Oscillator 1 has this style (R-E6)
 };
 const OscStyleData& oscStyle(int style);
 /** Semitones by which the low-frequency switch lowers an oscillator (R-E3). */
 double lowRangeSemitones(int style);
+/** Octaves by which a source at 1 moves the pitch of an oscillator in this style; `amount` is 0 to 1 (R-E7). */
+double crossModOctaves(int style, double amount);
 
 // ---- Filter (R-E9) ----------------------------------------------------------------------------------------
 enum class FilterCore : std::uint8_t
