@@ -88,6 +88,8 @@ struct FilterStyleData
     double mixerLimit = 0; ///< level at which the sum of the oscillators clips; 0: the mixer does not limit
     double ampVs = 0;      ///< saturation of the amplifier behind the filter; 0: it is linear
     double ampPeak = 0;    ///< highest level that this amplifier lets through
+    double highest = 0.47; ///< limit of the cutoff including the tuning, over fo
+    bool averaged = false; ///< the current of the first section is averaged over each sample
 };
 const FilterStyleData& filterStyle(int style);
 

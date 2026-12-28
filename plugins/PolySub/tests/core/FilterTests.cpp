@@ -12,7 +12,7 @@ double oscillatesFrom(int style, int mode)
 {
     if (resolveFilter(style, mode).core == FilterCore::Svf)
         return 2;
-    static constexpr double from[numStyles] = { 2, 0.95, 0.70, 0.93, 0.985, 2, 0.80, 0.89, 2 };
+    static constexpr double from[numStyles] = { 2, 0.95, 0.70, 0.93, 0.985, 2, 0.80, 0.78, 2 };
     return from[style];
 }
 
@@ -925,5 +925,102 @@ TEST_CASE("AC-E9.12 the asymmetry of P5 and OB does not thump when the cutoff mo
             }
             CAPTURE(styleLabels()[static_cast<size_t>(style)], mode, reso);
             CHECK(decibels(slow / peak(t.filter)) < -45);
+        }
+}
+
+TEST_CASE("AC-E9.13 the Polysix whistles at 80 % with 0.3 times the sawtooth")
+{
+    // Peaks at the filter and behind the amplifier, of the tone alone or of a sawtooth through the open filter
+    const auto levels = [](double reso, double cutoff, bool saw)
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::P6)).set("a.flt.mode", ModeLP4).set("a.flt.keyTrack", 0);
+        r.set("a.osc1.style", static_cast<double>(Style::P6)).set("a.osc1.level", saw ? 1 : 0);
+        r.set("a.flt.reso", reso).set("a.flt.cutoff", cutoff).start();
+        r.on(48);
+        auto& t = r.tap();
+        r.run(2);
+        r.clearAudio();
+        r.run(0.5);
+        // From the RMS, which leaves out the ripple of the band limit at the edges of the sawtooth
+        const double crest = saw ? std::sqrt(3.0) : std::sqrt(2.0);
+        return std::pair { crest * rms(t.filter), crest * rms(t.voice) };
+    };
+    const auto saw = levels(0, 20000, true);
+    // The adjustment asks for 300 mV +-20 mV beside a sawtooth of 1 V.
+    for (const double cutoff : { 250.0, 523.0, 1000.0, 4000.0 })
+    {
+        const auto tone = levels(0.8, cutoff, false);
+        CAPTURE(cutoff);
+        CHECK(tone.first / saw.first == Approx(0.3).margin(0.02));
+        CHECK(tone.second / saw.second == Approx(0.3).margin(0.02));
+    }
+
+    // Above, the level rises in ever smaller steps and stays below the sawtooth.
+    double last = levels(0.8, 1000, false).first, lastStep = 1;
+    for (const double reso : { 0.85, 0.9, 0.95, 1.0 })
+    {
+        const double now = levels(reso, 1000, false).first;
+        CAPTURE(reso, last, now);
+        CHECK(now > last + 0.05);
+        CHECK(now - last < lastStep);
+        CHECK(now < saw.first);
+        lastStep = now - last;
+        last = now;
+    }
+
+    for (const double reso : { 0.8, 0.85, 0.9, 0.95, 1.0 })
+    {
+        CAPTURE(reso);
+        CHECK(std::abs(whistle(static_cast<int>(Style::P6), ModeLP4, reso).detune) < 20);
+    }
+}
+
+TEST_CASE("AC-E9.13 the Polysix stays clean and bounded at full resonance")
+{
+    const auto rig = [](int oversampling, double cutoff)
+    {
+        auto r = std::make_unique<Rig>(48000, oversampling);
+        r->set("a.flt.style", static_cast<double>(Style::P6)).set("a.flt.mode", ModeLP4).set("a.flt.keyTrack", 0);
+        r->set("a.flt.reso", 1).set("a.flt.cutoff", cutoff);
+        return r;
+    };
+    // Everything that is no overtone of the tone, against the tone
+    for (const int oversampling : { 2, 4 })
+    {
+        auto r = rig(oversampling, 8000);
+        r->set("a.osc1.level", 0).start();
+        r->on(60);
+        auto& t = r->tap();
+        r->run(1);
+        r->clearAudio();
+        r->run(0.8);
+        const double rate = r->fo();
+        const size_t size = 65536;
+        const auto m = spectrum(t.filter, 0, size);
+        const double bin = rate / static_cast<double>(size), tone = strongest(t.filter, rate, 0, size);
+        double strongestOther = 0, level = 0;
+        for (size_t i = 40; static_cast<double>(i) * bin < 20000; ++i)
+        {
+            const double f = static_cast<double>(i) * bin;
+            level = std::max(level, m[i]);
+            if (std::abs(f - std::round(f / tone) * tone) > 12 * bin)
+                strongestOther = std::max(strongestOther, m[i]);
+        }
+        CAPTURE(oversampling, tone);
+        CHECK(decibels(strongestOther / level) < (oversampling == 2 ? -55 : -80));
+    }
+    // The cutoff at the end of its range, 30 kHz
+    for (const int oversampling : { 2, 4 })
+        for (const double level : { 0.0, 1.0 })
+        {
+            auto r = rig(oversampling, 20000);
+            r->set("a.flt.velAmt", 1).set("a.osc1.level", level).start();
+            r->on(72);
+            auto& t = r->tap();
+            r->run(1);
+            CAPTURE(oversampling, level);
+            CHECK(allFinite(t.filter));
+            CHECK(peak(t.filter) < 4);
         }
 }

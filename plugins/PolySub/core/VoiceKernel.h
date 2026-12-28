@@ -76,6 +76,8 @@ struct VoiceDsp
         FsY2,
         FsY3,
         FsY4,
+        FsD1, ///< voltage across the first section in the previous sample
+        FsG1, ///< and its g
         numFloatRaw,
         numFloatState = (numFloatRaw + 3) / 4 * 4
     };
@@ -98,12 +100,12 @@ struct VoiceDsp
 
     void clearFilter()
     {
-        for (int i = FsDc; i <= FsY4; ++i)
+        for (int i = FsDc; i <= FsG1; ++i)
             f[i] = 0;
     }
     void clearCore()
     {
-        for (int i = FsBand; i <= FsY4; ++i)
+        for (int i = FsBand; i <= FsG1; ++i)
             f[i] = 0;
     }
     void clearBlep()
@@ -170,6 +172,7 @@ struct KernelParams
 
     FilterCore core = FilterCore::Ota;
     bool threeSections = false; ///< Core A without its first section
+    bool averaged = false; ///< Core A averages the current of its first section over each sample
     float vs = 1, vf = 1, compensation = 0;
     float mixerLimit = 0;         ///< the oscillator sum clips here; 0: never
     float ampVs = 0, ampPeak = 0; ///< saturation and highest output of the amplifier behind the filter; 0: linear
