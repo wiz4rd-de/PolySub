@@ -1152,6 +1152,128 @@ TEST_CASE("AC-E18.10 J6 Chorus I+II moves both channels apart or together")
     CHECK_FALSE(isTogether(1, 1));
 }
 
+TEST_CASE("AC-E18.12 the Juno high-pass on the sum of the voices")
+{
+    // The parts of the Juno-60: 22, 10 and 4.7 nF into 470 and 33 kOhm.
+    CHECK(j6HighpassCutoff(0) == 0);
+    CHECK(j6HighpassCutoff(1) == Approx(235).epsilon(0.005));
+    CHECK(j6HighpassCutoff(2) == Approx(516).epsilon(0.005));
+    CHECK(j6HighpassCutoff(3) == Approx(1098).epsilon(0.005));
+    for (const double rate : { 44100.0, 48000.0, 96000.0, 192000.0 })
+        for (const auto& [step, cutoff] : { std::pair { 0, 0.0 }, { 1, 234.6 }, { 2, 516.2 }, { 3, 1098.2 } })
+            for (const double f : { 50.0, 150.0, 300.0, 600.0, 1200.0, 4000.0, 15000.0 })
+            {
+                Chain c(rate);
+                c.p.j6HighpassStep = step;
+                c.run(0.2, c.sine(f));
+                CAPTURE(rate, step, f);
+                if (step == 0)
+                    CHECK(c.left == c.in);
+                else
+                {
+                    const auto from = static_cast<size_t>(0.1 * rate);
+                    const double level = toneLevel(c.left, f, rate, from) / toneLevel(c.in, f, rate, from);
+                    CHECK(decibels(level) == Approx(-10 * std::log10(1 + cutoff * cutoff / (f * f))).margin(0.1));
+                }
+                CHECK(c.left == c.right);
+            }
+
+    // It stands behind the amplifier: a chord with the high-pass is the same chord filtered afterwards, its attacks,
+    // its releases and the end of the voices included.
+    const auto chord = [](int step, int layer)
+    {
+        Rig r;
+        r.set("p.keyMode", 1).set("p.balance", layer == 0 ? 1 : -1).set("p.volume", -12);
+        for (const auto* scope : { "a", "b" })
+            r.set(std::string(scope) + ".env2.release", 0.02).set(std::string(scope) + ".amp.spread", 0.5);
+        r.set("a.hpf.j6Step", step).start();
+        for (const int key : { 36, 43, 52 })
+            r.on(key);
+        r.run(0.3);
+        r.off(36);
+        r.run(0.1);
+        r.off(43);
+        r.off(52);
+        r.run(0.3);
+        return std::pair { r.left, r.right };
+    };
+    const auto plain = chord(0, 0);
+    REQUIRE(peak(plain.first) > 0.05);
+    REQUIRE(plain.first != plain.second);
+    for (int step = 1; step <= 3; ++step)
+    {
+        auto expected = plain;
+        const double g = std::tan(std::numbers::pi * j6HighpassCutoff(step) / 48000);
+        for (auto* side : { &expected.first, &expected.second })
+        {
+            double x1 = 0, y1 = 0;
+            for (auto& s : *side)
+            {
+                const double x = s;
+                y1 = (x - x1 + (1 - g) * y1) / (1 + g);
+                x1 = x;
+                s = static_cast<float>(y1);
+            }
+        }
+        const auto got = chord(step, 0);
+        const auto apart = [](const std::vector<float>& a, const std::vector<float>& b)
+        {
+            double most = 0;
+            for (size_t i = 0; i < a.size(); ++i)
+                most = std::max(most, static_cast<double>(std::abs(a[i] - b[i])));
+            return most;
+        };
+        CAPTURE(step);
+        CHECK(apart(got.first, expected.first) < 1e-5);
+        CHECK(apart(got.second, expected.second) < 1e-5);
+        CHECK(apart(got.first, plain.first) > 0.01);
+    }
+    CHECK(chord(3, 1) == chord(0, 1)); // the other layer has its own
+
+    // In front of the effects: a ring modulator moves a bass that has already lost its level.
+    double bass[2];
+    for (const int step : { 0, 3 })
+    {
+        Chain c;
+        c.p.j6HighpassStep = step;
+        c.p.ringOn = true;
+        c.p.ringDepth = 1;
+        c.p.ringSpeed = 2000;
+        c.run(0.4, c.sine(100));
+        bass[step == 0 ? 0 : 1] = decibels(toneLevel(c.left, 2100, c.fs, 9600));
+    }
+    CHECK(bass[1] - bass[0] == Approx(-20.8).margin(0.2));
+}
+
+TEST_CASE("AC-E18.12 the Juno high-pass is switched without a click")
+{
+    // Every change at eight places of a loud bass, also in the middle of the last change. What a click adds is above
+    // the bass: the third difference turns the tone itself into almost nothing.
+    const auto roughness = [](const std::vector<float>& x)
+    {
+        double most = 0;
+        for (size_t i = 3; i < x.size(); ++i)
+            most = std::max(most, std::abs(static_cast<double>(x[i]) - 3.0 * x[i - 1] + 3.0 * x[i - 2] - x[i - 3]));
+        return most;
+    };
+    for (const double wait : { 0.1, 0.008 })
+        for (int place = 0; place < 8; ++place)
+        {
+            Chain c;
+            const auto bass = c.sine(50, 1.0);
+            c.run(0.1 + place / 400.0, bass);
+            for (const int step : { 1, 0, 2, 0, 3, 0, 1, 2, 1, 3, 2, 3, 0 })
+            {
+                c.p.j6HighpassStep = step;
+                c.run(wait, bass);
+            }
+            CAPTURE(wait, place);
+            CHECK(roughness(c.left) < (wait > 0.02 ? 1e-3 : 4e-3)); // a hard switch: above 1
+            c.run(0.03, bass);
+            CHECK(std::equal(c.left.end() - 480, c.left.end(), c.in.end() - 480)); // off again: untouched
+        }
+}
+
 // ================================ Output, variation, macros ================================
 
 TEST_CASE("AC-E19.1 limiter, volume and mono")

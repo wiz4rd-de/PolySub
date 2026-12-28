@@ -115,7 +115,8 @@ private:
 // Filter, amplifier
 // ================================================================================================
 
-/** The high-pass in front of the main filter, a filter of its own with every style (R-E8). */
+/** The high-pass in front of the main filter, a filter of its own with every style (R-E8), and the four steps of the
+    Juno behind the sum of the voices (R-E18). */
 class HighPassBlock final : public Group
 {
 public:
@@ -124,8 +125,10 @@ public:
         heading("High-pass", { 10, 4, 120, 20 });
         knob(lp::hpfCutoff, "Cutoff", 4, 25);
         knob(lp::hpfReso, "Resonance", 62, 25).isEffective = [this] { return isOn(lp::hpfMode); };
-        multiSwitch(lp::hpfMode, "High-pass slope", { 126, 28, 124, 28 });
-        toggle(lp::hpfLink, "Moves with filter", { 126, 62, 124, 26 });
+        multiSwitch(lp::hpfMode, "High-pass slope", { 126, 8, 124, 26 });
+        toggle(lp::hpfLink, "Moves with filter", { 126, 38, 124, 26 });
+        caption("Juno", { 126, 68, 34, 26 });
+        multiSwitch(added(lp::hpfJ6Step), "Juno high-pass, all voices together", { 160, 68, 90, 26 });
     }
     void paint(juce::Graphics& g) override { ui.look->block(g, getLocalBounds().toFloat()); }
 };

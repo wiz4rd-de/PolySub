@@ -306,6 +306,7 @@ TEST_CASE("AC-P1.1 reading preset files")
     CHECK(p.sound.chords[1] == Chord {});
 
     CHECK(valueOf(p, "a.fx1.j6Motion") == 0); // not in files of 1.1.0
+    CHECK(valueOf(p, "a.hpf.j6Step") == 0);
 
     const auto before = p.sound.positions;
     const auto read = [&p](const char* t) { return readPreset(t, p); };

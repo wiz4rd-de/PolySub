@@ -273,6 +273,15 @@ double highpassMagnitude(bool slope12, double fh, double r, double f)
     return slope12 ? std::abs(s * s / (s * s + s / highpassQ(r) + 1.0)) : std::abs(s / (1.0 + s));
 }
 
+double j6HighpassCutoff(int step)
+{
+    // Juno-60 chorus board, service notes p. 11: a switch (IC5) puts C29, C28 or C27 or none in front of R66 to
+    // ground and R69 into the amplifier. The two coupling capacitors of 10 uF reach down to 1 Hz.
+    constexpr double farads[numJ6HighpassSteps] = { 0, 22.0e-9, 10.0e-9, 4.7e-9 };
+    constexpr double ohms = 470.0e3 * 33.0e3 / (470.0e3 + 33.0e3);
+    return step > 0 ? 1.0 / (2.0 * pi * ohms * farads[step]) : 0.0;
+}
+
 double envAttackTime(int style, double x) { return attackLaws[style].at(unit(x)); }
 double envDecayTime(int style, double x) { return decayLaws[style].at(unit(x)); }
 double envAttackLimit(int style) { return limitOf(attackLaws[style]); }

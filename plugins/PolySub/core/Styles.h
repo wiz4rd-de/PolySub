@@ -113,6 +113,9 @@ double filterMagnitude(int style, int mode, double fc, double r, double f);
 /** Small-signal magnitude of the high-pass at f (R-E8). */
 double highpassMagnitude(bool slope12, double fh, double r, double f);
 inline double highpassQ(double r) { return 0.5 * std::pow(10.0, r); }
+inline constexpr int numJ6HighpassSteps = 4;
+/** Cutoff in Hz of the Juno high-pass on the sum of the voices for hpf.j6Step (R-E18); 0: flat. */
+double j6HighpassCutoff(int step);
 
 // ---- Envelope (R-E11) -------------------------------------------------------------------------------------
 double envAttackTime(int style, double x);

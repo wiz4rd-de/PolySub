@@ -617,7 +617,7 @@ TEST_CASE("AC-U3.4 the high-pass is a block of its own with every character")
     s->showView(View::Sound);
     CHECK(s.hasText("High-pass"));
     auto* block = s.component("a.hpf.mode").getParentComponent();
-    for (const auto* id : { "a.hpf.cutoff", "a.hpf.reso", "a.hpf.link" })
+    for (const auto* id : { "a.hpf.cutoff", "a.hpf.reso", "a.hpf.link", "a.hpf.j6Step" })
         CHECK(s.component(id).getParentComponent() == block);
     CHECK(s.component("a.flt.envSrc").getParentComponent() != block);
     auto& slope = s.control<MultiSwitch>("a.hpf.mode");
@@ -631,6 +631,21 @@ TEST_CASE("AC-U3.4 the high-pass is a block of its own with every character")
             s.click(s.centre(slope) + juce::Point<float>(side == 1 ? 30.0f : -30.0f, 0));
             CHECK(instance.value("a.hpf.mode") == side);
         }
+    }
+
+    // The Juno high-pass changes nothing but itself, and the display shows it.
+    auto& juno = s.control<MultiSwitch>("a.hpf.j6Step");
+    const auto before = instance.positions();
+    const auto response = [&](double hz) { return graphs::responseDb(s.session().values(), 0, 0, hz); };
+    const double flat = response(100);
+    for (const int step : { 1, 2, 3, 0 })
+    {
+        s.click((s.areaOf(juno).getPosition() + juno.partArea(step).getCentre()).toFloat());
+        CAPTURE(step);
+        CHECK(instance.value("a.hpf.j6Step") == step);
+        CHECK(changedPositions(instance, before) == (step > 0 ? ids({ "a.hpf.j6Step" }) : ids({})));
+        const double cutoff = j6HighpassCutoff(step);
+        CHECK(response(100) - flat == Approx(-10 * std::log10(1 + cutoff * cutoff / 1e4)).margin(0.001));
     }
 }
 
