@@ -2,7 +2,7 @@
 
 **"The One!"** One software synthesizer that holds the features of nine classic polyphonic analog synthesizers, with freely combinable oscillator, filter and envelope styles.
 
-Status: reviewed, complete and built. It is kept in step with the plugin: a change is written here first and then built. It describes version 1.2.0. `DECISIONS.md` lists what was decided while building where this document left room. Changed from 1.0.0 to 1.1.0: the filter section (decision 16), the limiter at the output (decision 17) and the aliasing of the four-pole filters (decision 18). Changed from 1.1.0 to 1.2.0: the levels, filters, envelopes, LFOs and effects of the nine styles were brought closer to the service manuals; the aliasing is below −90 dB in every case of AC-N1.5 (R-E4, R-E7, R-E9); the voice kernel uses AVX2 where the processor has it (§9.1); new are the voice mode Shared, the Juno high-pass, the constant oscillator sum, the common motion of the Juno chorus and the mono output of the Polysix effects. Every item is either a decision of the owner or marked D.
+Status: reviewed, complete and built. It is kept in step with the plugin: a change is written here first and then built. It describes version 1.2.0. `DECISIONS.md` lists what was decided while building where this document left room. Changed from 1.0.0 to 1.1.0: the filter section (decision 16), the limiter at the output (decision 17) and the aliasing of the four-pole filters (decision 18). Changed from 1.1.0 to 1.2.0: the levels, filters, envelopes, LFOs and effects of the nine styles were brought closer to the service manuals; the aliasing is below −90 dB in every case of AC-N1.5 (R-E4, R-E7, R-E9); the voice kernel uses AVX2 where the processor has it (§9.1); new are the voice mode Shared, the Juno high-pass, the constant oscillator sum, the common motion of the Juno chorus and the mono output of the Polysix effects; the factory bank has twelve more sounds, and all of them are equally loud (Appendix A). Every item is either a decision of the owner or marked D.
 
 **How to read the source tags.** Every value that describes a reference synth names its source with one of these tags, so that nobody takes a design choice for a fact from a manual. A number without a tag is D:
 
@@ -40,6 +40,7 @@ Status: reviewed, complete and built. It is kept in step with the plugin: a chan
 20. The nine styles follow the service manuals of the originals wherever these give a value (the owner's decisions of 27 and 28 December 2026). Where that changes an existing sound, the sound changes; stored times and rates are converted (R-P1a).
 21. Little or no aliasing without a higher load is a condition for every change (the owner's rule of 28 December 2026): at 2× oversampling every sound of AC-N1.5 stays below −90 dB, cross-modulation included (§9.1). Extreme settings outside that list can be louder. The full load may take 33 % of a core of the reference machine.
 22. The levels of the oscillators add up. A switch that is off by default keeps their sum constant, like the Source Mix of the Jupiter-8 (the owner's decision of 28 December 2026; R-E6).
+23. The factory bank also shows what goes beyond the nine originals: twelve further sounds fill every category, and all sounds are equally loud (the owner's decisions of 28 December 2026; Appendix A.11 and A.12).
 
 ## 1. Overview
 
@@ -361,7 +362,7 @@ Stored in the patch, not automatable:
 
 - A preset file has the extension `.polysub` and holds one patch as UTF-8 JSON: `{"format": "polysub-patch", "version": 2, "meta": {name, category, author, comment}, "params": {"<id>": <value>, …}, "chord": {"a": […], "b": […]}}`. Parameter values are stored as the values of §4.1: numbers in the unit of §4.2 with nine significant digits (a position where §4.1 says so), choices as their label text (for `flt.mode` the short label, such as "LP4"), switches as `true`/`false`. A preset written and read again gives every position within 10⁻⁶.
 - Loading: an unknown parameter ID is ignored; a missing ID takes its default; a number outside its range is clamped; an unknown choice label takes the default. A file that is not valid JSON, has another `format`, or a `version` above 2 is rejected with the message of §5.9 and the current patch stays.
-- **Factory bank**: 17 read-only presets compiled into the plugin: `Init`, the nine pure recipes of Appendix A, the six hybrids of Appendix A.10, and the `CPU stress test` of Appendix A.11.
+- **Factory bank**: 29 read-only presets compiled into the plugin: `Init`, the nine pure recipes of Appendix A, the six hybrids of Appendix A.10, the twelve further sounds of Appendix A.11, and the `CPU stress test` of Appendix A.13. Every category has at least one sound (the owner's decision of 28 December 2026). All sounds are equally loud (Appendix A.12).
 - **User presets** are files in the user preset folder: `~/Library/Audio/Presets/Marco Funk/PolySub/` (macOS), `%APPDATA%\Marco Funk\PolySub\Presets\` (Windows), `~/.config/Marco Funk/PolySub/Presets/` (Linux). Sub-folders are not scanned. At most 2,000 files are listed; further files are ignored and the browser shows "Showing the first 2,000 presets".
 - A user preset's identity is its file name, which is the patch name with the characters `\ / : * ? " < > |` replaced by `_`, trailing dots and spaces removed, a `_` put in front of a name that Windows reserves (CON, PRN, AUX, NUL, COM1–9, LPT1–9), plus `.polysub`. These rules hold on all systems. Saving under an existing file name asks before overwriting (F-3).
 
@@ -1641,7 +1642,9 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-P1.1 | Given a preset file with an unknown ID, a missing ID, a value out of range and an unknown choice label, then it loads with ignore, default, clamp and default; given invalid JSON, another `format`, `version` 3, 0 bytes or more than 1 MB, the message of §5.9 appears and the patch is unchanged |
 | AC-P1.2 | Given a preset file and a plugin state of version 1 with one of the ranges named in R-P1a at positions 0.3, 0.5 and 0.8, when it is loaded, then the time, rate or speed is that of version 1.1.0 within 0.01 %; for M12 a stored attack of 20 s becomes 16 s and a rate of 40 Hz becomes 25 Hz, for OB a stored attack of 1 ms becomes 1.7 ms and a stored decay or release of 2 ms becomes 6 ms, the ends of today's ranges; a file or state of version 2 is taken as it is; Poly, Solo and Unison of version 1 stay what they are |
 | AC-P2.1 | Given a modified patch with chord, CC map and settings, when the state is saved and loaded into a new instance, then all positions and data are equal and a 5 s render is identical sample for sample |
-| AC-P3.1 | Given the factory bank, then it holds the 17 presets of §4.5 with the values of Appendix A; saving as "Init" creates a user file and leaves the factory preset unchanged |
+| AC-P3.1 | Given the factory bank, then it holds the 29 presets of §4.5 with the values of Appendix A, and every category has a preset besides the stress test; saving as "Init" creates a user file and leaves the factory preset unchanged |
+| AC-P3.2 | Given each factory preset except `Init` and the stress test, when four notes (one in Solo) are held at velocity 100, then its loudness is within 0.7 dB of Appendix A.12; with eight notes at velocity 127 the limiter has nothing to do |
+| AC-P3.3 | Given the further sounds of Appendix A.11, then `Cross-mod bell` is within 3 cents of its key from C3 to C6, `Polysix arpeggio` plays one note at a time over two octaves, `Solo glide bass` sounds one voice for three keys, `Shared unison lead` eight voices for one key, and `Split bass and pad` plays layer B below C4 and layer A from C4 upwards |
 | AC-P4.1 | Given a changed setting, then `settings.json` holds it within 1 s; a new instance starts with it; a damaged file gives defaults without a message |
 | AC-P5.1 | Given 2,001 user preset files, then the browser lists 2,000 plus the notice, and a search keystroke is answered within 100 ms |
 
@@ -1718,12 +1721,12 @@ Not latitude: parameters, laws, constants, rules, texts quoted in §5, file form
 - **Build and test** as in the template's README: `cmake --preset linux-release`, `cmake --build --preset linux-release`, `ctest --preset linux-release` (and the macOS and Windows presets). The README gets a PolySub section with these commands, the location of the built plugins and the standalone, and how to run `polysub_bench`.
 - **Products:** VST3, AU (macOS), LV2 (Linux), Standalone, plus the formats the template adds, built by the template's CI on all three systems.
 - **Repository content at the end:** the plugin in `plugins/PolySub/` (engine library, plugin, editor, tests, factory presets), the example plugins removed, `docs/PARAMETERS.md` (generated), `docs/LICENSES.md`, `DECISIONS.md`, `PLAN.md`, `REPORT.md`.
-- **Seed data:** the 17 factory presets of Appendix A.
+- **Seed data:** the 29 factory presets of Appendix A.
 - **Checks that stay with the owner after the build:** (1) the three benchmarks on the Core i7-4770; (2) listening to the nine pure combinations and saying which stage misses its reference most; (3) loading the plugin in the owner's host.
 
 ## Appendix A. Pure recipes and factory presets
 
-A recipe is written as differences from the Init patch (all defaults of §4). "Styles: X" means that All styles is set to X for the layer, which also sets the effect chain (R-E18). Values with a unit are parameter values; values written "x = …" are positions of controls whose value depends on the style. Each recipe uses layer A only and leaves layer B at Init, except CS. The settings aim at one typical sound of the reference and are D; they are built as written, and the owner may retune them after listening.
+A recipe is written as differences from the Init patch (all defaults of §4). "Styles: X" means that All styles is set to X for the layer, which also sets the effect chain (R-E18). Values with a unit are parameter values; values written "x = …" are positions of controls whose value depends on the style. Each recipe uses layer A only and leaves layer B at Init, except CS. The settings aim at one typical sound of the reference and are D; they are built as written, and the owner may retune them after listening. As factory presets the recipes also set `p.volume` (A.12); the nine buttons load only the layer and leave the volume of the patch alone.
 
 The **signature checks** belong to AC-X2.1.
 
@@ -1794,9 +1797,53 @@ Each is a pure recipe plus changes.
 | `Prophet sync delay` | Lead | A.3 | `osc.sync` on, `osc2.semi` +7, `xmod.envAmt` +0.4, `xmod.toOsc2` on, `dly.on` on, `dly.sync` on, `dly.note` 1/8, `dly.feel` Dotted, `dly.feedback` 40 %, `dly.decay` 0.5, `dly.mix` 0.3 |
 | `PS resonator pad` | Pad | A.9 | `flt.style` M12, `flt.mode` BP2, `fx1.type` J6 Chorus II, `amp.level` 0.28, `env2.attack` x = 0.4, `env2.release` x = 0.55 |
 
-`Init` has the category Other. All factory presets have the author "PolySub"; only the stress test has a comment.
+`Init` has the category Other. All factory presets have the author "PolySub".
 
-### A.11 CPU stress test
+### A.11 Further sounds
+
+Twelve sounds for the categories and functions that the recipes and hybrids leave out (the choice of sounds is the owner's decision of 28 December 2026, the settings are D). Written like the recipes, as differences from the Init patch; layer A only unless both are named. Each one has a comment for the player.
+
+| Name | Category | Settings | Comment |
+| --- | --- | --- | --- |
+| `Juno pluck` | Pluck | Styles: J6, `osc1.pulse` on, `sub.level` 0.3, `flt.cutoff` 250 Hz, `flt.reso` 0.3, `flt.envAmt` +4 octaves, `flt.velAmt` +1.5 octaves, `flt.keyTrack` 75 %, `env1.decay` x = 0.17, `env1.sustain` 0, `env1.release` x = 0.15, `env2.decay` x = 0.27, `env2.sustain` 0, `env2.release` x = 0.17, `amp.velAmt` 0.6. | Play harder to open the filter. |
+| `Cross-mod bell` | Bell | Styles: J8, `osc1.saw` off, `osc1.tri` on, `osc1.level` 0.8, `osc1.semi` −8, `osc1.fine` −2 cents, `osc2.saw` off, `osc2.sine` on, `osc2.level` 0.12, `osc2.feet` 4′, `osc2.semi` +10, `xmod.src` Osc 2, `xmod.toOsc1` on, `xmod.oscAmt` 0.12, `flt.cutoff` 1.5 kHz, `flt.envAmt` +3 octaves, `flt.velAmt` +1.5 octaves, `flt.keyTrack` 60 %, `env1.decay` x = 0.72, `env1.sustain` 0, `env1.release` x = 0.7, `env2.decay` x = 0.83, `env2.sustain` 0, `env2.release` x = 0.78, `amp.velAmt` 0.7, `amp.spread` 0.4, `voice.count` 16. | Oscillator 2 modulates the pitch of Oscillator 1. The Cross-mod amount changes the metal, and the pitch with it. |
+| `Polysix arpeggio` | Sequence | `p.arp.on` on, `p.arp.range` 2, `p.arp.gate` 45 %. Styles: P6, `sub.level` 0.5, `amp.level` 1, `flt.cutoff` 350 Hz, `flt.reso` 0.45, `flt.envAmt` +3.5 octaves, `flt.velAmt` +1 octave, `flt.keyTrack` 60 %, `env1.decay` x = 0.57, `env1.sustain` 0.1, `env1.release` x = 0.5, `env2.decay` x = 0.65, `env2.sustain` 0.4, `env2.release` x = 0.55, `lfo1.sync` on, `lfo1.div` 4/1, `flt.lfoDepth` x = 0.45, `fx1.depth` 0.6, `dly.on` on, `dly.sync` on, `dly.feel` Dotted, `dly.mix` 0.25. | Hold a chord. The arpeggiator and the delay follow the tempo of the host. |
+| `Ring mod drone` | Effect | `p.keyMode` Layer. Both layers: Styles: CS, `osc1.feet` 16′, `noise.level` 0.12, `flt.mode` LP2, `flt.cutoff` 500 Hz, `flt.reso` 0.6, `flt.envAmt` +2 octaves, `press.cutoff` +1.5 octaves, `env1.attack` x = 0.95, `env1.decay` x = 0.9, `env1.sustain` 0.4, `env1.release` x = 0.85, `env2.attack` x = 0.9, `env2.release` x = 0.85, `lfo1.rate` x = 0, `flt.lfoDepth` x = 0.45, `ring.on` on, `ring.depth` 0.7, `ring.speed` 87 Hz, `ring.envDepth` +1.5 octaves, `ring.attack` 2 s, `ring.decay` 5 s, `layer.pan` −0.6. Layer B in addition: `ring.speed` 131 Hz, `layer.pan` 0.6, `layer.detune` +9 cents, `osc1.feet` 8′. | Hold one or two low keys. Pressure opens the filter. |
+| `Solo glide bass` | Bass | Styles: MM, `osc1.feet` 16′, `osc1.level` 0.8, `osc2.feet` 16′, `osc2.level` 0.7, `osc2.fine` +6 cents, `osc3.feet` 16′, `osc3.saw` off, `osc3.pulse` on, `osc3.pw` 0.2, `osc3.level` 0.6, `osc3.fine` −5 cents, `amp.level` 1, `flt.cutoff` 200 Hz, `flt.reso` 0.15, `flt.envAmt` +4 octaves, `flt.velAmt` +1 octave, `flt.keyTrack` 67 %, `env1.decay` x = 0.58, `env1.sustain` 0.35, `env1.release` x = 0.4, `env2.decay` x = 0.6, `env2.sustain` 0.8, `env2.release` x = 0.4, `voice.mono` Solo, `voice.legato` on, `glide.mode` Legato, `glide.time` 0.09 s, `glide.curve` Linear. | One voice. Tied notes glide without a new attack. |
+| `Shared unison lead` | Lead | Styles: J8, `osc1.level` 0.8, `osc2.level` 0.8, `osc2.fine` +5 cents, `amp.level` 1, `flt.cutoff` 1.3 kHz, `flt.reso` 0.25, `flt.envAmt` +2.5 octaves, `flt.velAmt` +1 octave, `flt.keyTrack` 80 %, `env1.attack` x = 0.1, `env1.decay` x = 0.65, `env1.sustain` 0.4, `env1.release` x = 0.5, `env2.attack` x = 0.1, `env2.decay` x = 0.6, `env2.sustain` 0.85, `env2.release` x = 0.5, `voice.count` 8, `voice.mono` Shared, `voice.uniDetune` 14 cents, `amp.spread` 0.7, `glide.mode` On, `glide.time` 0.06 s, `glide.curve` Exponential, `dly.on` on, `dly.time` 380 ms, `dly.feedback` 25 %, `dly.decay` 0.5, `dly.mix` 0.15. | One key gets all eight voices, two keys get four each, and so on. The mod wheel adds vibrato. |
+| `CS brass swell` | Brass | `p.keyMode` Layer. Both layers: Styles: CS, `osc1.level` 0.9, `flt.mode` LP2, `flt.cutoff` 450 Hz, `flt.reso` 0.2, `flt.envAmt` +2.5 octaves, `flt.velAmt` +1.5 octaves, `flt.keyTrack` 70 %, `press.cutoff` +1.8 octaves, `press.level` 0.4, `env1.init` 0.2, `env1.attack` x = 0.72, `env1.decay` x = 0.75, `env1.sustain` 0.6, `env1.release` x = 0.6, `env2.attack` x = 0.55, `env2.decay` x = 0.7, `env2.sustain` 0.85, `env2.release` x = 0.6, `amp.velAmt` 0.6, `vib.press` x = 0.28, `voice.count` 8. Layer A in addition: `layer.pan` −0.35. Layer B in addition: `layer.detune` +8 cents, `env1.attack` x = 0.8, `layer.pan` 0.35. | Press the keys down after playing: every note gets brighter, louder and adds vibrato on its own. |
+| `Prophet clav` | Keys | Styles: P5, `osc1.saw` off, `osc1.pulse` on, `osc1.pw` 0.75, `osc1.level` 0.9, `osc2.saw` off, `osc2.pulse` on, `osc2.pw` 0.4, `osc2.level` 0.8, `osc2.fine` +4 cents, `hpf.cutoff` 120 Hz, `amp.level` 1, `flt.cutoff` 700 Hz, `flt.reso` 0.4, `flt.envAmt` +2.5 octaves, `flt.velAmt` +2 octaves, `flt.keyTrack` 90 %, `env1.decay` x = 0.4, `env1.sustain` 0.1, `env1.release` x = 0.25, `env2.decay` x = 0.53, `env2.sustain` 0, `env2.release` x = 0.28, `amp.velAmt` 0.75. | Short and dry. Play harder for more bite. |
+| `Matrix phase pad` | Pad | Styles: M12, `osc1.level` 0.7, `osc2.level` 0.7, `osc2.fine` +7 cents, `flt.mode` Phase+LP1, `flt.cutoff` 900 Hz, `flt.reso` 0.5, `flt.keyTrack` 40 %, `lfo1.rate` x = 0.25, `flt.lfoDepth` x = 0.6, `env2.attack` x = 0.7, `env2.decay` x = 0.6, `env2.sustain` 0.9, `env2.release` x = 0.6, `lfo2.rate` x = 0.3, `lfo2.scope` Voice, matrix slot 01 LFO 2 → Pan +0.6, matrix slot 02 Pressure → Cutoff +0.3, `voice.count` 12. | LFO 1 sweeps the phaser filter, and every voice wanders in the stereo field. |
+| `Juno strings` | Strings | Styles: J6, `osc1.pulse` on, `osc1.pwmSrc` LFO 1, `osc1.pwmDepth` 0.5, `osc1.level` 0.8, `lfo1.rate` x = 0.2, `hpf.j6Step` 2, `flt.cutoff` 3.5 kHz, `flt.reso` 0.05, `flt.envAmt` +0.8 octaves, `flt.keyTrack` 40 %, `env1.attack` and `env2.attack` x = 0.32, `env1.decay` and `env2.decay` x = 0.4, `env1.sustain` and `env2.sustain` 0.85, `env1.release` and `env2.release` x = 0.28, `voice.count` 12, `fx1.type` J6 Chorus II. | The four-step high-pass takes out the low end. Step 0 brings it back. |
+| `Juno organ` | Organ | Styles: J6, `osc1.saw` off, `osc1.pulse` on, `osc1.level` 0.6, `sub.level` 0.6, `flt.cutoff` 900 Hz, `flt.reso` 0.45, `flt.envAmt` +1.5 octaves, `flt.keyTrack` 100 %, `env1.decay` x = 0.08, `env1.sustain` 0, `env1.release` x = 0.05, `amp.envMode` Gate, `amp.velAmt` 0, `voice.count` 16, `fx1.type` J6 Chorus I+II. | Chorus I and II together stand in for the rotating speaker. Every note is equally loud. |
+| `Split bass and pad` | Other | `p.keyMode` Split, `p.split` C4. Layer A: Styles: OB, `osc1.level` 0.6, `osc2.level` 0.6, `osc2.fine` +9 cents, `flt.mode` LP2, `flt.cutoff` 1.1 kHz, `flt.reso` 0.15, `flt.envAmt` +1.5 octaves, `flt.keyTrack` 50 %, `env1.attack` x = 0.6, `env1.decay` x = 0.55, `env1.sustain` 0.6, `env1.release` x = 0.5, `env2.attack` x = 0.52, `env2.decay` x = 0.5, `env2.sustain` 0.9, `env2.release` x = 0.52, `amp.spread` 0.7, `fx1.type` J6 Chorus I. Layer B: Styles: MM, `osc1.feet` 16′, `osc1.level` 0.7, `osc2.feet` 16′, `osc2.level` 0.6, `osc2.saw` off, `osc2.pulse` on, `osc2.fine` +5 cents, `flt.cutoff` 220 Hz, `flt.reso` 0.25, `flt.envAmt` +3 octaves, `flt.velAmt` +1 octave, `flt.keyTrack` 67 %, `env1.decay` x = 0.58, `env1.sustain` 0.2, `env1.release` x = 0.4, `env2.decay` x = 0.7, `env2.sustain` 0.7, `env2.release` x = 0.4. | Below C4 plays the bass (layer B), from C4 upwards the pad (layer A). |
+
+`Cross-mod bell` uses the exponential cross-modulation of the Jupiter-8. A sine raises the mean of an exponentially modulated frequency by a fixed ratio, here by 8.02 semitones on every key, so Oscillator 1 is tuned down by that much. The modulator stands at 3.56 times the note, which gives the overtones of a bell.
+
+### A.12 Loudness of the factory presets
+
+`p.volume` brings all sounds to the same loudness (the owner's decision of 28 December 2026). It changes no sound, because it stands behind the layers and in front of the limiter (R-E19). The measure is the loudest 0.4 s in LUFS (ITU-R BS.1770, momentary) of the notes 48, 55, 60 and 64 held for 5 s at velocity 100. The target is −18 LUFS, which leaves room for eight notes at velocity 127 below the limiter. Two sounds are quieter: `Solo glide bass` at −21 LUFS (one voice, measured with note 36, `p.volume` at its upper end) and `Prophet clav` at −20.5 LUFS (its loud first milliseconds would reach the limiter). `Init` stays at the defaults and is 2.7 dB louder; the stress test is a measuring tool.
+
+| `p.volume` | Presets |
+| --- | --- |
+| +6 dB | `Polysix arpeggio`, `Solo glide bass` |
+| +4.5 dB | `Prophet clav` |
+| +4 dB | `P5 Pure`, `Cross-mod bell`, `Shared unison lead` |
+| +3.5 dB | `J8 Pure`, `Twin DCO` |
+| +3 dB | `P6 Pure`, `Juno pluck` |
+| +2.5 dB | `PS resonator pad` |
+| +2 dB | `Juno strings` |
+| +1.5 dB | `M12 Pure`, `Three makers` |
+| +1 dB | `MM Pure`, `PS Pure`, `Prophet sync delay` |
+| 0 dB | `CS brass swell` |
+| −1 dB | `Ring mod drone`, `Moog ensemble` |
+| −2.5 dB | `Matrix phase pad`, `Split bass and pad`, `Juno into OB` |
+| −3 dB | `CS Pure` |
+| −3.5 dB | `J6 Pure` |
+| −4 dB | `OB Pure` |
+| −5 dB | `Juno organ` |
+
+### A.13 CPU stress test
 
 `CPU stress test`, category Effect: the Full load of §9.1 in the character P6, for measuring the load on a computer. To be playable it differs in `noise.level` 0.15, `env2.sustain` 1, `env2.release` x = 1, `ring.depth` 0.1, `res.mix` 0.2, `dly.mix` 0.15 and `p.volume` −12 dB. Sixteen different notes sound all 32 voices; with the Hold button they can be played one after the other. Comment: "All 32 voices with everything switched on. Turn on Hold in the Play view and play 16 different notes."
 

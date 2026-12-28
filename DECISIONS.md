@@ -302,3 +302,11 @@ the simplest behaviour that fits the spec where the spec leaves room.
 181. **A stress test among the factory presets** (§4.5, the owner's wish): "CPU stress test" is the benchmark in its heaviest character, so that everyone can compare the CPU display with the 33 % of the specification.
 182. **A second kernel for AVX2 and FMA after all** (§9.1, replaces the last sentence of 180): on the owner's i7-4770 the full load was 29 to 42 % and eight voices 8.5 %, above the limits. The kernel now computes eight voices at a time where the processor can, which takes about a third off the full load and nearly half off eight voices on the build machine. Both kernels are one source, `VoiceKernelCode.h`, compiled twice; everything they share lies in an inline namespace per instruction set, so that no AVX2 code reaches a processor without it (AC-N1.7).
 183. **Division by estimate in the AVX2 kernel** (R-E9): the divider of the i7-4770 takes twice as long for eight numbers as for four, so eight voices would have gained nothing in the filters. An estimate with one correction step is exact to 2·10⁻⁷ and three times as fast there. With exact division and without FMA both kernels give the same samples bit for bit for a single voice.
+
+## Factory presets of 1.2.0
+
+184. **Loudness set with the patch volume** (Appendix A.12): `p.volume` stands behind filter, amplifier and effects, so the sounds stay as they are. The nine buttons take only the layer from a recipe, so they are as loud as before. The factory presets were between −22.0 and −13.9 LUFS and are within 0.5 dB of −18 LUFS now.
+185. **Loudest 0.4 s instead of the mean** (Appendix A.12): it treats a pluck and a pad alike, whatever the length of the note.
+186. **`Init` is not matched** (Appendix A.12): it is all defaults, the starting point for own sounds.
+187. **More voices than the original** in `Juno pluck`, `Juno strings`, `Juno organ` and `Prophet clav` (Appendix A.11): these are sounds of PolySub, not recipes, so long releases do not cut notes off.
+188. **Tuning of `Cross-mod bell`** (Appendix A.11): exponential modulation raises the mean pitch by the same ratio on every key, so a fixed offset of Oscillator 1 puts the bell in tune. A turn of the Amount knob changes the pitch too, as on the Jupiter-8.

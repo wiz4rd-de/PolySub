@@ -41,6 +41,10 @@ service manuals and corrected:
 four-step high-pass of the Juno; *Constant sum* for the oscillator levels; *I+II sides* for the Juno chorus; the mono
 output of the Polysix effects.
 
+**Factory presets:** twelve new sounds, so that every category has at least one. They show the arpeggiator, solo and
+shared voices, glide, split, cross-modulation, the ring modulator and the phase filter of the Matrix-12. All presets are
+now equally loud, which changes only their volume; the numbers for MIDI program changes have shifted.
+
 **Less aliasing:** every sound of the aliasing check stays below −90 dB at 2× oversampling and 48 kHz, also with sync and
 deep cross-modulation. In 1.1.0 it could be loud enough to hear. Extreme settings, such as a filter whistling above
 12 kHz or a host at 44.1 kHz above 18 kHz, can still be louder than that.

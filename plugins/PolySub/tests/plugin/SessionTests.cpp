@@ -335,7 +335,7 @@ TEST_CASE("AC-P3.1 saving under a factory name creates a user preset")
     i.set("a.flt.cutoff", 432);
     CHECK(s.savePreset({ "Init", "Bass", "Me", "x" }, false) == Session::SaveResult::Saved);
     CHECK(presetFile("Init").existsAsFile());
-    CHECK(s.presets().all().size() == 18);
+    CHECK(s.presets().all().size() == factoryBank().size() + 1);
     s.loadPreset(entry(i, "Init"));
     CHECK(i.value("a.flt.cutoff") == Approx(paramInfo(idOf("a.flt.cutoff")).valueAt(paramInfo(idOf("a.flt.cutoff")).defaultPosition)).epsilon(1e-4));
     s.loadPreset(entry(i, "Init", true));
@@ -484,7 +484,7 @@ TEST_CASE("AC-P5.1 two thousand user presets")
     presetFile("Aa broken").replaceWithText("no");
     Instance i;
     auto& library = i.session().presets();
-    CHECK(library.all().size() == 17 + 1999); // the broken file is one of the first 2,000
+    CHECK(library.all().size() == factoryBank().size() + 1999); // the broken file is one of the first 2,000
     CHECK(library.isTruncated());
     CHECK(library.unreadable() == juce::StringArray("Aa broken.polysub"));
     size_t found = 0;
@@ -515,7 +515,9 @@ TEST_CASE("AC-U11.1 characters in the list and the search")
     i.session().savePreset({ juce::String::fromUTF8("Caf\xc3\xa9"), "Pad", {}, {} }, false);
     CHECK(library.filter({ "CAFE", {}, true, true }).size() == 1);
     CHECK(library.filter({ {}, "Pad", false, true }).size() == 1);
-    CHECK(library.filter({ {}, "Bass", true, true }).size() == 1);
+    const auto& bank = factoryBank();
+    CHECK(library.filter({ {}, "Bass", true, true }).size()
+          == static_cast<size_t>(std::count_if(bank.begin(), bank.end(), [](const Patch& p) { return p.category == "Bass"; })));
 }
 
 TEST_CASE("R-U2 nudges of one control join to one gesture until 500 ms pass")
