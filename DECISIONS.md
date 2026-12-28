@@ -210,3 +210,8 @@ the simplest behaviour that fits the spec where the spec leaves room.
 125. **The sine after the filter is 1.9 dB louder in every style** (R-E10): only the CS-80 has it, and no style belongs to it, so its level is a constant and not part of a style. The sine button of the oscillators stays at the level of the sawtooth.
 126. **Reading 1.00 V against 0.80 V** (R-E10): the adjustment procedures give peak-to-peak values, and PolySub compares the same way. The effective level of the sine is then 1.1 dB below that of the square.
 127. **LFO 1 and 3 to 5 of `CS Pure`** (Appendix A) drive nothing and stay at their default position, which now gives 36 instead of 20 Hz. LFO 2 moves the pulse width and keeps its 1.09 Hz.
+## Resonance of the Jupiter-8
+
+121. **k = 3.6 at full resonance** (R-E9): the calibration drawing allows 3.53 to 3.63 (7 to 9 cycles down to a quarter). It shows 9 cycles between the first and the last peak, and the pulse of the calibration is loud enough to shorten the ringing a little (7.9 instead of 8.3 cycles), so the value lies in the upper half.
+122. **The law stays linear and stored resonance positions stay** (R-E9): the same position gives 5 % less k. That is hardly heard at low and middle settings; only the top of the range changes, as intended.
+123. **The limit for the voice variation stays at 3.95** (R-E9): with k = 3.6 the largest deviation would reach 3.97, just below oscillation, and the limit keeps some distance from it. The spread of ±3 % per unit of deviation is the same as in the other styles.

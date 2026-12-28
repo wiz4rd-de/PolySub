@@ -1961,7 +1961,7 @@ TEST_CASE("AC-E21.1 the eight macros")
         CHECK(with(5, fc) / with(0, fc) == Approx(std::exp2(2.5 * m)).epsilon(0.001));
         const auto k = [](Rig& r) { r.run(0.05); return r.voice().resonance; };
         const auto plain = [](Rig& r) { r.set("a.voice.variation", 0); };
-        CHECK(with(2, k, plain) == Approx(m > 0 ? 3.8 : 0).margin(1e-6));
+        CHECK(with(2, k, plain) == Approx(m > 0 ? 3.6 : 0).margin(1e-6));
         const auto attack = [](Rig& r)
         { return secondsOf(r, [&] { return r.voice().env[0].segment == Envelope::Segment::Decay; }); };
         const auto slowAttack = [](Rig& r) { r.pos("a.env1.attack", 0.6); };

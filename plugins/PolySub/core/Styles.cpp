@@ -166,7 +166,7 @@ const FilterStyleData& filterStyle(int style)
 {
     static constexpr double none = 1.0e9;
     static constexpr FilterStyleData data[numStyles] = {
-        { 2.80, 1.55, 3.80, 1.0, 3.95, 0.13, 0.281, 0.260 }, // J8
+        { 2.80, 1.55, 3.60, 1.0, 3.95, 0.13, 0.281, 0.260 }, // J8
         { 3.00, 1.60, 4.35, 1.5, none, 0.31, 0.281, 0.260 }, // J6
         { 1.00, 1.00, 5.70, 1.0, none, 0.00, 0.626, 0.861 }, // P5
         { 1.00, 1.00, 4.30, 1.0, none, 0.00, 0.626, 0.861 }, // OB (Core A)
