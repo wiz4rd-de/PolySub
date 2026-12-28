@@ -1148,6 +1148,8 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
     const double bendSemitones = bendNow * (bendNow >= 0 ? value(lp::bendUp) : value(lp::bendDown));
     const double shared = value(lp::layerDetune) + masterTune + v.unisonCents;
     const double beat = 25.0 * patch(pp::macro(5));
+    std::array<double, 3> levels {};
+    double levelSum = 0;
     static constexpr int pitchSwitches[2] = { lp::xmodToOsc1, lp::xmodToOsc2 };
     static constexpr int widthSwitches[2] = { lp::xmodToPw1, lp::xmodToPw2 };
     for (int o = 0; o < 3; ++o)
@@ -1187,7 +1189,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
         out[static_cast<size_t>(ChInc1 + o)] = static_cast<float>(f / fo * twoTo32);
         out[static_cast<size_t>(ChPitch1 + o)] = static_cast<float>(logPitch + logUnit);
 
-        // ---- Pulse width and level ----
+        // ---- Pulse width and level, before the share ----
         double width = value(lp::osc(o, lp::OscPw)) + sumOf(DstOsc1Pw + o);
         const int from = choice(lp::osc(o, lp::OscPwmSrc));
         if (from != 0)
@@ -1195,9 +1197,14 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
         if (o < 2 && on(widthSwitches[o]))
             width += xmodEnv;
         out[static_cast<size_t>(ChDuty1 + o)] = static_cast<float>(0.5 + (data.pwMax - 0.5) * width);
-        out[static_cast<size_t>(ChLevel1 + o)] =
-            static_cast<float>(clamp01(value(lp::osc(o, lp::OscLevel)) + sumOf(DstOsc1Level + o)));
+        levels[static_cast<size_t>(o)] = clamp01(value(lp::osc(o, lp::OscLevel)) + sumOf(DstOsc1Level + o));
+        if (kernel.waves[o] != 0)
+            levelSum += levels[static_cast<size_t>(o)];
     }
+    // ---- Levels: with a constant sum, several oscillators share the level of one ----
+    const double share = on(lp::oscConstantSum) ? 1.0 / std::max(1.0, levelSum) : 1.0;
+    for (int o = 0; o < 3; ++o)
+        out[static_cast<size_t>(ChLevel1 + o)] = static_cast<float>(share * levels[static_cast<size_t>(o)]);
     out[ChSub] = static_cast<float>(clamp01(value(lp::subLevel) + sumOf(DstSubLevel)));
     out[ChNoise] = noiseOff ? 0.0f
                             : static_cast<float>(clamp01(value(lp::noiseLevel) + sumOf(DstNoiseLevel))

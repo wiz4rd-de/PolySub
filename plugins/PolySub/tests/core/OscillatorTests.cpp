@@ -560,6 +560,46 @@ TEST_CASE("AC-E6.2 noise level and colour")
     }
 }
 
+TEST_CASE("AC-E6.6 with a constant sum the oscillators share the level of one")
+{
+    const auto levels = [](bool constant, std::array<double, 3> set, int silent, double modulation)
+    {
+        Rig r;
+        for (int o = 0; o < 3; ++o)
+        {
+            const auto id = "a.osc" + std::to_string(o + 1) + ".";
+            r.set(id + "level", set[static_cast<size_t>(o)]).set(id + "saw", o != silent);
+        }
+        r.set("a.osc.constantSum", constant).set("a.sub.level", 1).set("a.noise.level", 1);
+        r.set("a.mx01.src", SrcVelocity).set("a.mx01.dst", DstOsc2Level).set("a.mx01.amt", modulation).start();
+        r.on(60, 127);
+        r.run(0.1);
+        const auto& last = r.voice().last;
+        CHECK(static_cast<double>(last[ChSub]) == Approx(1));
+        CHECK(static_cast<double>(last[ChNoise]) == Approx(1));
+        return std::array<double, 3> { static_cast<double>(last[ChLevel1]), static_cast<double>(last[ChLevel2]),
+                                       static_cast<double>(last[ChLevel3]) };
+    };
+    const auto check = [](const std::array<double, 3>& is, const std::array<double, 3>& expected)
+    {
+        for (size_t o = 0; o < 3; ++o)
+        {
+            CAPTURE(o);
+            CHECK(is[o] == Approx(expected[o]).margin(1e-4));
+        }
+    };
+    const double third = 1.0 / 3;
+    check(levels(false, { 1, 1, 1 }, -1, 0), { 1, 1, 1 });
+    check(levels(true, { 1, 1, 1 }, -1, 0), { third, third, third });
+    check(levels(true, { 1, 1, 0 }, -1, 0), { 0.5, 0.5, 0 });
+    check(levels(true, { 1, 0.25, 0 }, -1, 0), { 0.8, 0.2, 0 });
+    check(levels(true, { 0.5, 0.25, 0 }, -1, 0), { 0.5, 0.25, 0 }); // below the level of one nothing changes
+    check(levels(true, { 1, 0, 0 }, -1, 1), { 0.5, 0.5, 0 });       // the modulated level counts
+    const auto silent = levels(true, { 1, 1, 1 }, 2, 0);            // no waveform on: takes no share
+    CHECK(silent[0] == Approx(0.5).margin(1e-4));
+    CHECK(silent[1] == Approx(0.5).margin(1e-4));
+}
+
 TEST_CASE("AC-E6.4 only the Juno as Oscillator 1 has louder noise")
 {
     const int pink = GENERATE(0, 1);
