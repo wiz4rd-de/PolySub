@@ -110,3 +110,9 @@ the simplest behaviour that fits the spec where the spec leaves room.
 
 65. **High-pass at every intensity** (R-E18): on the original's board (PS-3100/3300 Schematics, PDF p.2) both ends of the INTENSITY pot are taken behind the high-pass, so with the resonators on the sound loses its low bass even at `res.mix` 0. PolySub does the same. That board shows no bypass; `res.on` off takes the high-pass out too.
 66. **Left out on the resonator board** (R-E18): the load of the band-passes on the divider in front of them (27 Ω against 82 nF or less, noticeable only above some kHz) and the output coupling capacitors.
+
+## Envelope times of the OB-Xa
+
+65. **Calculated times, rounded** (R-E11): the parts give 1.13 ms to 16.6 s for the time constant, so an attack of 1.65 ms to 24.3 s and a release of 5.6 to 83 s. The table uses 1.7 ms to 25 s and 6 ms to 85 s, the values of the issue; the difference is far below the part tolerances. The spacing in between is even in octaves, as in the chip, if the knob moves the control voltage evenly.
+66. **Attack target stays 1.3** (R-E11): the data sheet of the AS3310 names 7.0 V behind a peak of 5 V, which would be 1.4 and an attack of 1.4 ms to 21 s. The times of the issue are calculated with 1.3, and changing the target would change the shape of every existing attack with this style.
+67. **Shortest times are longer than in 1.1.0** (R-E11): attack 1.7 instead of 1 ms, decay and release 6 instead of 2 ms. Stored shorter times go to the new shortest one. `OB Pure` (Appendix A.4) had attacks of 1.6 and 1.2 ms and starts at 1.7 ms now; its other times are the same.

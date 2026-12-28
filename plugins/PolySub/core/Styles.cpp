@@ -39,11 +39,11 @@ struct TimeLaw
     double longest() const { return kind == '5' ? 30.0 : b; }
 };
 
-constexpr TimeLaw attackLaws[numStyles] = { { 'e', 0.001, 6 },  { 'p', 0.001, 3 }, { '5', 0, 0 },
-                                            { 'e', 0.001, 10 }, { 'e', 0.001, 16 }, { 'e', 0.001, 1 },
-                                            { 'e', 0.001, 10 }, { 'e', 0.001, 15 }, { 'e', 0.001, 5 } };
+constexpr TimeLaw attackLaws[numStyles] = { { 'e', 0.001, 6 },   { 'p', 0.001, 3 },  { '5', 0, 0 },
+                                            { 'e', 0.0017, 25 }, { 'e', 0.001, 16 }, { 'e', 0.001, 1 },
+                                            { 'e', 0.001, 10 },  { 'e', 0.001, 15 }, { 'e', 0.001, 5 } };
 constexpr TimeLaw decayLaws[numStyles] = { { 'e', 0.001, 12 }, { 'p', 0.002, 12 }, { '5', 0, 0 },
-                                           { 'e', 0.002, 15 }, { 'e', 0.001, 90 }, { 'e', 0.01, 10 },
+                                           { 'e', 0.006, 85 }, { 'e', 0.001, 90 }, { 'e', 0.01, 10 },
                                            { 'e', 0.002, 20 }, { 'e', 0.001, 15 }, { 'e', 0.005, 10 } };
 
 /** Limit of a modulated time in seconds: every style can double its longest time. */

@@ -828,14 +828,14 @@ A = contour · G(amp.level) · gv · trem · gk · gp · gm · gu · (1 + 0.035�
 | J8 | `EXP(0.001, 6)` s | `EXP(0.001, 12)` s | 1.5 | exponential | SM: attack calibrated to 6 s at the top; exponential time control. Decay range and target from the owner's VSX-8. (The owner's manual p.30 rounds to 5 s and 10 s; the calibration value is used) |
 | J6 | `POW(2; 0.001, 3)` s | `POW(2; 0.002, 12)` s | 1.5 | exponential | OM Juno-60: 1 ms–3 s, 2 ms–12 s. Law from the owner's VJN6 |
 | P5 | `0.001·30000^(x^0.73)` s | same | 1.3 | exponential | OM: about 1 ms to 30 s, about 0.5 s at knob centre. Target D |
-| OB | `EXP(0.001, 10)` s | `EXP(0.002, 15)` s | 1.3 | exponential | D (the manual gives no times) |
+| OB | `EXP(0.0017, 25)` s | `EXP(0.006, 85)` s | 1.3 | exponential | Calculated, the manual prints no times: 24 kΩ and 0.047 µF at the CEM3310 (SM PDF p.44) are a time constant of 1.13 ms, and the control voltage from 0 to about −250 mV (SM printed p.20) at 60 mV per factor of 10 (data sheet of the AS3310, a copy of the chip) makes it up to about 17 s. An attack with target 1.3 takes 1.47 time constants, a decay or release five. Part tolerances move the long end by 20 % or more. Target D |
 | M12 | `EXP(0.001, 16)` s | `EXP(0.001, 90)` s | — | linear | OM Xpander p.30: attack 63 takes about 16 s, release 63 about 90 s to reach zero level. Decay like the release, shortest times and spacing D (the manual gives none). SM Xpander p.28: envelopes are computed by the voice processor |
 | CS | `EXP(0.001, 1)` s | `EXP(0.01, 10)` s | 1.2 | exponential | OM p.53: attack 1 ms–1 s, decay and release 10 ms–10 s. Target D |
 | MM | `EXP(0.001, 10)` s | `EXP(0.002, 20)` s | 1.3 | exponential | OM: 1 ms–10 s, 2 ms–20 s. Target D |
 | P6 | `EXP(0.001, 15)` s | `EXP(0.001, 15)` s | 1.3 | exponential | OM: 1 ms to more than 15 s. Target D |
 | PS | `EXP(0.001, 5)` s | `EXP(0.005, 10)` s | 1.1 | exponential | D (uncertain; the manual gives no times). The reference has no release knob, only a switch Damped / Half damped / Release (OM p.10); the continuous release is an extension. The three switch positions correspond to release positions 0, 0.5 and the decay position |
 
-Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupiter-8, Memorymoog: keyboard follow), by `2^(0.05·v·tdev)` (R-E20), by its matrix factor (R-M2) and, for Envelopes 1 and 2, by the macro factors of R-E21. The result is clamped to 0.0005 s … T_max, with T_max = max(60 s, 2·T(1)) for the attack and for decay and release of the style (D). So no position is cut off, the longest time of a style can still be doubled, and 60 s stays the limit where a style ends at 30 s or less: 180 s for the decay and release of M12. The delay time `env.delay` takes its matrix factor only.
+Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupiter-8, Memorymoog: keyboard follow), by `2^(0.05·v·tdev)` (R-E20), by its matrix factor (R-M2) and, for Envelopes 1 and 2, by the macro factors of R-E21. The result is clamped to 0.0005 s … T_max, with T_max = max(60 s, 2·T(1)) for the attack and for decay and release of the style (D). So no position is cut off, the longest time of a style can still be doubled, and 60 s stays the limit where a style ends at 30 s or less. Above it are only the decay and release of M12 with 180 s and of OB with 170 s. The delay time `env.delay` takes its matrix factor only.
 
 *Shape.*
 
@@ -1343,7 +1343,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E11.4 | Given `trig` Single in Solo with legato playing, then the envelope does not restart; Multi restarts; LFO 1 with `gated` on restarts at each wrap of LFO 1 only while the key is held |
 | AC-E11.5 | Given `env.init` 0.3 and `env.amp` 0.8, then the output starts at −0.24, peaks at 0.8 and returns to −0.24; `env.keyFollow` 1 at note 96 halves the times; `env.delay` 0.5 s delays the attack by 0.5 s |
 | AC-E11.6 | Given a note in its decay, when its envelope's style changes, then the level is continuous and the remaining decay uses the new style's time for the unchanged position |
-| AC-E11.7 | Given style M12 with attack and release at position 1, then the attack takes 16 s within 2 %, the sound has fallen by 43 dB 90 s after the key-up and the voice is free after 137 s. Given a matrix slot that asks for 16 times the longest time, then M12 takes 60 s for the attack and 180 s for the release, J8 and P5 take 60 s for both |
+| AC-E11.7 | Given style M12 with attack and release at position 1, then the attack takes 16 s within 2 %, the sound has fallen by 43 dB 90 s after the key-up and the voice is free after 137 s. Given style OB, then the attack takes 25 s, the sound has fallen by 43 dB after 85 s and the voice is free after 129 s; at position 0 the attack takes 1.7 ms and the release falls to 1/e in 1.2 ms. Given a matrix slot that asks for 16 times the longest time, then M12 takes 60 s for the attack and 180 s for the release, OB 60 s and 170 s, J8 and P5 take 60 s for both |
 | AC-E12.1 | Given each LFO style and rate positions 0, 0.5 and 1, then the frequency is within 1 % of the table; the delay time at position 1 is the table's value and the gain follows the delay law of the style |
 | AC-E12.2 | Given each waveform, then its shape matches R-E12 (maximum error 0.02 at control-step resolution); Random changes only at wraps; Sample holds the sampled source value; `lag` smooths with τ = 0.1/f within 10 % |
 | AC-E12.3 | Given scope Voice and Layer and retrigger Off, Single and Multi, then phases follow R-E12 (two voices started 100 ms apart share the phase in Layer scope and differ in Voice scope with Multi) |
@@ -1445,7 +1445,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | ID | Criterion |
 | --- | --- |
 | AC-P1.1 | Given a preset file with an unknown ID, a missing ID, a value out of range and an unknown choice label, then it loads with ignore, default, clamp and default; given invalid JSON, another `format`, `version` 3, 0 bytes or more than 1 MB, the message of §5.9 appears and the patch is unchanged |
-| AC-P1.2 | Given a preset file and a plugin state of version 1 with one of the ranges named in R-P1a at positions 0.3, 0.5 and 0.8, when it is loaded, then the time, rate or speed is that of version 1.1.0 within 0.01 %; for M12 a stored attack of 20 s becomes 16 s and a rate of 40 Hz becomes 25 Hz, the ends of today's ranges; a file or state of version 2 is taken as it is |
+| AC-P1.2 | Given a preset file and a plugin state of version 1 with one of the ranges named in R-P1a at positions 0.3, 0.5 and 0.8, when it is loaded, then the time, rate or speed is that of version 1.1.0 within 0.01 %; for M12 a stored attack of 20 s becomes 16 s and a rate of 40 Hz becomes 25 Hz, for OB a stored attack of 1 ms becomes 1.7 ms and a stored decay or release of 2 ms becomes 6 ms, the ends of today's ranges; a file or state of version 2 is taken as it is |
 | AC-P2.1 | Given a modified patch with chord, CC map and settings, when the state is saved and loaded into a new instance, then all positions and data are equal and a 5 s render is identical sample for sample |
 | AC-P3.1 | Given the factory bank, then it holds the 16 presets of §4.5 with the values of Appendix A; saving as "Init" creates a user file and leaves the factory preset unchanged |
 | AC-P4.1 | Given a changed setting, then `settings.json` holds it within 1 s; a new instance starts with it; a damaged file gives defaults without a message |
@@ -1550,7 +1550,7 @@ Signature: five voices; with `flt.reso` 0.75 and all levels 0 the filter oscilla
 
 ### A.4 `OB Pure` — category Brass
 
-Styles: OB. `osc1.level` 0.8, `osc2.level` 0.8, `osc2.fine` +10 cents, `flt.mode` LP2, `flt.cutoff` 1.5 kHz, `flt.reso` 0.3, `flt.envAmt` +3 octaves, `flt.keyTrack` 100 %, `env1.attack` x = 0.05, `env1.decay` x = 0.55, `env1.sustain` 0.5, `env1.release` x = 0.5, `env2.attack` x = 0.02, `env2.decay` x = 0.55, `env2.release` x = 0.5, `amp.spread` 0.6, `lfo1.wave` Sine, `glide.curve` Linear, `voice.count` 8.
+Styles: OB. `osc1.level` 0.8, `osc2.level` 0.8, `osc2.fine` +10 cents, `flt.mode` LP2, `flt.cutoff` 1.5 kHz, `flt.reso` 0.3, `flt.envAmt` +3 octaves, `flt.keyTrack` 100 %, `env1.attack` x = 0, `env1.decay` x = 0.3985, `env1.sustain` 0.5, `env1.release` x = 0.3518, `env2.attack` x = 0, `env2.decay` x = 0.3985, `env2.release` x = 0.3518, `amp.spread` 0.6, `lfo1.wave` Sine, `glide.curve` Linear, `voice.count` 8.
 
 Signature: the filter runs on Core B (two poles); the eight voices sit at eight different pan positions; raising `flt.reso` from 0 to 0.8 raises the output level.
 
@@ -1695,7 +1695,7 @@ Project files, read for this spec. Page numbers are PDF pages unless marked "pri
 | Jupiter-8 | Owner's manual; Service notes, 2nd edition | OM p.30–31 (specifications). SN p.12, 33–37, 46 (as analysed for the owner's VSX-8) |
 | Juno-6/60/106 | Owner's manuals; Juno-60 service notes | Juno-60 OM p.34–35 (specifications); SN p.9 |
 | Prophet-5 | Operation manual CM1000D (2/82); Service manual TM1000D.2 | OM printed p.17–20, 24–25, 38; SM p.2-8, 2-9, 3-17 |
-| OB-Xa | Owner's manual, 3rd edition; Service manual, 3rd edition | OM p.15–19; SM p.44 |
+| OB-Xa | Owner's manual, 3rd edition; Service manual, 3rd edition | OM p.15–19; SM printed p.20, PDF p.44 |
 | Matrix-12 | Owner's manual, 1st edition; Xpander owner's manual (the same voice); Xpander service manual | OM printed p.10, 108–146; OM Xpander printed p.30, 32, 45; SM printed p.18–28 |
 | CS-80 | Owner's manual; Service manual | OM p.17, 19, 36, 43, 53 (specifications); SM p.41–42 |
 | Memorymoog | Owner's manual; Service information; Memorymoog Plus sequencer operation | OM specifications and panel chapters; SM p.18–24; sequencer manual p.2–6 |
