@@ -449,7 +449,8 @@ const std::vector<Patch>& factoryBank()
             .set("env2.style", styleValue(Style::CS))
             .x("env2.attack", 0.3)
             .x("env2.release", 0.5)
-            .set("fx1.type", FxP6Ensemble);
+            .set("fx1.type", FxP6Ensemble)
+            .set("fx1.speed", 0.5);
 
         b.push_back(hybrid(p5(), "Prophet sync delay", "Lead"));
         LayerWriter { b.back(), "a." }

@@ -304,9 +304,9 @@ double lfoShape(int wave, double phase)
 
 namespace
 {
-/** Rate laws a*(b/a)^speed of the slot effects; the J6 and ensemble laws "c * 4^(s - 0.5)" in that form. */
-constexpr double fxLow[numFxTypes] = { 1, 0.513 / 2, 0.863 / 2, 9.5 / 2, 0.2, 0.1, 0.6 / 2, 0.15, 0.75 };
-constexpr double fxHigh[numFxTypes] = { 1, 0.513 * 2, 0.863 * 2, 9.5 * 2, 8, 10, 0.6 * 2, 3, 30 };
+/** Rate laws a*(b/a)^speed of the slot effects; the J6 laws "c * 4^(s - 0.5)" in that form. */
+constexpr double fxLow[numFxTypes] = { 1, 0.513 / 2, 0.863 / 2, 9.5 / 2, 0.2, 0.1, 0.028, 0.15, 0.75 };
+constexpr double fxHigh[numFxTypes] = { 1, 0.513 * 2, 0.863 * 2, 9.5 * 2, 8, 10, 1.2, 3, 30 };
 } // namespace
 
 double fxRateHz(int type, double speed)
