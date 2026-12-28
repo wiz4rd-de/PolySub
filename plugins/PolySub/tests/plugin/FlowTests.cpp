@@ -642,7 +642,7 @@ TEST_CASE("AC-P1.1 the messages about files that cannot be loaded")
     CHECK(drop("other.polysub", R"({"format": "other", "version": 1})") == "other.polysub is not a PolySub preset.");
     CHECK(drop("empty.polysub", {}) == "empty.polysub is not a PolySub preset.");
     CHECK(drop("big.polysub", juce::String::repeatedString(" ", 1'100'000)) == "big.polysub is not a PolySub preset.");
-    CHECK(drop("new.polysub", R"({"format": "polysub-patch", "version": 2})")
+    CHECK(drop("new.polysub", R"({"format": "polysub-patch", "version": 3})")
           == "new.polysub was saved by a newer version of PolySub and cannot be loaded.");
 }
 

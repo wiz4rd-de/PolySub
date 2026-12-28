@@ -439,7 +439,7 @@ TEST_CASE("AC-F13.1 import and export")
     };
     CHECK(rejected("") == PresetResult::NotAPreset);
     CHECK(rejected("{}") == PresetResult::NotAPreset);
-    CHECK(rejected("{\"format\": \"polysub-patch\", \"version\": 2}") == PresetResult::Newer);
+    CHECK(rejected("{\"format\": \"polysub-patch\", \"version\": 3}") == PresetResult::Newer);
     CHECK(rejected(juce::String(writePreset(Patch())) + juce::String::repeatedString(" ", 1100000)) == PresetResult::NotAPreset);
 }
 

@@ -17,19 +17,19 @@ struct Counter final : juce::AudioProcessorParameter::Listener
 };
 } // namespace
 
-TEST_CASE("AC-D1.1 the host sees the 820 parameters of the table")
+TEST_CASE("AC-D1.1 the host sees the parameters of the table")
 {
     Folders folders;
     Instance i;
     const auto& list = i.processor->getParameters();
-    REQUIRE(list.size() == 820);
-    for (int n = 0; n < 820; ++n)
+    REQUIRE(list.size() == numParams);
+    for (int n = 0; n < numParams; ++n)
     {
         const auto& info = paramInfo(n);
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(list[n]);
         REQUIRE(p != nullptr);
         CHECK(p->getParameterID() == juce::String(info.id));
-        CHECK(p->getVersionHint() == 1);
+        CHECK(p->getVersionHint() == (n < 820 ? 1 : 2));
         CHECK(p->isDiscrete() == info.isDiscrete());
         CHECK(p->isAutomatable());
         CHECK(static_cast<double>(p->getValue()) == Approx(info.defaultPosition).margin(1e-6));
@@ -128,6 +128,32 @@ TEST_CASE("AC-P1.1 states with missing, unknown and damaged content")
     CHECK(i.pos("a.flt.reso") == 0);
     CHECK(i.session().chords()[0] == makeChord({ 0, 7 }));
     CHECK(i.session().settings() == Settings());
+}
+
+TEST_CASE("AC-P1.2 a state of version 1 keeps its times, rates and speeds")
+{
+    Folders folders;
+    Instance i;
+    loadState(*i.processor, stateFromXml(R"(<PolySub stateVersion="1">
+        <PARAM id="a.env1.style" value="4"/><PARAM id="a.env1.release" value="0.5"/><PARAM id="a.env1.sustain" value="0.25"/>
+        <PARAM id="b.env2.style" value="3"/><PARAM id="b.env2.attack" value="0.5"/>
+        <PARAM id="a.lfo1.style" value="5"/><PARAM id="a.lfo1.rate" value="0.5"/><PARAM id="a.lfo2.rate" value="0.5"/>
+        <PARAM id="a.fx1.type" value="6"/><PARAM id="a.fx1.speed" value="0.5"/>
+        <PARAM id="a.ring.speed" value="0.5"/><PARAM id="p.arp.rate" value="0.5"/></PolySub>)"));
+    CHECK(envDecayTime(4, i.pos("a.env1.release")) == Approx(std::sqrt(0.001 * 20)).epsilon(1e-4));
+    CHECK(envAttackTime(3, i.pos("b.env2.attack")) == Approx(std::sqrt(0.001 * 10)).epsilon(1e-4));
+    CHECK(lfoRateHz(5, i.pos("a.lfo1.rate")) == Approx(std::sqrt(0.7 * 60)).epsilon(1e-4));
+    CHECK(fxRateHz(6, i.pos("a.fx1.speed")) == Approx(0.6).epsilon(1e-4));
+    CHECK(i.value("a.ring.speed") == Approx(std::sqrt(0.5 * 3000)).epsilon(1e-4));
+    CHECK(i.value("p.arp.rate") == Approx(std::sqrt(50.0)).epsilon(1e-4));
+    CHECK(i.pos("a.env1.sustain") == 0.25);
+    CHECK(i.pos("a.lfo2.rate") == 0.5); // J8, whose range is the same
+
+    // Saved again it has today's version, and nothing is converted twice.
+    const auto positions = i.positions();
+    const auto saved = saveState(*i.processor);
+    loadState(*i.processor, saved);
+    CHECK(i.positions() == positions);
 }
 
 TEST_CASE("R-P2 a state set or read by another thread")

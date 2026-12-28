@@ -2,6 +2,7 @@
 
 #include "Patch.h"
 #include "Rig.h"
+#include "Upgrade.h"
 
 using namespace polysub;
 using namespace polysub::test;
@@ -284,9 +285,58 @@ TEST_CASE("AC-P1.1 reading preset files")
     CHECK(read("[1, 2,]") == PresetResult::NotAPreset);
     CHECK(read(R"({"format": "other", "version": 1})") == PresetResult::NotAPreset);
     CHECK(read(R"({"format": "polysub-patch"})") == PresetResult::NotAPreset);
-    CHECK(read(R"({"format": "polysub-patch", "version": 2})") == PresetResult::Newer);
+    CHECK(read(R"({"format": "polysub-patch", "version": 3})") == PresetResult::Newer);
     CHECK(read("{\"format\": \"polysub-patch\", \"version\": 1, \"x\": \"\xff\"}") == PresetResult::NotAPreset);
     CHECK(p.sound.positions == before);
+}
+
+TEST_CASE("AC-P1.2 presets of format version 1 keep their times and rates")
+{
+    // What the ranges of version 1.1.0 gave at a position. The ranges may have changed since, the sound not.
+    const auto old = [](double a, double b, double x) { return a * std::pow(b / a, x); };
+    struct Row
+    {
+        const char* id;
+        const char* law; ///< parameter that carries the style or the effect type
+        const char* choice;
+        double a, b;
+        std::function<double(int, double)> now;
+    };
+    const Row rows[] = {
+        { "a.env1.attack", "a.env1.style", "M12", 0.001, 20, envAttackTime },
+        { "b.env5.decay", "b.env5.style", "M12", 0.001, 20, envDecayTime },
+        { "a.env2.release", "a.env2.style", "M12", 0.001, 20, envDecayTime },
+        { "a.env1.attack", "a.env1.style", "OB", 0.001, 10, envAttackTime },
+        { "a.env3.release", "a.env3.style", "OB", 0.002, 15, envDecayTime },
+        { "a.env1.attack", "a.env1.style", "J8", 0.001, 6, envAttackTime },
+        { "a.lfo1.rate", "a.lfo1.style", "M12", 0.05, 40, lfoRateHz },
+        { "b.lfo2.rate", "b.lfo2.style", "CS", 0.7, 60, lfoRateHz },
+        { "a.lfo1.rate", "a.lfo1.style", "PS", 0.1, 100, lfoRateHz },
+        { "a.fx1.speed", "a.fx1.type", "P6 Ensemble", 0.3, 1.2, fxRateHz },
+        { "b.fx2.speed", "b.fx2.type", "J6 Chorus I", 0.513 / 2, 0.513 * 2, fxRateHz },
+    };
+    for (const auto& row : rows)
+        for (const double x : { 0.3, 0.5, 0.8 })
+        {
+            INFO(row.id << " with " << row.choice << " at " << x);
+            const auto text = "{\"format\": \"polysub-patch\", \"version\": 1, \"params\": {\"" + std::string(row.id)
+                              + "\": " + std::to_string(x) + ", \"" + row.law + "\": \"" + row.choice + "\"}}";
+            Patch p;
+            REQUIRE(readPreset(text, p) == PresetResult::Loaded);
+            const auto position = p.sound.positions[static_cast<size_t>(findParam(row.id))];
+            CHECK(row.now(p.choice(findParam(row.law)), position) == Approx(old(row.a, row.b, x)).epsilon(1e-6));
+            // The number of a file of today is taken as it is.
+            const auto today = text.substr(0, text.find("1, ")) + std::to_string(formatVersion) + text.substr(text.find("1, ") + 1);
+            REQUIRE(readPreset(today, p) == PresetResult::Loaded);
+            CHECK(p.sound.positions[static_cast<size_t>(findParam(row.id))] == Approx(x));
+        }
+
+    // These store their value, so a file needs no conversion.
+    Patch p;
+    REQUIRE(readPreset(R"({"format": "polysub-patch", "version": 1, "params": {"a.ring.speed": 40, "p.arp.rate": 3}})", p)
+            == PresetResult::Loaded);
+    CHECK(valueOf(p, "a.ring.speed") == Approx(40));
+    CHECK(valueOf(p, "p.arp.rate") == Approx(3));
 }
 
 TEST_CASE("AC-F13.1 a written preset gives every position within 1e-6")

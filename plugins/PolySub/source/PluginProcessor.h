@@ -6,6 +6,7 @@
 #include "Engine.h"
 #include "HostParameters.h"
 #include "Mailbox.h"
+#include "Upgrade.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <tmpl/Realtime.h>
@@ -23,7 +24,7 @@ class PolySubAudioProcessor final : public juce::AudioProcessor
 {
 public:
     /** Version of the stored state format, see docs/FIXED_DECISIONS.md. */
-    static constexpr int stateVersion = 1;
+    static constexpr int stateVersion = polysub::formatVersion;
 
     PolySubAudioProcessor();
     ~PolySubAudioProcessor() override;

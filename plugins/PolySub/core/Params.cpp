@@ -357,6 +357,9 @@ void addLayer(std::vector<ParamInfo>& out, const std::string& scope, int base)
     t.choice("layer.channel", "Layer MIDI channel", channelLabels(), 0);
 }
 
+/** The parameters of one layer that came after the first release, in the order of lp. */
+void addLayerAdditions(std::vector<ParamInfo>&, const std::string&) {}
+
 void addPatch(std::vector<ParamInfo>& out, int base)
 {
     Builder t { out, "p", "Header", base };
@@ -487,8 +490,10 @@ const std::vector<ParamInfo>& paramTable()
         std::vector<ParamInfo> t;
         t.reserve(static_cast<size_t>(numParams));
         addLayer(t, "a", 0);
-        addLayer(t, "b", lp::count);
-        addPatch(t, 2 * lp::count);
+        addLayer(t, "b", lp::firstCount);
+        addPatch(t, 2 * lp::firstCount);
+        addLayerAdditions(t, "a");
+        addLayerAdditions(t, "b");
         return t;
     }();
     return table;
