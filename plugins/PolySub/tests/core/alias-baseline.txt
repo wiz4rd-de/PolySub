@@ -1,23 +1,23 @@
 # Loudest alias in dB relative to the loudest wanted partial, 48 kHz (AC-N1.5). Written by AliasTests.cpp.
-oscillators: saw note 60, 2x	-84.1
+oscillators: saw note 60, 2x	-98.5
 oscillators: saw note 60, 4x	-98.5
-oscillators: sync saw note 60, 2x	-75.6
+oscillators: sync saw note 60, 2x	-94.7
 oscillators: sync saw note 60, 4x	-94.7
-oscillators: saw note 84, 2x	-72.7
+oscillators: saw note 84, 2x	-99.7
 oscillators: saw note 84, 4x	-99.7
-oscillators: sync saw note 84, 2x	-66.8
+oscillators: sync saw note 84, 2x	-94.0
 oscillators: sync saw note 84, 4x	-94.0
-oscillators: saw note 108, 2x	-67.2
+oscillators: saw note 108, 2x	-96.0
 oscillators: saw note 108, 4x	-96.0
-oscillators: pulse note 60, 2x	-83.2
+oscillators: pulse note 60, 2x	-98.4
 oscillators: pulse note 60, 4x	-98.4
-oscillators: sync pulse note 60, 2x	-75.8
+oscillators: sync pulse note 60, 2x	-94.7
 oscillators: sync pulse note 60, 4x	-94.7
-oscillators: pulse note 84, 2x	-74.1
+oscillators: pulse note 84, 2x	-99.7
 oscillators: pulse note 84, 4x	-99.7
-oscillators: sync pulse note 84, 2x	-66.8
+oscillators: sync pulse note 84, 2x	-94.0
 oscillators: sync pulse note 84, 4x	-94.0
-oscillators: pulse note 108, 2x	-68.0
+oscillators: pulse note 108, 2x	-96.0
 oscillators: pulse note 108, 4x	-96.0
 oscillators: tri note 60, 2x	-98.5
 oscillators: tri note 60, 4x	-98.5
@@ -27,69 +27,79 @@ oscillators: tri note 84, 2x	-99.7
 oscillators: tri note 84, 4x	-99.7
 oscillators: sync tri note 84, 2x	-94.0
 oscillators: sync tri note 84, 4x	-94.0
-oscillators: tri note 108, 2x	-92.8
+oscillators: tri note 108, 2x	-96.0
 oscillators: tri note 108, 4x	-96.0
-cross-modulation: pitch J8 saw by saw note 60, 2x	-72.7
-cross-modulation: pitch J8 saw by saw note 60, 4x	-95.7
-cross-modulation: pitch P5 saw by saw note 60, 2x	-63.9
-cross-modulation: pitch P5 saw by saw note 60, 4x	-90.2
-cross-modulation: pitch linear saw by saw note 60, 2x	-72.3
+oscillators: sine note 60, 2x	-98.5
+oscillators: sine note 60, 4x	-98.5
+oscillators: sync sine note 60, 2x	-94.7
+oscillators: sync sine note 60, 4x	-94.7
+oscillators: sine note 84, 2x	-99.7
+oscillators: sine note 84, 4x	-99.7
+oscillators: sync sine note 84, 2x	-94.0
+oscillators: sync sine note 84, 4x	-94.0
+oscillators: sine note 108, 2x	-96.0
+oscillators: sine note 108, 4x	-96.0
+cross-modulation: pitch J8 saw by saw note 60, 2x	-95.7
+cross-modulation: pitch J8 saw by saw note 60, 4x	-95.6
+cross-modulation: pitch P5 saw by saw note 60, 2x	-96.1
+cross-modulation: pitch P5 saw by saw note 60, 4x	-96.0
+cross-modulation: pitch linear saw by saw note 60, 2x	-97.4
 cross-modulation: pitch linear saw by saw note 60, 4x	-97.4
-cross-modulation: pitch J8 sine by saw note 60, 2x	-97.0
-cross-modulation: pitch J8 sine by saw note 60, 4x	-98.6
-cross-modulation: pitch P5 sine by saw note 60, 2x	-92.5
-cross-modulation: pitch P5 sine by saw note 60, 4x	-98.5
+cross-modulation: pitch J8 sine by saw note 60, 2x	-98.6
+cross-modulation: pitch J8 sine by saw note 60, 4x	-98.7
+cross-modulation: pitch P5 sine by saw note 60, 2x	-98.7
+cross-modulation: pitch P5 sine by saw note 60, 4x	-98.8
 cross-modulation: pitch linear sine by saw note 60, 2x	-98.6
-cross-modulation: pitch linear sine by saw note 60, 4x	-98.5
-cross-modulation: pulse width by saw note 60, 2x	-64.3
-cross-modulation: pulse width by saw note 60, 4x	-70.1
-cross-modulation: pitch J8 saw by saw note 84, 2x	-60.5
-cross-modulation: pitch J8 saw by saw note 84, 4x	-73.7
-cross-modulation: pitch P5 saw by saw note 84, 2x	-69.4
-cross-modulation: pitch P5 saw by saw note 84, 4x	-93.8
-cross-modulation: pitch linear saw by saw note 84, 2x	-70.6
-cross-modulation: pitch linear saw by saw note 84, 4x	-90.5
-cross-modulation: pitch J8 sine by saw note 84, 2x	-73.6
-cross-modulation: pitch J8 sine by saw note 84, 4x	-87.3
-cross-modulation: pitch P5 sine by saw note 84, 2x	-86.3
+cross-modulation: pitch linear sine by saw note 60, 4x	-98.6
+cross-modulation: pulse width by saw note 60, 2x	-98.5
+cross-modulation: pulse width by saw note 60, 4x	-98.5
+cross-modulation: pitch J8 saw by saw note 84, 2x	-95.1
+cross-modulation: pitch J8 saw by saw note 84, 4x	-95.1
+cross-modulation: pitch P5 saw by saw note 84, 2x	-99.2
+cross-modulation: pitch P5 saw by saw note 84, 4x	-99.2
+cross-modulation: pitch linear saw by saw note 84, 2x	-97.8
+cross-modulation: pitch linear saw by saw note 84, 4x	-97.9
+cross-modulation: pitch J8 sine by saw note 84, 2x	-99.7
+cross-modulation: pitch J8 sine by saw note 84, 4x	-99.7
+cross-modulation: pitch P5 sine by saw note 84, 2x	-99.7
 cross-modulation: pitch P5 sine by saw note 84, 4x	-99.7
-cross-modulation: pitch linear sine by saw note 84, 2x	-89.9
+cross-modulation: pitch linear sine by saw note 84, 2x	-99.7
 cross-modulation: pitch linear sine by saw note 84, 4x	-99.7
-cross-modulation: pulse width by saw note 84, 2x	-54.2
-cross-modulation: pulse width by saw note 84, 4x	-59.2
-cross-modulation: pitch J8 saw by pulse note 60, 2x	-67.4
-cross-modulation: pitch J8 saw by pulse note 60, 4x	-96.0
-cross-modulation: pitch P5 saw by pulse note 60, 2x	-53.9
-cross-modulation: pitch P5 saw by pulse note 60, 4x	-70.2
-cross-modulation: pitch linear saw by pulse note 60, 2x	-76.3
+cross-modulation: pulse width by saw note 84, 2x	-99.6
+cross-modulation: pulse width by saw note 84, 4x	-99.6
+cross-modulation: pitch J8 saw by pulse note 60, 2x	-96.2
+cross-modulation: pitch J8 saw by pulse note 60, 4x	-96.1
+cross-modulation: pitch P5 saw by pulse note 60, 2x	-98.5
+cross-modulation: pitch P5 saw by pulse note 60, 4x	-98.4
+cross-modulation: pitch linear saw by pulse note 60, 2x	-98.4
 cross-modulation: pitch linear saw by pulse note 60, 4x	-98.5
-cross-modulation: pitch J8 sine by pulse note 60, 2x	-78.2
-cross-modulation: pitch J8 sine by pulse note 60, 4x	-92.5
-cross-modulation: pitch P5 sine by pulse note 60, 2x	-91.9
-cross-modulation: pitch P5 sine by pulse note 60, 4x	-98.1
-cross-modulation: pitch linear sine by pulse note 60, 2x	-86.6
+cross-modulation: pitch J8 sine by pulse note 60, 2x	-95.1
+cross-modulation: pitch J8 sine by pulse note 60, 4x	-95.1
+cross-modulation: pitch P5 sine by pulse note 60, 2x	-98.0
+cross-modulation: pitch P5 sine by pulse note 60, 4x	-97.9
+cross-modulation: pitch linear sine by pulse note 60, 2x	-96.7
 cross-modulation: pitch linear sine by pulse note 60, 4x	-96.7
-cross-modulation: pulse width by pulse note 60, 2x	-60.7
-cross-modulation: pulse width by pulse note 60, 4x	-66.9
-cross-modulation: pitch J8 saw by pulse note 84, 2x	-60.7
-cross-modulation: pitch J8 saw by pulse note 84, 4x	-76.1
-cross-modulation: pitch P5 saw by pulse note 84, 2x	-73.8
-cross-modulation: pitch P5 saw by pulse note 84, 4x	-96.3
-cross-modulation: pitch linear saw by pulse note 84, 2x	-73.4
-cross-modulation: pitch linear saw by pulse note 84, 4x	-89.7
-cross-modulation: pitch J8 sine by pulse note 84, 2x	-54.1
-cross-modulation: pitch J8 sine by pulse note 84, 4x	-68.2
-cross-modulation: pitch P5 sine by pulse note 84, 2x	-80.0
-cross-modulation: pitch P5 sine by pulse note 84, 4x	-94.3
-cross-modulation: pitch linear sine by pulse note 84, 2x	-68.5
-cross-modulation: pitch linear sine by pulse note 84, 4x	-82.7
-cross-modulation: pulse width by pulse note 84, 2x	-50.9
-cross-modulation: pulse width by pulse note 84, 4x	-55.9
-cross-modulation: pitch J8 saw by sine note 60, 2x	-68.9
+cross-modulation: pulse width by pulse note 60, 2x	-94.4
+cross-modulation: pulse width by pulse note 60, 4x	-94.4
+cross-modulation: pitch J8 saw by pulse note 84, 2x	-96.3
+cross-modulation: pitch J8 saw by pulse note 84, 4x	-95.9
+cross-modulation: pitch P5 saw by pulse note 84, 2x	-99.7
+cross-modulation: pitch P5 saw by pulse note 84, 4x	-99.7
+cross-modulation: pitch linear saw by pulse note 84, 2x	-99.7
+cross-modulation: pitch linear saw by pulse note 84, 4x	-99.7
+cross-modulation: pitch J8 sine by pulse note 84, 2x	-92.8
+cross-modulation: pitch J8 sine by pulse note 84, 4x	-94.4
+cross-modulation: pitch P5 sine by pulse note 84, 2x	-99.7
+cross-modulation: pitch P5 sine by pulse note 84, 4x	-99.7
+cross-modulation: pitch linear sine by pulse note 84, 2x	-96.7
+cross-modulation: pitch linear sine by pulse note 84, 4x	-96.5
+cross-modulation: pulse width by pulse note 84, 2x	-95.0
+cross-modulation: pulse width by pulse note 84, 4x	-95.0
+cross-modulation: pitch J8 saw by sine note 60, 2x	-97.5
 cross-modulation: pitch J8 saw by sine note 60, 4x	-97.6
-cross-modulation: pitch P5 saw by sine note 60, 2x	-64.3
-cross-modulation: pitch P5 saw by sine note 60, 4x	-89.4
-cross-modulation: pitch linear saw by sine note 60, 2x	-72.5
+cross-modulation: pitch P5 saw by sine note 60, 2x	-94.0
+cross-modulation: pitch P5 saw by sine note 60, 4x	-94.1
+cross-modulation: pitch linear saw by sine note 60, 2x	-100.2
 cross-modulation: pitch linear saw by sine note 60, 4x	-100.2
 cross-modulation: pitch J8 sine by sine note 60, 2x	-98.4
 cross-modulation: pitch J8 sine by sine note 60, 4x	-98.5
@@ -97,13 +107,13 @@ cross-modulation: pitch P5 sine by sine note 60, 2x	-98.3
 cross-modulation: pitch P5 sine by sine note 60, 4x	-98.3
 cross-modulation: pitch linear sine by sine note 60, 2x	-98.4
 cross-modulation: pitch linear sine by sine note 60, 4x	-98.4
-cross-modulation: pulse width by sine note 60, 2x	-82.5
-cross-modulation: pulse width by sine note 60, 4x	-98.3
-cross-modulation: pitch J8 saw by sine note 84, 2x	-56.8
-cross-modulation: pitch J8 saw by sine note 84, 4x	-74.9
-cross-modulation: pitch P5 saw by sine note 84, 2x	-69.5
-cross-modulation: pitch P5 saw by sine note 84, 4x	-97.4
-cross-modulation: pitch linear saw by sine note 84, 2x	-66.8
+cross-modulation: pulse width by sine note 60, 2x	-98.2
+cross-modulation: pulse width by sine note 60, 4x	-98.2
+cross-modulation: pitch J8 saw by sine note 84, 2x	-98.9
+cross-modulation: pitch J8 saw by sine note 84, 4x	-98.7
+cross-modulation: pitch P5 saw by sine note 84, 2x	-98.7
+cross-modulation: pitch P5 saw by sine note 84, 4x	-98.9
+cross-modulation: pitch linear saw by sine note 84, 2x	-95.6
 cross-modulation: pitch linear saw by sine note 84, 4x	-95.6
 cross-modulation: pitch J8 sine by sine note 84, 2x	-99.6
 cross-modulation: pitch J8 sine by sine note 84, 4x	-100.0
@@ -111,135 +121,135 @@ cross-modulation: pitch P5 sine by sine note 84, 2x	-99.7
 cross-modulation: pitch P5 sine by sine note 84, 4x	-99.9
 cross-modulation: pitch linear sine by sine note 84, 2x	-99.7
 cross-modulation: pitch linear sine by sine note 84, 4x	-99.7
-cross-modulation: pulse width by sine note 84, 2x	-71.8
-cross-modulation: pulse width by sine note 84, 4x	-94.0
-filters: J8 one sawtooth note 60, 2x	-87.3
+cross-modulation: pulse width by sine note 84, 2x	-99.0
+cross-modulation: pulse width by sine note 84, 4x	-98.9
+filters: J8 one sawtooth note 60, 2x	-98.5
 filters: J8 one sawtooth note 60, 4x	-98.4
-filters: J8 one sawtooth note 84, 2x	-75.4
+filters: J8 one sawtooth note 84, 2x	-99.6
 filters: J8 one sawtooth note 84, 4x	-99.6
-filters: J6 one sawtooth note 60, 2x	-90.0
+filters: J6 one sawtooth note 60, 2x	-98.5
 filters: J6 one sawtooth note 60, 4x	-98.4
-filters: J6 one sawtooth note 84, 2x	-78.2
+filters: J6 one sawtooth note 84, 2x	-99.6
 filters: J6 one sawtooth note 84, 4x	-99.6
-filters: P5 one sawtooth note 60, 2x	-85.2
+filters: P5 one sawtooth note 60, 2x	-98.5
 filters: P5 one sawtooth note 60, 4x	-98.4
-filters: P5 one sawtooth note 84, 2x	-72.9
+filters: P5 one sawtooth note 84, 2x	-99.6
 filters: P5 one sawtooth note 84, 4x	-99.7
-filters: OB one sawtooth note 60, 2x	-82.6
+filters: OB one sawtooth note 60, 2x	-98.5
 filters: OB one sawtooth note 60, 4x	-98.4
-filters: OB one sawtooth note 84, 2x	-71.1
-filters: OB one sawtooth note 84, 4x	-99.7
-filters: M12 one sawtooth note 60, 2x	-86.5
+filters: OB one sawtooth note 84, 2x	-99.6
+filters: OB one sawtooth note 84, 4x	-99.6
+filters: M12 one sawtooth note 60, 2x	-98.5
 filters: M12 one sawtooth note 60, 4x	-98.4
-filters: M12 one sawtooth note 84, 2x	-74.6
+filters: M12 one sawtooth note 84, 2x	-99.6
 filters: M12 one sawtooth note 84, 4x	-99.6
-filters: CS one sawtooth note 60, 2x	-84.3
+filters: CS one sawtooth note 60, 2x	-98.5
 filters: CS one sawtooth note 60, 4x	-98.4
-filters: CS one sawtooth note 84, 2x	-72.8
-filters: CS one sawtooth note 84, 4x	-99.7
-filters: MM one sawtooth note 60, 2x	-85.9
+filters: CS one sawtooth note 84, 2x	-99.6
+filters: CS one sawtooth note 84, 4x	-99.6
+filters: MM one sawtooth note 60, 2x	-98.5
 filters: MM one sawtooth note 60, 4x	-98.4
-filters: MM one sawtooth note 84, 2x	-73.2
+filters: MM one sawtooth note 84, 2x	-99.6
 filters: MM one sawtooth note 84, 4x	-99.6
-filters: P6 one sawtooth note 60, 2x	-86.7
+filters: P6 one sawtooth note 60, 2x	-98.5
 filters: P6 one sawtooth note 60, 4x	-98.4
-filters: P6 one sawtooth note 84, 2x	-74.7
-filters: P6 one sawtooth note 84, 4x	-99.7
-filters: PS one sawtooth note 60, 2x	-90.4
+filters: P6 one sawtooth note 84, 2x	-99.6
+filters: P6 one sawtooth note 84, 4x	-99.6
+filters: PS one sawtooth note 60, 2x	-98.5
 filters: PS one sawtooth note 60, 4x	-98.4
-filters: PS one sawtooth note 84, 2x	-78.9
-filters: PS one sawtooth note 84, 4x	-99.7
-driven filters: J8 three sawtooths note 60, 2x	-94.3
+filters: PS one sawtooth note 84, 2x	-99.6
+filters: PS one sawtooth note 84, 4x	-99.6
+driven filters: J8 three sawtooths note 60, 2x	-98.5
 driven filters: J8 three sawtooths note 60, 4x	-98.4
-driven filters: J8 three sawtooths note 84, 2x	-83.1
+driven filters: J8 three sawtooths note 84, 2x	-99.5
 driven filters: J8 three sawtooths note 84, 4x	-99.5
-driven filters: J6 three sawtooths note 60, 2x	-94.9
+driven filters: J6 three sawtooths note 60, 2x	-98.4
 driven filters: J6 three sawtooths note 60, 4x	-98.4
-driven filters: J6 three sawtooths note 84, 2x	-83.9
+driven filters: J6 three sawtooths note 84, 2x	-99.4
 driven filters: J6 three sawtooths note 84, 4x	-99.4
-driven filters: P5 three sawtooths note 60, 2x	-84.8
+driven filters: P5 three sawtooths note 60, 2x	-98.5
 driven filters: P5 three sawtooths note 60, 4x	-98.4
-driven filters: P5 three sawtooths note 84, 2x	-79.5
+driven filters: P5 three sawtooths note 84, 2x	-99.2
 driven filters: P5 three sawtooths note 84, 4x	-99.2
-driven filters: OB three sawtooths note 60, 2x	-87.6
+driven filters: OB three sawtooths note 60, 2x	-98.4
 driven filters: OB three sawtooths note 60, 4x	-98.4
-driven filters: OB three sawtooths note 84, 2x	-72.1
-driven filters: OB three sawtooths note 84, 4x	-97.3
-driven filters: M12 three sawtooths note 60, 2x	-92.6
+driven filters: OB three sawtooths note 84, 2x	-99.4
+driven filters: OB three sawtooths note 84, 4x	-99.5
+driven filters: M12 three sawtooths note 60, 2x	-98.5
 driven filters: M12 three sawtooths note 60, 4x	-98.4
-driven filters: M12 three sawtooths note 84, 2x	-78.9
+driven filters: M12 three sawtooths note 84, 2x	-99.3
 driven filters: M12 three sawtooths note 84, 4x	-99.3
-driven filters: CS three sawtooths note 60, 2x	-88.3
+driven filters: CS three sawtooths note 60, 2x	-98.4
 driven filters: CS three sawtooths note 60, 4x	-98.4
-driven filters: CS three sawtooths note 84, 2x	-76.7
+driven filters: CS three sawtooths note 84, 2x	-99.6
 driven filters: CS three sawtooths note 84, 4x	-99.6
-driven filters: MM three sawtooths note 60, 2x	-79.4
+driven filters: MM three sawtooths note 60, 2x	-98.5
 driven filters: MM three sawtooths note 60, 4x	-98.4
-driven filters: MM three sawtooths note 84, 2x	-75.7
+driven filters: MM three sawtooths note 84, 2x	-99.3
 driven filters: MM three sawtooths note 84, 4x	-99.3
-driven filters: P6 three sawtooths note 60, 2x	-87.7
+driven filters: P6 three sawtooths note 60, 2x	-98.5
 driven filters: P6 three sawtooths note 60, 4x	-98.4
-driven filters: P6 three sawtooths note 84, 2x	-70.9
+driven filters: P6 three sawtooths note 84, 2x	-99.0
 driven filters: P6 three sawtooths note 84, 4x	-99.1
-driven filters: PS three sawtooths note 60, 2x	-88.5
+driven filters: PS three sawtooths note 60, 2x	-98.4
 driven filters: PS three sawtooths note 60, 4x	-98.4
-driven filters: PS three sawtooths note 84, 2x	-75.4
+driven filters: PS three sawtooths note 84, 2x	-99.6
 driven filters: PS three sawtooths note 84, 4x	-99.7
-modulated filters: J8 cutoff by sawtooth, 2x	-64.3
-modulated filters: J8 cutoff by sawtooth, 4x	-70.6
-modulated filters: J6 cutoff by sawtooth, 2x	-64.2
-modulated filters: J6 cutoff by sawtooth, 4x	-70.5
-modulated filters: P5 cutoff by sawtooth, 2x	-62.1
-modulated filters: P5 cutoff by sawtooth, 4x	-71.1
-modulated filters: OB cutoff by sawtooth, 2x	-66.9
-modulated filters: OB cutoff by sawtooth, 4x	-73.6
-modulated filters: M12 cutoff by sawtooth, 2x	-64.3
-modulated filters: M12 cutoff by sawtooth, 4x	-70.8
-modulated filters: CS cutoff by sawtooth, 2x	-67.0
-modulated filters: CS cutoff by sawtooth, 4x	-73.3
-modulated filters: MM cutoff by sawtooth, 2x	-65.4
-modulated filters: MM cutoff by sawtooth, 4x	-71.3
-modulated filters: P6 cutoff by sawtooth, 2x	-65.1
-modulated filters: P6 cutoff by sawtooth, 4x	-71.1
-modulated filters: PS cutoff by sawtooth, 2x	-66.7
-modulated filters: PS cutoff by sawtooth, 4x	-72.6
+modulated filters: J8 cutoff by sawtooth, 2x	-98.1
+modulated filters: J8 cutoff by sawtooth, 4x	-97.4
+modulated filters: J6 cutoff by sawtooth, 2x	-97.8
+modulated filters: J6 cutoff by sawtooth, 4x	-97.3
+modulated filters: P5 cutoff by sawtooth, 2x	-97.9
+modulated filters: P5 cutoff by sawtooth, 4x	-97.9
+modulated filters: OB cutoff by sawtooth, 2x	-98.7
+modulated filters: OB cutoff by sawtooth, 4x	-98.6
+modulated filters: M12 cutoff by sawtooth, 2x	-97.9
+modulated filters: M12 cutoff by sawtooth, 4x	-97.5
+modulated filters: CS cutoff by sawtooth, 2x	-98.6
+modulated filters: CS cutoff by sawtooth, 4x	-98.6
+modulated filters: MM cutoff by sawtooth, 2x	-97.7
+modulated filters: MM cutoff by sawtooth, 4x	-98.3
+modulated filters: P6 cutoff by sawtooth, 2x	-97.8
+modulated filters: P6 cutoff by sawtooth, 4x	-97.9
+modulated filters: PS cutoff by sawtooth, 2x	-98.6
+modulated filters: PS cutoff by sawtooth, 4x	-98.6
 output: J8 complete voice note 60, 2x	-98.4
 output: J8 complete voice note 60, 4x	-98.4
 output: J6 complete voice note 60, 2x	-98.4
 output: J6 complete voice note 60, 4x	-98.4
 output: P5 complete voice note 60, 2x	-98.4
 output: P5 complete voice note 60, 4x	-98.4
-output: OB complete voice note 60, 2x	-93.0
+output: OB complete voice note 60, 2x	-94.4
 output: OB complete voice note 60, 4x	-94.5
 output: M12 complete voice note 60, 2x	-94.4
 output: M12 complete voice note 60, 4x	-94.4
-output: CS complete voice note 60, 2x	-96.8
+output: CS complete voice note 60, 2x	-98.4
 output: CS complete voice note 60, 4x	-98.4
-output: MM complete voice note 60, 2x	-94.3
+output: MM complete voice note 60, 2x	-98.4
 output: MM complete voice note 60, 4x	-98.4
-output: P6 complete voice note 60, 2x	-93.9
+output: P6 complete voice note 60, 2x	-98.4
 output: P6 complete voice note 60, 4x	-98.4
-output: PS complete voice note 60, 2x	-94.4
+output: PS complete voice note 60, 2x	-98.5
 output: PS complete voice note 60, 4x	-98.5
-output: J8 complete voice note 84, 2x	-97.3
+output: J8 complete voice note 84, 2x	-98.9
 output: J8 complete voice note 84, 4x	-98.8
-output: J6 complete voice note 84, 2x	-98.4
+output: J6 complete voice note 84, 2x	-99.1
 output: J6 complete voice note 84, 4x	-98.9
-output: P5 complete voice note 84, 2x	-94.1
-output: P5 complete voice note 84, 4x	-98.9
-output: OB complete voice note 84, 2x	-85.6
+output: P5 complete voice note 84, 2x	-99.0
+output: P5 complete voice note 84, 4x	-98.8
+output: OB complete voice note 84, 2x	-95.1
 output: OB complete voice note 84, 4x	-95.1
-output: M12 complete voice note 84, 2x	-94.1
-output: M12 complete voice note 84, 4x	-95.0
-output: CS complete voice note 84, 2x	-85.0
-output: CS complete voice note 84, 4x	-99.4
-output: MM complete voice note 84, 2x	-80.0
+output: M12 complete voice note 84, 2x	-95.1
+output: M12 complete voice note 84, 4x	-95.1
+output: CS complete voice note 84, 2x	-99.4
+output: CS complete voice note 84, 4x	-99.3
+output: MM complete voice note 84, 2x	-99.0
 output: MM complete voice note 84, 4x	-99.0
-output: P6 complete voice note 84, 2x	-87.1
-output: P6 complete voice note 84, 4x	-98.5
-output: PS complete voice note 84, 2x	-80.8
-output: PS complete voice note 84, 4x	-99.2
-output: ring modulator note 60, 2x	-95.6
-output: ring modulator note 60, 4x	-89.4
-output: ring modulator note 84, 2x	-84.1
-output: ring modulator note 84, 4x	-77.4
+output: P6 complete voice note 84, 2x	-98.6
+output: P6 complete voice note 84, 4x	-98.4
+output: PS complete voice note 84, 2x	-99.6
+output: PS complete voice note 84, 4x	-99.6
+output: ring modulator note 60, 2x	-95.5
+output: ring modulator note 60, 4x	-95.5
+output: ring modulator note 84, 2x	-95.1
+output: ring modulator note 84, 4x	-95.1

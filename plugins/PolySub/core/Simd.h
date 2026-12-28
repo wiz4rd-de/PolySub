@@ -71,6 +71,15 @@ inline int moveMask(I4 m)
     return static_cast<int>(vaddvq_u32(vshlq_u32(vshrq_n_u32(m.v, 31), vld1q_s32(shifts))));
 }
 inline float sum(F4 a) { return vaddvq_f32(a.v); }
+/** The four vectors as rows become columns. */
+inline void transpose(F4& a, F4& b, F4& c, F4& d)
+{
+    const float32x4x2_t ab = vtrnq_f32(a.v, b.v), cd = vtrnq_f32(c.v, d.v);
+    a = vcombine_f32(vget_low_f32(ab.val[0]), vget_low_f32(cd.val[0]));
+    b = vcombine_f32(vget_low_f32(ab.val[1]), vget_low_f32(cd.val[1]));
+    c = vcombine_f32(vget_high_f32(ab.val[0]), vget_high_f32(cd.val[0]));
+    d = vcombine_f32(vget_high_f32(ab.val[1]), vget_high_f32(cd.val[1]));
+}
 
 #else
 
@@ -135,6 +144,8 @@ inline float sum(F4 a)
     const __m128 pair = _mm_add_ps(a.v, high);
     return _mm_cvtss_f32(_mm_add_ss(pair, _mm_shuffle_ps(pair, pair, 1)));
 }
+/** The four vectors as rows become columns. */
+inline void transpose(F4& a, F4& b, F4& c, F4& d) { _MM_TRANSPOSE4_PS(a.v, b.v, c.v, d.v); }
 
 #endif
 

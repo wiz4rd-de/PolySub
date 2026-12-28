@@ -215,6 +215,7 @@ private:
     int voiceLimit = 8;
 
     KernelParams kernel;
+    double fFilter = 192000; ///< rate at which the filter runs
     double logUnit = 0; ///< log2(440 * 2^32 / fo)
     alignas(16) float bus[2 * maxStepSamples] {};
 

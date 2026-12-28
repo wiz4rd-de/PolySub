@@ -15,7 +15,8 @@ constexpr double dampSeconds = 0.02;
 constexpr double coreFadeSeconds = 0.005;
 constexpr double driftSegment = 2.0;
 constexpr double fcLowest = 16.0, fcHighest = 30000.0;
-constexpr double bandLimit = 20000.0; ///< in front of Core A (R-E9)
+constexpr double bandLimit = 20000.0; ///< in front of the filter (R-E9)
+constexpr double doubledBelow = 130000.0; ///< oversampled rate below which the filter runs at twice that rate
 constexpr double postSineLevel = 1.25; ///< the CS-80's sine against its square (R-E10)
 
 constexpr double feetSemitones[5] = { -24, -12, 0, 12, 24 };
@@ -135,14 +136,20 @@ void Layer::setOversampling(int oversampling)
 {
     os = oversampling;
     const double fo = os * fs;
+    effects.setSourceRate(fo);
     logUnit = std::log2(440.0 * twoTo32 / fo);
     kernel.numSamples = step * os;
     kernel.oversampling = os;
     const double g = std::tan(pi * 5.0 / fo);
     kernel.dcCoefficient = static_cast<float>(g / (1.0 + g));
     kernel.bandG = static_cast<float>(std::tan(pi * bandLimit / fo));
-    kernel.logFcMin = static_cast<float>(std::log2(fcLowest / fo));
+    kernel.filterRate = fo < doubledBelow ? 2 : 1;
+    fFilter = kernel.filterRate * fo;
+    const double gFilter = std::tan(pi * 5.0 / fFilter);
+    kernel.filterDcCoefficient = static_cast<float>(gFilter / (1.0 + gFilter));
+    kernel.logFcMin = static_cast<float>(std::log2(fcLowest / fFilter));
     kernel.logFhMin = static_cast<float>(std::log2(5.0 / fo));
+    kernel.logFhMax = static_cast<float>(std::log2(0.45));
 
     // Pink noise at the host rate: poles two octaves apart from 12 Hz, a zero one octave above each.
     double energy = 0;
@@ -1242,9 +1249,9 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
         const double wanted = d.logCutoff + octaves;
         v.fc = std::clamp(fastExp2(wanted + forcedOctaves), fcLowest, top);
         const double fcControl = forcedOctaves == 0 ? v.fc : std::clamp(fastExp2(wanted), fcLowest, top);
-        out[ChG] = static_cast<float>(tanPi(std::min(fcControl * tune / fo, filterStyle(activeStyle).highest)));
+        out[ChG] = static_cast<float>(tanPi(std::min(fcControl * tune, filterStyle(activeStyle).highest * fo) / fFilter));
         const double logTune = tune == 1.0 ? 0.0 : std::log2(tune);
-        out[ChLogFc] = static_cast<float>(std::clamp(wanted, -40.0, 40.0) - logFo + logTune);
+        out[ChLogFc] = static_cast<float>(std::clamp(wanted, -40.0, 40.0) - logFo - (kernel.filterRate - 1) + logTune);
 
         const double wantedHp = d.logHighpass + (on(lp::hpfLink) ? octaves : 0.0) + 5.0 * sumOf(DstHpf);
         v.fh = std::clamp(fastExp2(wantedHp), 5.0, 0.45 * fo);
@@ -1351,13 +1358,6 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
     if (!kernel.xmodOn)
         kernel.xmodPitch[0] = kernel.xmodPitch[1] = kernel.xmodWidth[0] = kernel.xmodWidth[1] = kernel.xmodFilter =
             false;
-    const auto& levels = kernel.levels[kernel.xmodSource];
-    const int waves = kernel.waves[kernel.xmodSource];
-    kernel.xmodPlain = kernel.xmodOn
-                       && (((waves & WaveSaw) != 0 && levels.saw != 1.0f) || ((waves & WavePulse) != 0 && levels.pulse != 1.0f)
-                           || ((waves & WaveTri) != 0 && levels.tri != 1.0f)
-                           || ((waves & WaveSine) != 0 && levels.sine != 1.0f));
-
     kernel.subOn = used(ChSub) || computeEverything;
     kernel.noiseOn = !noiseOff && (used(ChNoise) || computeEverything);
     kernel.sineOn = used(ChSine) || computeEverything;
@@ -1403,7 +1403,7 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
         filterTune(activeStyle, activeFilter,
                    filterResonance(activeStyle, activeFilter.core, clamp01(value(lp::fltReso))));
     kernel.logFcMax =
-        static_cast<float>(std::log2(std::min(std::min(0.45 * fo, fcHighest) * tune / fo, data.highest)));
+        static_cast<float>(std::log2(std::min(std::min(0.45 * fo, fcHighest) * tune, data.highest * fo) / fFilter));
 }
 
 void Layer::render(float* out, const StepClock& clock)
@@ -1489,16 +1489,6 @@ void Layer::render(float* out, const StepClock& clock)
         decimatorQuiet = std::min(decimatorQuiet + step, 1 << 20);
     }
 
-    const bool silent = decimatorQuiet > Decimator::tail + step;
-    if (silent)
-        std::memset(out, 0, sizeof(float) * 2 * static_cast<size_t>(step));
-    else
-    {
-        if (count == 0)
-            std::memset(bus, 0, sizeof(float) * 2 * static_cast<size_t>(n));
-        decimator.process(bus, out, step, os);
-    }
-
     EffectParams p;
     p.j6HighpassStep = choice(lp::hpfJ6Step);
     const double macro8 = patch(pp::macro(7));
@@ -1532,6 +1522,19 @@ void Layer::render(float* out, const StepClock& clock)
     p.dlyMix = clamp01(value(lp::dlyMix) + macro8);
     p.level = value(lp::layerLevel);
     p.pan = value(lp::layerPan);
+
+    if (count == 0 && effects.hasSourceTail())
+        decimatorQuiet = 0;
+    const bool silent = decimatorQuiet > Decimator::tail + step;
+    if (silent)
+        std::memset(out, 0, sizeof(float) * 2 * static_cast<size_t>(step));
+    else
+    {
+        if (count == 0)
+            std::memset(bus, 0, sizeof(float) * 2 * static_cast<size_t>(n));
+        effects.processSource(bus, n, p);
+        decimator.process(bus, out, step, os);
+    }
     effects.process(out, step, p, silent);
 }
 

@@ -4,6 +4,7 @@
 // amplifier and pan. Four voices are computed at a time. Everything that is computed per control step
 // arrives as a start and an end value per channel and is interpolated linearly.
 
+#include "BandLimit.h"
 #include "Styles.h"
 
 #include <array>
@@ -41,12 +42,27 @@ enum Channel
     ChLeft,
     ChRight,
     ChSine, ///< gain of the sine added after the filter, before the amplifier
-    numChannels
+    numChannels,
+    numChannelSlots = (numChannels + 3) / 4 * 4
 };
-using Channels = std::array<float, numChannels>;
+using Channels = std::array<float, numChannelSlots>;
 
 inline constexpr int numPinkSections = 6;
 inline constexpr int numBandSections = 3;
+
+/** The source of the cross-modulation during one sample: pieces between its jumps, the earliest first. Along a piece
+    it moves from `from` to `to` and lies above the straight line by bow u (1 - u), u running from 0 to 1. */
+struct ModulationCourse
+{
+    static constexpr int maxPieces = 13;
+    struct Piece
+    {
+        float begin, end; ///< samples before the end of the sample
+        float from, to, bow;
+    };
+    int count = 0; ///< 0: the voice has just started; 1: no jump
+    std::array<Piece, maxPieces> pieces {};
+};
 
 /** State of one voice in the kernel. `f` and `u` are moved to and from SIMD lanes as a block. */
 struct VoiceDsp
@@ -56,22 +72,29 @@ struct VoiceDsp
         FsResidue1, ///< fraction of the oscillator increment lost in rounding
         FsResidue2,
         FsResidue3,
-        FsBlep,                ///< 4 band-limiting signals (three oscillators, sub) x 3 pending samples
-        FsOut = FsBlep + 12,   ///< last band-limited output of each oscillator
-        FsPlain = FsOut + 3,   ///< cross-modulation source without its waveform levels: 3 pending samples, last output
-        FsDuty = FsPlain + 4,  ///< duty cycle of the previous sample
-        FsXmodInc = FsDuty + 3, ///< increments of Oscillators 1 and 2 under audio-rate modulation, 0: none yet
-        FsPink = FsXmodInc + 2, ///< pink noise filter
+        FsBlep,                               ///< pending samples of three oscillators and the sub
+        FsDuty = FsBlep + 4 * (blepTaps - 1), ///< duty cycle of the previous sample
+        FsXmodFrom = FsDuty + 3,              ///< the cross-modulation source at both ends of the previous sample
+        FsXmodTo,
+        FsXmodBow,                                      ///< see ModulationCourse
+        FsCutoff,                                       ///< pending samples of g under audio-rate modulation
+        FsCutoffHighpass = FsCutoff + blepTaps - 1,     ///< the same for the high-pass
+        FsPink = FsCutoffHighpass + blepTaps - 1, ///< pink noise filter
         FsNoise = FsPink + numPinkSections, ///< held noise value
         FsDc,
         FsOutputDc, ///< the same behind the filter, for styles whose filter clips
         FsHpf1,
         FsHpf2,
-        FsBand, ///< band limit in front of Core A, two states per section
+        FsBand, ///< band limit in front of the filter, two states per section
         FsClipBand = FsBand + 2 * numBandSections, ///< band limit in front of the mixer's clipping
         FsClip = FsClipBand + 2 * numBandSections, ///< clipping of the mixer: last input, last output
-        FsAmp = FsClip + 2,                        ///< the same for the amplifier behind the filter
-        FsS1 = FsAmp + 2,                          ///< filter states
+        FsClipUp = FsClip + 2, ///< change of rate around the clipping of the mixer and around the filter
+        FsClipDown = FsClipUp + numUpStates,
+        FsUp = FsClipDown + numDownStates,
+        FsDown = FsUp + numUpStates,
+        FsLastG = FsDown + numDownStates, ///< g of the previous sample
+        FsAmp,                            ///< saturation of the amplifier: last input, last output
+        FsS1 = FsAmp + 2,                 ///< filter states
         FsS2,
         FsS3,
         FsS4,
@@ -79,6 +102,10 @@ struct VoiceDsp
         FsY2,
         FsY3,
         FsY4,
+        FsBefore1, ///< and of the one before
+        FsBefore2,
+        FsBefore3,
+        FsBefore4,
         FsD1, ///< voltage across the first section in the previous sample
         FsG1, ///< and its g
         numFloatRaw,
@@ -100,6 +127,7 @@ struct VoiceDsp
     };
     alignas(16) float f[numFloatState] {};
     alignas(16) std::uint32_t u[numIntState] {};
+    ModulationCourse course;
 
     void clearFilter()
     {
@@ -115,7 +143,7 @@ struct VoiceDsp
     {
         for (int i = FsBlep; i < FsDuty; ++i)
             f[i] = 0;
-        f[FsXmodInc] = f[FsXmodInc + 1] = 0;
+        course.count = 0;
     }
 };
 
@@ -146,6 +174,7 @@ struct KernelParams
 {
     int numSamples = 0;   ///< oversampled samples in the control step
     int oversampling = 2;
+    int filterRate = 1;   ///< 2: the filter runs at twice the oversampled rate
 
     bool oscOn[3] {};
     int waves[3] {};
@@ -161,7 +190,6 @@ struct KernelParams
 
     bool xmodOn = false; ///< any audio-rate destination with an amount
     int xmodSource = 1;  ///< 1 or 2 (oscillator 2 or 3)
-    bool xmodPlain = false; ///< the source's levels are not all 1, so it is computed a second time without them (R-E7)
     bool xmodPitch[2] {}, xmodWidth[2] {};
     bool xmodFilter = false, xmodLinear = false;
 
@@ -185,8 +213,8 @@ struct KernelParams
     float bandG = 0; ///< tan(pi f / fo) of the band limit in front of Core A
     int svfMode = 0; ///< FilterMode of Core B
     std::array<float, 5> weights {};
-    float logFcMin = -20, logFcMax = -1, logFhMin = -20;
-    float dcCoefficient = 0;
+    float logFcMin = -20, logFcMax = -1, logFhMin = -20, logFhMax = -1;
+    float dcCoefficient = 0, filterDcCoefficient = 0;
     bool sineOn = false;
 };
 

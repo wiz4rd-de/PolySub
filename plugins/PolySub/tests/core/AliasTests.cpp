@@ -16,8 +16,8 @@ using namespace polysub::test;
 
 namespace
 {
-/** Aliases below this level count as inaudible, and their level depends on rounding. */
-constexpr double inaudible = -85;
+/** Aliases below this level count as inaudible. */
+constexpr double inaudible = -90;
 constexpr double tolerance = 2;
 
 enum class Signal
@@ -95,7 +95,7 @@ bool twoPole(int style)
 Cases oscillators()
 {
     Cases list;
-    for (int wave = 0; wave < 3; ++wave)
+    for (int wave = 0; wave < 4; ++wave)
         for (const int note : { 60, 84, 108 })
         {
             const std::string name = waveforms[wave] + std::string(" note ") + std::to_string(note);
@@ -235,7 +235,7 @@ void compare(size_t index)
             REQUIRE(baseline.count(k) == 1);
             const double before = baseline[k], now = measure(c, oversampling);
             CAPTURE(before);
-            CHECK(now <= std::max(before, inaudible) + tolerance);
+            CHECK(now <= std::max(before + tolerance, inaudible));
         }
 }
 } // namespace
