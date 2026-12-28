@@ -214,3 +214,32 @@ the simplest behaviour that fits the spec where the spec leaves room.
 126. **High-pass at 5 Hz behind the output stage** (R-E9): the asymmetry turns a signal into a little DC that changes with level, cutoff and resonance. The original has a coupling capacitor behind the filter as well (Prophet-5: C4164 with R4460, 1 Hz).
 127. **The two-pole filter of the OB** (R-E9) gets the same output stage. Its core and its resonance stay as they are, so near its cutoff the third harmonic still leads.
 128. **Whistle of the P5 above 8 kHz at 2×** (R-E9): at full resonance some aliasing remains, −40 to −65 dB in most places and up to −25 dB where the pitch comes near a whole fraction of the oversampled rate (12 and 13.7 kHz at 48 kHz). At 4× it stays below −88 dB, near those pitches below −64 dB. In 1.1.0 the same whistle was up to 270 cents sharp and snapped to such fractions, where the aliasing hides, and reached −32 to −43 dB in between, from 5 kHz on. A softer curve in the feedback brought only about 5 dB, so the tanh stays.
+
+## Chorus and tremolo of the CS-80
+
+129. **Later board** (R-E18): the owner decided to follow the later state of the boards OE1 and OE2. It also puts 10 nF instead of 1 µF behind the mixer of the taps, a high-pass at 1.8 kHz that the issue did not list. PolySub takes it over, because the filters belong together: 499 Hz and 1.8 kHz leave the taps only the middle of the sound.
+130. **Taps against the dry signal** (R-E18): estimated at 1.4 for tap 1. The procedures give 0.65 V behind the VCA for a sine at B4 and 0.27 V behind the output amplifier; with the later board's gain of 3.2 and an unknown loss of about 1 to 4 behind it, 0.09 to 0.34 V arrive in front, so tap 1 at 1 kHz is 0.7 to 2.9 times as loud as the dry signal. 1.4 is the middle of that. It also makes the tremolo clearly audible (a chord swings by 5 dB on one side); at 0.5 that would drown in the beating of the chord itself.
+131. **Loudness** (R-E18): 0.8 and 0.37 give the loudness of 1.1.0 at depth 0.5. On the original both effects are equally loud; the lower level of the tremolo is that of 1.1.0.
+132. **Swing of the VCAs in the tremolo** (R-E18): 0.54 is 0.7 through 150 kΩ into the 500 kΩ of the Depth knob. The 1 MΩ behind the knob would lower it to 0.48; that is within what the estimated voltage of the LFO chip leaves open.
+133. **Ratio of the two LFOs** (R-E18): 500 : 56 = 8.93 from the procedures instead of a rounded 9, so that both top speeds are exact.
+134. **High-passes in front of the line** (R-E18): the original has them behind the MN3001. In front they run once instead of twice and sound the same, because the delay moves slowly against their cutoffs. The 499 Hz low-pass stays behind, where it also takes away images of the interpolation; four points are enough then.
+135. **`CS Pure` keeps its recipe** (Appendix A): its chorus swings at 0.45 and 0.05 Hz now. It is as loud as before within 1 dB, but much narrower, because both taps go to both sides (correlation of left and right 0.97 instead of 0.25 to 0.5).
+
+## Mono output of the Polysix effects
+
+136. **Mono holds for the whole slot** (R-E18): the dry part of Mix is the mono sum too, so left and right are the same at every setting of Mix, also when the voices are spread in stereo. With Mix at 0 the slot is then still a mono sum; a player who wants the input unchanged sets the slot to Off or the output to Stereo.
+137. **No make-up gain for the ensemble** (R-E18): in mono each side is about 2 dB quieter than in stereo, because there one line stands out on each side. The sum of both sides stays as it was, and so does everything that is played on a mono system.
+138. **All styles leaves the switch alone** (R-E18): P6 still starts in stereo, and the switch keeps what the player has set, like the direction of J6 Chorus I+II.
+
+## Ring modulator, LFO and sine of the CS-80
+
+139. **CS LFO from 0.2 Hz** (R-E12): the range is taken as decided, which puts 6.32 Hz at the centre. The original's 6.67 Hz (one cycle in 150 ms ± 5 %) would need 0.22 Hz as the lower end.
+140. **The sine after the filter is 1.9 dB louder in every style** (R-E10): only the CS-80 has it, and no style belongs to it, so its level is a constant and not part of a style. The sine button of the oscillators stays at the level of the sawtooth.
+141. **Reading 1.00 V against 0.80 V** (R-E10): the adjustment procedures give peak-to-peak values, and PolySub compares the same way. The effective level of the sine is then 1.1 dB below that of the square.
+142. **LFO 1 and 3 to 5 of `CS Pure`** (Appendix A) drive nothing and stay at their default position, which now gives 36 instead of 20 Hz. LFO 2 moves the pulse width and keeps its 1.09 Hz.
+
+## Resonance of the Jupiter-8
+
+143. **k = 3.6 at full resonance** (R-E9): the calibration drawing allows 3.53 to 3.63 (7 to 9 cycles down to a quarter). It shows 9 cycles between the first and the last peak, and the pulse of the calibration is loud enough to shorten the ringing a little (7.9 instead of 8.3 cycles), so the value lies in the upper half.
+144. **The law stays linear and stored resonance positions stay** (R-E9): the same position gives 5 % less k. That is hardly heard at low and middle settings; only the top of the range changes, as intended.
+145. **The limit for the voice variation stays at 3.95** (R-E9): with k = 3.6 the largest deviation would reach 3.97, just below oscillation, and the limit keeps some distance from it. The spread of ±3 % per unit of deviation is the same as in the other styles.

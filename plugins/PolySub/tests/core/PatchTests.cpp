@@ -82,6 +82,8 @@ TEST_CASE("AC-P3.1 the factory bank holds the sixteen presets")
     CHECK(lfoRateHz(4, position("a.lfo2.rate")) == old(0.05, 40, 0.75));
     for (const size_t preset : { 9u, 15u }) // PS Pure and PS resonator pad, whose cutoff follows LFO 1
         CHECK(lfoRateHz(8, positionIn(preset, "a.lfo1.rate")) == old(0.1, 100, 0.75));
+    for (const char* id : { "a.lfo2.rate", "b.lfo2.rate" }) // the pulse width of CS Pure
+        CHECK(lfoRateHz(5, positionIn(6, id)) == old(0.7, 60, 0.1));
     for (const std::string e : { "a.env1.", "a.env2." })
     {
         CHECK(envAttackTime(3, positionIn(4, e + "attack")) == Approx(0.0017)); // 1.6 and 1.2 ms before
@@ -253,7 +255,10 @@ TEST_CASE("R-U4 value texts and typed values")
     CHECK(text("p.split", 60 / 127.0) == "C4");
     CHECK(text("a.fx1.speed", 0.5) == "50.0 %");
     choose("a.fx1.type", FxCsChorus);
-    CHECK(text("a.fx1.speed", 0.5) == "0.67 Hz");
+    CHECK(text("a.fx1.speed", 0.5) == "0.45 Hz");
+    choose("a.fx1.type", FxCsTremolo);
+    CHECK(text("a.fx1.speed", 1) == "17.9 Hz");
+    choose("a.fx1.type", FxCsChorus);
     CHECK(text("a.osc1.feet", 0.5) == "8\xe2\x80\xb2");
     CHECK(text("a.lfo1.delay", 0) == "0.00 ms");
     CHECK(text("a.lfo1.delay", 1) == "4.00 s silent");
@@ -310,6 +315,7 @@ TEST_CASE("AC-P1.1 reading preset files")
 
     CHECK(valueOf(p, "a.fx1.j6Motion") == 0); // not in files of 1.1.0
     CHECK(valueOf(p, "a.hpf.j6Step") == 0);
+    CHECK(valueOf(p, "a.fx1.p6Output") == 0);
 
     const auto before = p.sound.positions;
     const auto read = [&p](const char* t) { return readPreset(t, p); };
@@ -379,6 +385,8 @@ TEST_CASE("AC-P1.2 presets of format version 1 keep their times and rates")
                              End { Style::M12, "b.env1.release", "b.env1.style", 1, 20, envDecayTime },
                              End { Style::M12, "a.lfo3.rate", "a.lfo3.style", 0, 0.05, lfoRateHz },
                              End { Style::M12, "a.lfo3.rate", "a.lfo3.style", 1, 25, lfoRateHz },
+                             End { Style::CS, "a.lfo2.rate", "a.lfo2.style", 0, 0.7, lfoRateHz },
+                             End { Style::CS, "a.lfo2.rate", "a.lfo2.style", 1, 60, lfoRateHz },
                              End { Style::PS, "b.lfo5.rate", "b.lfo5.style", 0, 0.1, lfoRateHz },
                              End { Style::PS, "b.lfo5.rate", "b.lfo5.style", 1, 100, lfoRateHz },
                              End { Style::OB, "a.env2.attack", "a.env2.style", 0, 0.0017, envAttackTime },
@@ -404,24 +412,50 @@ TEST_CASE("AC-P1.2 presets of format version 1 keep their times and rates")
     CHECK(valueOf(p, "a.ring.speed") == Approx(40));
     CHECK(valueOf(p, "p.arp.rate") == Approx(3));
 
-    // What the engine makes of an old file: the LFO at 0.1 * 1000^0.75 = 17.78 Hz
-    REQUIRE(readPreset(R"({"format": "polysub-patch", "version": 1, "params": {"a.lfo1.style": "PS", "a.lfo1.rate": 0.75}})", p)
+    // What the engine makes of an old file: the LFO at 0.1 * 1000^0.75 = 17.78 Hz and at 0.7 * (60 / 0.7)^0.75 = 19.72 Hz
+    for (const auto& [style, hz] : { std::pair { "PS", 17.783 }, { "CS", 19.719 } })
+    {
+        CAPTURE(style);
+        const auto text = R"({"format": "polysub-patch", "version": 1, "params": {"a.lfo1.style": ")" + std::string(style)
+                          + R"(", "a.lfo1.rate": 0.75}})";
+        REQUIRE(readPreset(text, p) == PresetResult::Loaded);
+        Rig r;
+        r.patch = p.sound;
+        r.pos("a.flt.lfoDepth", 0.5).start();
+        int cycles = 0;
+        double first = 0, last = 0;
+        r.run(4,
+              [&]
+              {
+                  if (!r.layer().layerLfo[0].wrapped)
+                      return;
+                  last = r.time;
+                  if (cycles++ == 0)
+                      first = r.time;
+              });
+        CHECK((cycles - 1) / (last - first) == Approx(hz).epsilon(1e-3));
+    }
+    // The ring modulator of an old file, heard as the distance of its two tones from the note
+    REQUIRE(readPreset(R"({"format": "polysub-patch", "version": 1, "params": {"a.ring.on": true, "a.ring.depth": 1,
+                           "a.ring.speed": 38.73, "a.osc1.saw": false, "a.osc1.sine": true}})", p)
             == PresetResult::Loaded);
     Rig r;
     r.patch = p.sound;
-    r.pos("a.flt.lfoDepth", 0.5).start();
-    int cycles = 0;
-    double first = 0, last = 0;
-    r.run(4,
-          [&]
-          {
-              if (!r.layer().layerLfo[0].wrapped)
-                  return;
-              last = r.time;
-              if (cycles++ == 0)
-                  first = r.time;
-          });
-    CHECK((cycles - 1) / (last - first) == Approx(17.783).epsilon(1e-3));
+    r.set("a.voice.variation", 0).start();
+    r.on(81);
+    r.run(1.6);
+    CHECK(std::abs(std::abs(strongest(r.left, r.fs, 9600, 65536) - 880) - 38.73) < 0.05);
+
+    // R-P1a: another circuit stands behind the speed of the CS effects, so its position stays.
+    for (const char* type : { "CS Chorus", "CS Tremolo" })
+    {
+        Patch kept;
+        REQUIRE(readPreset("{\"format\": \"polysub-patch\", \"version\": 1, \"params\": {\"a.fx1.speed\": 0.8, \"a.fx1.type\": \""
+                               + std::string(type) + "\"}}",
+                           kept)
+                == PresetResult::Loaded);
+        CHECK(kept.sound.positions[static_cast<size_t>(findParam("a.fx1.speed"))] == 0.8);
+    }
 }
 
 TEST_CASE("AC-P1.2 a preset of 1.1.0 keeps its voice mode")

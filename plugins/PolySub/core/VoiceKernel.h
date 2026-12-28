@@ -38,7 +38,7 @@ enum Channel
     ChRes,     ///< k, 1/Q or K
     ChLeft,
     ChRight,
-    ChSine, ///< gain of the sine added after the filter, relative to the filter output
+    ChSine, ///< gain of the sine added after the filter, before the amplifier
     numChannels
 };
 using Channels = std::array<float, numChannels>;
