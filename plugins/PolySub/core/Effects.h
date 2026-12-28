@@ -171,6 +171,7 @@ public:
 
 private:
     void settle(const EffectParams& p);
+    void clearResonators();
     void processRing(float* audio, int n, const EffectParams& p);
     void processResonators(float* audio, int n, const EffectParams& p);
 
@@ -184,6 +185,9 @@ private:
     float resG[3] {};
     bool resPrimed = false;
     float resState[2][2][3] {}; ///< [integrator][channel][filter]
+    /** Two-pole high-pass in front of the resonators (R-E18). */
+    float highG = 0, highDamp = 0, highH = 1;
+    float highState[2][2] {}; ///< [integrator][channel]
     bool idle = true;
     long long quiet = 0;
 };
