@@ -914,7 +914,7 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
 
 - **Ring modulator** (`ring.on`; OM CS-80 p.17, 53: ring modulator on the summed signal with SPEED, MODULATION and an attack/decay envelope on the speed): `out = x·((1 − d) + d·sin(2π·θ))`, d = `ring.depth`, θ' = `ring.speed · 2^(ring.envDepth·ar)`. `ar` rises linearly from its current value to 1 in `ring.attack`, then falls with `ar' = −ar/(ring.decay/5)`; it starts when a note starts while no other key of the layer is held. Ranges are D.
 - **Resonators** (`res.on`; OM PS-3300: three band-pass resonators per unit, modulated by a triangle generator): per channel, three band-pass filters (state-variable, Q = 5, peak gain 1) in parallel at `f_i = res.f{i} · 2^(±res.depth·tri)`, tri a triangle LFO (−1…+1) at `res.rate`, with the sign + for resonators 1 and 3 and − for resonator 2. `out = (1 − mix)·x + 1.5·mix·(bp1 + bp2 + bp3)`. Q, sign pattern and gains are D.
-- **Effect slots 1 and 2** (`fx{k}.type`). The two slots are identical and run in series; the same effect can be chosen in both. s = `fx{k}.speed`, d = `fx{k}.depth`. Every wet path is a delay line with at least linear interpolation, followed by a two-pole low-pass at 9 kHz. `m` is the mono sum (L + R)/2 of the slot's input. `out = (1 − fx.mix)·x + fx.mix·y`, y as below.
+- **Effect slots 1 and 2** (`fx{k}.type`). The two slots are identical and run in series; the same effect can be chosen in both. s = `fx{k}.speed`, d = `fx{k}.depth`. Every wet path is a delay line with at least linear interpolation, between the low-passes of its effect (table of the filters below). `m` is the mono sum (L + R)/2 of the slot's input. `out = (1 − fx.mix)·x + fx.mix·y`, y as below.
 
 | Effect | Modulation | Delay | Output y | Source of the choice |
 | --- | --- | --- | --- | --- |
@@ -928,6 +928,15 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
 | CS Tremolo | sine, `EXP(0.75, 30)` Hz | L: `2 + d·sin` ms, R: `2 − d·sin` ms | `yL = 0.6·(x_L + wet_L)·(1 − d·(1 + sin)/2)`, `yR = 0.6·(x_R + wet_R)·(1 − d·(1 − sin)/2)` | OM CS-80 p.17: "moderate to fast", with a wider speed range than the chorus, level and phase as above. Values D |
 
   The rates of the two CS effects are estimates, so the Speed knob reaches well beyond them on both sides (the owner's decision: estimated, but adjustable): its centre gives 0.67 Hz for the chorus and 4.74 Hz for the tremolo. For the two CS effects each wet path is fed with its own channel. At s = 0.5 and d = 0.5 the three J6 effects have their reference rates and depths. A change of type clears the slot's delay lines and fades y in over 20 ms.
+
+  Filters of the wet path, per effect:
+
+| Effect | In front of the delay line | Behind the delay line | Source |
+| --- | --- | --- | --- |
+| J6 Chorus I, II, I+II | four-pole low-pass: 9.69 kHz with Q 0.55 and 10.38 kHz with Q 1.29; then one pole at 7.23 kHz | the same four-pole low-pass | SM Juno-60 p. 11, chorus board: two sections of 2 × 22 kΩ with 820/680 pF and 1.8 nF/270 pF on each side of the MN3009 (R83/84, R81/80 and R22/21, R24/26), and R15 10 kΩ with C7 2.2 nF at its input |
+| P6 and CS effects | none | two-pole Butterworth low-pass at 9 kHz | D |
+
+  The three J6 effects therefore lose 11 dB at 10 kHz and 36 dB at 15 kHz on the wet path. Their filters follow the analog curve up to 15 kHz at every host rate, averaged over the sweep of the delay; they delay the wet path by another 0.1 ms, as in the original. The delays in the table above are those of the delay line alone.
 - **Delay** (`dly.on`; not on any reference synth; the owner's requirement). One delay line per channel, both with the same time.
   - Time: free mode (`dly.sync` off): `dly.time`. Synced mode: `60/tempo × q × f` seconds, q = 1, 0.5, 0.25 quarter notes for `dly.note` = 1/4, 1/8, 1/16 and f = 1, 2/3, 1.5 for `dly.feel` = Straight, Triplet, Dotted; tempo as in R-A2. The time is clamped to 1 ms … 3,000 ms.
   - Loop: `w = x + fb·LP(line output)`, written to the line; `fb` = `dly.feedback`/100. `LP` is a one-pole low-pass at `20000·(500/20000)^decay` Hz, decay = `dly.decay`: at 0 the repeats keep their treble (20 kHz), at 1 each repeat is filtered at 500 Hz. So feedback sets how many repeats are heard, and decay sets how quickly they get darker.
@@ -1351,6 +1360,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E18.6 | Given the delay synced at 120 BPM, then the times are 500, 250 and 125 ms for 1/4, 1/8, 1/16 Straight, two thirds of those for Triplet and 1.5 times for Dotted, within 1 sample; at 30 BPM with 1/4 Dotted the time is 3,000 ms |
 | AC-E18.7 | Given a sounding repeat, when `dly.time` changes from 250 to 300 ms, then the pitch of the repeats does not change (the measured frequency of a sine in the line stays within 1 cent) and the change completes in 50 ms ± one control step |
 | AC-E18.8 | Given All styles set to each of the nine styles, then `ring.on`, `res.on`, `fx1.type`, `fx2.type` and `dly.on` have the values of the table in R-E18 and every `osc`, `flt`, `env` and `lfo` style of the layer is that style; no other parameter changed |
+| AC-E18.9 | Given each of the three J6 effects at speed 0.5 and depth 0.5 and a sine at its input, at host rates of 44.1, 48, 96 and 192 kHz, then the level of the wet path from 1 to 15 kHz is within 2 dB of the filters in R-E18, −11 dB at 10 kHz and −36 dB at 15 kHz; given J6 Chorus II at depth 1, at 44.1 and 48 kHz, then the images of the interpolation are at least 33 dB below a full-level sine of 3 to 20 kHz at its input; given P6 Chorus, then its wet path is 3 dB down at 9 kHz |
 | AC-E19.1 | Given 32 loud voices, then no output sample exceeds 0.966; `p.volume` −6 dB halves the output; a mono bus carries (L + R)/2 |
 | AC-E19.2 | Given a 997 Hz sine at the limiter at 44.1, 48 and 192 kHz, then below the ceiling the output is the input delayed by 1 ms, sample for sample; 8 and 16 dB above it no sample exceeds 0.966, both channels keep their ratio and harmonics 2, 3, 5 and 7 are at least 60 dB below the tone; once the peaks are over it is a pure delay again |
 | AC-E20.1 | Given v = 0 and two voices playing the same note with forced equal phases and noise off, then their outputs are identical; given v = 1, the drawn deviations equal those of a reference implementation of R-E20's generator in the test |
