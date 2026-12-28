@@ -62,7 +62,7 @@ TEST_CASE("AC-F1.1 the first launch")
         CHECK(s->playView().isShowing());
         CHECK_FALSE(s->soundView().isShowing());
         auto& browser = s->playView().browser();
-        CHECK(browser.numPresets() == 16);
+        CHECK(browser.numPresets() == 17);
         CHECK(browser.searchField().isEmpty());
         s.press(s.centre(s.named("Keyboard")));
         CHECK(instance.run(0.2).getMagnitude(0, 9600) > 0.01f);
@@ -94,7 +94,7 @@ TEST_CASE("AC-F2.1 selecting a preset in the browser")
     auto& browser = s->playView().browser();
     s.click(row(s, browser.rowTexts(0)[0]));
     s.click("Previous");
-    CHECK(s->header().patchName() == browser.rowTexts(15)[0]);
+    CHECK(s->header().patchName() == browser.rowTexts(16)[0]);
     s.click("Next");
     CHECK(s->header().patchName() == browser.rowTexts(0)[0]);
 
@@ -486,7 +486,7 @@ TEST_CASE("AC-F12.1 renaming and deleting a user preset")
     s.pick("Delete");
     s.click("Delete");
     CHECK_FALSE(presetFile("New name").existsAsFile());
-    CHECK(s->playView().browser().numPresets() == 16);
+    CHECK(s->playView().browser().numPresets() == 17);
 }
 
 TEST_CASE("AC-F13.1 a file dropped on the editor")

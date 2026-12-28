@@ -358,7 +358,7 @@ Stored in the patch, not automatable:
 
 - A preset file has the extension `.polysub` and holds one patch as UTF-8 JSON: `{"format": "polysub-patch", "version": 2, "meta": {name, category, author, comment}, "params": {"<id>": <value>, …}, "chord": {"a": […], "b": […]}}`. Parameter values are stored as the values of §4.1: numbers in the unit of §4.2 with nine significant digits (a position where §4.1 says so), choices as their label text (for `flt.mode` the short label, such as "LP4"), switches as `true`/`false`. A preset written and read again gives every position within 10⁻⁶.
 - Loading: an unknown parameter ID is ignored; a missing ID takes its default; a number outside its range is clamped; an unknown choice label takes the default. A file that is not valid JSON, has another `format`, or a `version` above 2 is rejected with the message of §5.9 and the current patch stays.
-- **Factory bank**: 16 read-only presets compiled into the plugin: `Init`, the nine pure recipes of Appendix A, and the six hybrids of Appendix A.10.
+- **Factory bank**: 17 read-only presets compiled into the plugin: `Init`, the nine pure recipes of Appendix A, the six hybrids of Appendix A.10, and the `CPU stress test` of Appendix A.11.
 - **User presets** are files in the user preset folder: `~/Library/Audio/Presets/Marco Funk/PolySub/` (macOS), `%APPDATA%\Marco Funk\PolySub\Presets\` (Windows), `~/.config/Marco Funk/PolySub/Presets/` (Linux). Sub-folders are not scanned. At most 2,000 files are listed; further files are ignored and the browser shows "Showing the first 2,000 presets".
 - A user preset's identity is its file name, which is the patch name with the characters `\ / : * ? " < > |` replaced by `_`, trailing dots and spaces removed, a `_` put in front of a name that Windows reserves (CON, PRN, AUX, NUL, COM1–9, LPT1–9), plus `.polysub`. These rules hold on all systems. Saving under an existing file name asks before overwriting (F-3).
 
@@ -1638,7 +1638,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-P1.1 | Given a preset file with an unknown ID, a missing ID, a value out of range and an unknown choice label, then it loads with ignore, default, clamp and default; given invalid JSON, another `format`, `version` 3, 0 bytes or more than 1 MB, the message of §5.9 appears and the patch is unchanged |
 | AC-P1.2 | Given a preset file and a plugin state of version 1 with one of the ranges named in R-P1a at positions 0.3, 0.5 and 0.8, when it is loaded, then the time, rate or speed is that of version 1.1.0 within 0.01 %; for M12 a stored attack of 20 s becomes 16 s and a rate of 40 Hz becomes 25 Hz, for OB a stored attack of 1 ms becomes 1.7 ms and a stored decay or release of 2 ms becomes 6 ms, the ends of today's ranges; a file or state of version 2 is taken as it is; Poly, Solo and Unison of version 1 stay what they are |
 | AC-P2.1 | Given a modified patch with chord, CC map and settings, when the state is saved and loaded into a new instance, then all positions and data are equal and a 5 s render is identical sample for sample |
-| AC-P3.1 | Given the factory bank, then it holds the 16 presets of §4.5 with the values of Appendix A; saving as "Init" creates a user file and leaves the factory preset unchanged |
+| AC-P3.1 | Given the factory bank, then it holds the 17 presets of §4.5 with the values of Appendix A; saving as "Init" creates a user file and leaves the factory preset unchanged |
 | AC-P4.1 | Given a changed setting, then `settings.json` holds it within 1 s; a new instance starts with it; a damaged file gives defaults without a message |
 | AC-P5.1 | Given 2,001 user preset files, then the browser lists 2,000 plus the notice, and a search keystroke is answered within 100 ms |
 
@@ -1713,7 +1713,7 @@ Not latitude: parameters, laws, constants, rules, texts quoted in §5, file form
 - **Build and test** as in the template's README: `cmake --preset linux-release`, `cmake --build --preset linux-release`, `ctest --preset linux-release` (and the macOS and Windows presets). The README gets a PolySub section with these commands, the location of the built plugins and the standalone, and how to run `polysub_bench`.
 - **Products:** VST3, AU (macOS), LV2 (Linux), Standalone, plus the formats the template adds, built by the template's CI on all three systems.
 - **Repository content at the end:** the plugin in `plugins/PolySub/` (engine library, plugin, editor, tests, factory presets), the example plugins removed, `docs/PARAMETERS.md` (generated), `docs/LICENSES.md`, `DECISIONS.md`, `PLAN.md`, `REPORT.md`.
-- **Seed data:** the 16 factory presets of Appendix A.
+- **Seed data:** the 17 factory presets of Appendix A.
 - **Checks that stay with the owner after the build:** (1) the three benchmarks on the Core i7-4770; (2) listening to the nine pure combinations and saying which stage misses its reference most; (3) loading the plugin in the owner's host.
 
 ## Appendix A. Pure recipes and factory presets
@@ -1789,7 +1789,11 @@ Each is a pure recipe plus changes.
 | `Prophet sync delay` | Lead | A.3 | `osc.sync` on, `osc2.semi` +7, `xmod.envAmt` +0.4, `xmod.toOsc2` on, `dly.on` on, `dly.sync` on, `dly.note` 1/8, `dly.feel` Dotted, `dly.feedback` 40 %, `dly.decay` 0.5, `dly.mix` 0.3 |
 | `PS resonator pad` | Pad | A.9 | `flt.style` M12, `flt.mode` BP2, `fx1.type` J6 Chorus II, `amp.level` 0.28, `env2.attack` x = 0.4, `env2.release` x = 0.55 |
 
-`Init` has the category Other. All sixteen have the author "PolySub" and an empty comment.
+`Init` has the category Other. All factory presets have the author "PolySub"; only the stress test has a comment.
+
+### A.11 CPU stress test
+
+`CPU stress test`, category Effect: the Full load of §9.1 in the character P6, for measuring the load on a computer. To be playable it differs in `noise.level` 0.15, `env2.sustain` 1, `env2.release` x = 1, `ring.depth` 0.1, `res.mix` 0.2, `dly.mix` 0.15 and `p.volume` −12 dB. Sixteen different notes sound all 32 voices; with the Hold button they can be played one after the other. Comment: "All 32 voices with everything switched on. Turn on Hold in the Play view and play 16 different notes."
 
 ## Appendix B. Stage by synth
 

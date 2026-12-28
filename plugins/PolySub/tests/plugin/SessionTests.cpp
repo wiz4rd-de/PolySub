@@ -335,7 +335,7 @@ TEST_CASE("AC-P3.1 saving under a factory name creates a user preset")
     i.set("a.flt.cutoff", 432);
     CHECK(s.savePreset({ "Init", "Bass", "Me", "x" }, false) == Session::SaveResult::Saved);
     CHECK(presetFile("Init").existsAsFile());
-    CHECK(s.presets().all().size() == 17);
+    CHECK(s.presets().all().size() == 18);
     s.loadPreset(entry(i, "Init"));
     CHECK(i.value("a.flt.cutoff") == Approx(paramInfo(idOf("a.flt.cutoff")).valueAt(paramInfo(idOf("a.flt.cutoff")).defaultPosition)).epsilon(1e-4));
     s.loadPreset(entry(i, "Init", true));
@@ -484,7 +484,7 @@ TEST_CASE("AC-P5.1 two thousand user presets")
     presetFile("Aa broken").replaceWithText("no");
     Instance i;
     auto& library = i.session().presets();
-    CHECK(library.all().size() == 16 + 1999); // the broken file is one of the first 2,000
+    CHECK(library.all().size() == 17 + 1999); // the broken file is one of the first 2,000
     CHECK(library.isTruncated());
     CHECK(library.unreadable() == juce::StringArray("Aa broken.polysub"));
     size_t found = 0;
