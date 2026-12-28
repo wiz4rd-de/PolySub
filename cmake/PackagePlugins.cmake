@@ -31,6 +31,15 @@ foreach(artefacts IN LISTS artefact_dirs)
     foreach(format VST3 AU LV2 CLAP Standalone)
         if(IS_DIRECTORY "${root}/${format}")
             file(COPY "${root}/${format}" DESTINATION "${staging}/${plugin}")
+            # The MSVC linker puts these next to the binary. Only this level is cleaned, never a bundle's contents.
+            file(GLOB leftovers LIST_DIRECTORIES false
+                "${staging}/${plugin}/${format}/*.lib"
+                "${staging}/${plugin}/${format}/*.exp"
+                "${staging}/${plugin}/${format}/*.pdb"
+                "${staging}/${plugin}/${format}/*.ilk")
+            if(leftovers)
+                file(REMOVE ${leftovers})
+            endif()
             set(found TRUE)
         endif()
     endforeach()

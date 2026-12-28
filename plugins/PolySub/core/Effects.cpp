@@ -29,16 +29,116 @@ constexpr double switchFade = 0.005;
 constexpr float silence = 1.0e-6f; // -120 dBFS
 } // namespace
 
-// ---- Two-pole low-pass ------------------------------------------------------------------------------------
+// ---- Low-pass ---------------------------------------------------------------------------------------------
 
-void LowPass2::Coefficients::set(double cutoff, double sampleRate)
+void LowPass::Coefficients::setBilinear(double cutoff, double sampleRate)
 {
     const double gd = std::tan(pi * std::min(cutoff, 0.45 * sampleRate) / sampleRate);
     const double r = std::numbers::sqrt2;
     g = static_cast<float>(gd);
     a = static_cast<float>(r + gd);
     h = static_cast<float>(1.0 / (1.0 + gd * (r + gd)));
+    band = high = 0;
 }
+
+void LowPass::Coefficients::setMatched(double cutoff, double q, double sampleRate)
+{
+    // The poles z² + a1·z + a2 are those of the analog filter, moved with z = exp(s/fs).
+    const double w = 2.0 * pi * cutoff / sampleRate;
+    double a1 = -std::exp(-w), a2 = 0;
+    if (q > 0)
+    {
+        const double damp = 0.5 / q, turn = w * std::sqrt(std::abs(1.0 - damp * damp));
+        a1 = -2.0 * std::exp(-w * damp) * (damp < 1.0 ? std::cos(turn) : std::cosh(turn));
+        a2 = std::exp(-2.0 * w * damp);
+    }
+    const double nyquist = 1.0 - a1 + a2;
+    const double g2 = (1.0 + a1 + a2) / nyquist, kg = 2.0 * (1.0 - a2) / nyquist;
+    const double gd = std::sqrt(g2), k = kg / gd;
+    g = static_cast<float>(gd);
+    a = static_cast<float>(k + gd);
+    h = static_cast<float>(1.0 / (1.0 + gd * (k + gd)));
+
+    // The zeros give the analog gain at half the sample rate and halfway there (in octaves) from the
+    // cutoff; at 0 Hz it is 1 anyway.
+    const auto analogPower = [&](double f)
+    {
+        const double r2 = (f / cutoff) * (f / cutoff);
+        return q > 0 ? 1.0 / ((1.0 - r2) * (1.0 - r2) + r2 / (q * q)) : 1.0 / (1.0 + r2);
+    };
+    const double top = std::sqrt(analogPower(0.5 * sampleRate));
+    const double at = std::min(std::sqrt(cutoff * 0.5 * sampleRate), 0.45 * sampleRate);
+    const double u = std::tan(pi * at / sampleRate), u2 = u * u;
+    const double poles = (g2 - u2) * (g2 - u2) + kg * kg * u2;
+    const double rest = analogPower(at) * poles - (g2 - top * u2) * (g2 - top * u2);
+    high = static_cast<float>(top);
+    band = static_cast<float>(std::sqrt(std::max(0.0, rest / (u2 * g2))));
+}
+
+// ---- Filters of the slot effects ----------------------------------------------------------------------------
+
+namespace
+{
+/** One low-pass section as it stands in the schematic. */
+struct Section
+{
+    double cutoff = 0; ///< Hz; 0: no section
+    double q = 0;      ///< 0: one pole
+    bool matched = true;
+};
+
+Section onePole(double ohms, double farads)
+{
+    return { 1.0 / (2.0 * pi * ohms * farads) };
+}
+
+/** Two equal resistors and a follower: the capacitor from its output, and the one to ground. */
+Section sallenKey(double ohms, double feedback, double ground)
+{
+    return { 1.0 / (2.0 * pi * ohms * std::sqrt(feedback * ground)), 0.5 * std::sqrt(feedback / ground) };
+}
+
+struct SlotFilters
+{
+    Section before[FilterChain::most], after[FilterChain::most];
+};
+
+/** What stands in front of and behind the delay lines of each effect (R-E18), up to three sections each. */
+SlotFilters slotFilters(int type)
+{
+    switch (type)
+    {
+        case FxJ6Chorus1:
+        case FxJ6Chorus2:
+        case FxJ6Chorus12:
+        {
+            // Juno-60 chorus board, service notes p. 11.
+            const Section first = sallenKey(22.0e3, 820.0e-12, 680.0e-12); // R83/84, C39/38 and R22/21, C9/8
+            const Section second = sallenKey(22.0e3, 1.8e-9, 270.0e-12); // R81/80, C37/36 and R24/26, C11/13
+            const Section input = onePole(10.0e3, 2.2e-9);               // R15, C7
+            return { { first, second, input }, { first, second } };
+        }
+        default:
+            return { {}, { { 9000.0, 1.0 / std::numbers::sqrt2, false } } }; // D
+    }
+}
+
+FilterChain makeChain(const Section (&sections)[FilterChain::most], double sampleRate)
+{
+    FilterChain chain;
+    for (const auto& s : sections)
+    {
+        if (s.cutoff <= 0)
+            continue;
+        auto& c = chain.sections[chain.count++];
+        if (s.matched)
+            c.setMatched(s.cutoff, s.q, sampleRate);
+        else
+            c.setBilinear(s.cutoff, sampleRate);
+    }
+    return chain;
+}
+} // namespace
 
 // ---- Effect slot --------------------------------------------------------------------------------------------
 
@@ -47,7 +147,11 @@ void EffectSlot::prepare(double sampleRate)
     fs = sampleRate;
     for (auto& l : lines)
         l.assign(length, 0.0f);
-    coefficients.set(9000.0, fs);
+    for (int type = 0; type < numFxTypes; ++type)
+    {
+        const SlotFilters f = slotFilters(type);
+        filters[type] = { makeChain(f.before, fs), makeChain(f.after, fs) };
+    }
     active = FxOff;
     reset();
 }
@@ -57,8 +161,10 @@ void EffectSlot::reset()
     for (auto& l : lines)
         std::fill(l.begin(), l.end(), 0.0f);
     writeAt = 0;
-    for (auto& f : filters)
-        f = {};
+    for (auto& states : beforeLine)
+        std::fill(std::begin(states), std::end(states), LowPass {});
+    for (auto& states : afterTap)
+        std::fill(std::begin(states), std::end(states), LowPass {});
     phase = fastPhase = 0;
     fade = 0;
     feedback = 0;
@@ -159,20 +265,23 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
     auto wetShare = mixRamp.to(mix * fade, n);
     auto left = tremLeft.to(gainL, n), right = tremRight.to(gainR, n);
     const bool ownChannel = active == FxCsChorus || active == FxCsTremolo;
+    // Filtering in front of the line also keeps the interpolation from aliasing.
+    const auto& [before, after] = filters[active];
 
     for (int i = 0; i < n; ++i)
     {
         const float xl = audio[2 * i], xr = audio[2 * i + 1];
         const float mono = 0.5f * (xl + xr);
-        lines[0][static_cast<size_t>(writeAt)] = ownChannel ? xl : (active == FxP6Phase ? mono + 0.3f * feedback : mono);
+        const float input = ownChannel ? xl : (active == FxP6Phase ? mono + 0.3f * feedback : mono);
+        lines[0][static_cast<size_t>(writeAt)] = before.process(input, beforeLine[0]);
         if (ownChannel)
-            lines[1][static_cast<size_t>(writeAt)] = xr;
+            lines[1][static_cast<size_t>(writeAt)] = before.process(xr, beforeLine[1]);
 
         float w[3] {};
         for (int k = 0; k < taps; ++k)
         {
             delays[k] += steps[k];
-            w[k] = filters[k].process(read(ownChannel ? k : 0, delays[k]), coefficients);
+            w[k] = after.process(read(ownChannel ? k : 0, delays[k]), afterTap[k]);
         }
         writeAt = (writeAt + 1) & (length - 1);
 

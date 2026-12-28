@@ -608,7 +608,7 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
                 high[o] = highNow;
                 dutyLast[o] = duty;
 
-                // ---- Waveforms ----
+                // ---- Waveforms: each at its own full level, however many are on (R-E4) ----
                 if (waves != 0)
                 {
                     const F4 saw = toFloatSigned(now ^ I4(0x80000000u)) * F4(toHalfCycles); // 2p - 1
@@ -623,7 +623,7 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
                     (F4::load(entry) + w).store(entry);
                 }
                 float* exit = ring[o][i & 3];
-                last[o] = F4::load(exit) * F4(p.waveNorm[o]);
+                last[o] = F4::load(exit);
                 zero.store(exit);
                 value[ChLevel1 + o] += step[ChLevel1 + o];
                 sum += last[o] * value[ChLevel1 + o];

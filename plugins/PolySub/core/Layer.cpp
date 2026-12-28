@@ -247,11 +247,8 @@ void Layer::refreshDerived()
 
         const auto& data = oscStyle(style);
         kernel.dutyMin[o] = static_cast<float>(1.0 - data.pwMax);
-        const int waves = (on(lp::osc(o, lp::OscSaw)) ? WaveSaw : 0) | (on(lp::osc(o, lp::OscPulse)) ? WavePulse : 0)
+        kernel.waves[o] = (on(lp::osc(o, lp::OscSaw)) ? WaveSaw : 0) | (on(lp::osc(o, lp::OscPulse)) ? WavePulse : 0)
                           | (on(lp::osc(o, lp::OscTri)) ? WaveTri : 0) | (on(lp::osc(o, lp::OscSine)) ? WaveSine : 0);
-        kernel.waves[o] = waves;
-        const int count = std::popcount(static_cast<unsigned>(waves));
-        kernel.waveNorm[o] = count > 0 ? static_cast<float>(1.0 / std::sqrt(count)) : 0.0f;
     }
     kernel.sync = on(lp::oscSync);
     kernel.subTwo = choice(lp::subOct) == 1;
