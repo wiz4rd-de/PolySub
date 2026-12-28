@@ -141,6 +141,7 @@ TEST_CASE("AC-X2.1 the recipes carry their style and pass their signature checks
 
     const auto& ob = recipe(3);
     CHECK(resolveFilter(3, static_cast<int>(valueOf(ob, "a.flt.mode"))).core == FilterCore::Svf);
+    CHECK((valueOf(ob, "a.noise.level") == 0 || valueOf(ob, "a.noise.color") == 1)); // the OB-Xa has pink noise
     {
         Rig r;
         r.patch = ob.sound;
