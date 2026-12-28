@@ -56,6 +56,7 @@ TEST_CASE("AC-D1.2 every law at the positions 0, 0.5 and 1")
     CHECK(value("a.voice.uniDetune", 1) == Approx(50));
     CHECK(value("a.glide.time", 0.2) == Approx(0.2));
     CHECK(value("a.ramp2.time", 1) == Approx(30));
+    CHECK(value("a.ring.speed", 0) == Approx(0.2));
     CHECK(value("a.ring.speed", 1) == Approx(3000));
     CHECK(value("a.ring.decay", 0.5) == Approx(0.01 + 4.99 / 4));
     CHECK(value("a.res.f2", 0) == Approx(60));

@@ -21,6 +21,7 @@ struct EffectParams
     int fxType[2] = { 0, 0 };
     double fxSpeed[2] = { 0, 0 }, fxDepth[2] = { 0, 0 }, fxMix[2] = { 1, 1 };
     bool fxTogether[2] = { false, false }; ///< J6 Chorus I+II moves both channels the same way
+    bool fxMono[2] = { false, false };     ///< the P6 effects give the same signal left and right
     bool dlyOn = false;
     double dlySeconds = 0.35, dlyFeedback = 0, dlyDecay = 0, dlyMix = 0;
     double level = 1, pan = 0;
@@ -112,7 +113,7 @@ class EffectSlot
 public:
     void prepare(double sampleRate);
     void reset();
-    void process(float* audio, int n, int type, double speed, double depth, double mix, bool together);
+    void process(float* audio, int n, int type, double speed, double depth, double mix, bool together, bool mono);
     bool isActive(int type) const { return type != FxOff || active != FxOff; }
     /** While nothing sounds, a type is taken over without its fade-in. */
     void settle(int type)
@@ -143,9 +144,10 @@ private:
     double phase = 0, secondPhase = 0;
     double fade = 0;      ///< 0..1, share of the effect
     double together = 0;  ///< 0..1, J6 Chorus I+II: from opposite to equal motion
+    double monoShare = 0; ///< 0..1, P6 effects: from the stereo to the mono output
     float delayFrom[3] {};
     bool primed = false;
-    StepRamp mixRamp, tapGains[4];
+    StepRamp mixRamp, tapGains[4], dryMonoRamp, wetMonoRamp;
 };
 
 class StereoDelay

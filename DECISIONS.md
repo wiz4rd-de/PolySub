@@ -213,3 +213,22 @@ the simplest behaviour that fits the spec where the spec leaves room.
 125. **Ratio of the two LFOs** (R-E18): 500 : 56 = 8.93 from the procedures instead of a rounded 9, so that both top speeds are exact.
 126. **High-passes in front of the line** (R-E18): the original has them behind the MN3001. In front they run once instead of twice and sound the same, because the delay moves slowly against their cutoffs. The 499 Hz low-pass stays behind, where it also takes away images of the interpolation; four points are enough then.
 127. **`CS Pure` keeps its recipe** (Appendix A): its chorus swings at 0.45 and 0.05 Hz now. It is as loud as before within 1 dB, but much narrower, because both taps go to both sides (correlation of left and right 0.97 instead of 0.25 to 0.5).
+
+## Mono output of the Polysix effects
+
+128. **Mono holds for the whole slot** (R-E18): the dry part of Mix is the mono sum too, so left and right are the same at every setting of Mix, also when the voices are spread in stereo. With Mix at 0 the slot is then still a mono sum; a player who wants the input unchanged sets the slot to Off or the output to Stereo.
+129. **No make-up gain for the ensemble** (R-E18): in mono each side is about 2 dB quieter than in stereo, because there one line stands out on each side. The sum of both sides stays as it was, and so does everything that is played on a mono system.
+130. **All styles leaves the switch alone** (R-E18): P6 still starts in stereo, and the switch keeps what the player has set, like the direction of J6 Chorus I+II.
+
+## Ring modulator, LFO and sine of the CS-80
+
+131. **CS LFO from 0.2 Hz** (R-E12): the range is taken as decided, which puts 6.32 Hz at the centre. The original's 6.67 Hz (one cycle in 150 ms ± 5 %) would need 0.22 Hz as the lower end.
+132. **The sine after the filter is 1.9 dB louder in every style** (R-E10): only the CS-80 has it, and no style belongs to it, so its level is a constant and not part of a style. The sine button of the oscillators stays at the level of the sawtooth.
+133. **Reading 1.00 V against 0.80 V** (R-E10): the adjustment procedures give peak-to-peak values, and PolySub compares the same way. The effective level of the sine is then 1.1 dB below that of the square.
+134. **LFO 1 and 3 to 5 of `CS Pure`** (Appendix A) drive nothing and stay at their default position, which now gives 36 instead of 20 Hz. LFO 2 moves the pulse width and keeps its 1.09 Hz.
+
+## Resonance of the Jupiter-8
+
+135. **k = 3.6 at full resonance** (R-E9): the calibration drawing allows 3.53 to 3.63 (7 to 9 cycles down to a quarter). It shows 9 cycles between the first and the last peak, and the pulse of the calibration is loud enough to shorten the ringing a little (7.9 instead of 8.3 cycles), so the value lies in the upper half.
+136. **The law stays linear and stored resonance positions stay** (R-E9): the same position gives 5 % less k. That is hardly heard at low and middle settings; only the top of the range changes, as intended.
+137. **The limit for the voice variation stays at 3.95** (R-E9): with k = 3.6 the largest deviation would reach 3.97, just below oscillation, and the limit keeps some distance from it. The spread of ±3 % per unit of deviation is the same as in the other styles.
