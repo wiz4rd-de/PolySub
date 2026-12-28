@@ -105,3 +105,8 @@ the simplest behaviour that fits the spec where the spec leaves room.
 62. **Output factor stays at 0.25** (R-E2, R-E4): waveforms add up at full level now, so an oscillator with several of them is 3 dB (two), 5 dB (three) or 6 dB (four) louder than in 1.1.0 as long as the filter does not saturate. Lowering the output factor instead would have made every other sound quieter. The limiter takes the peaks of large chords; the table in R-E2 says how much that is.
 63. **Factory presets with sawtooth and pulse** ("J6 Pure", "CS Pure", "Juno into OB") keep their recipes and are 1 to 3 dB louder, as the owner decided for existing presets. With four notes at velocity 127 they stay below the limiter. With more notes it takes up to about 1 dB in the first two and up to about 3 dB in "Juno into OB".
 64. **Drawing of the oscillator** (§5.3) stays divided by the number of waveforms: it shows the shape, and four waveforms at full level would not fit.
+
+## Direction of J6 Chorus I+II
+
+65. **Switched while it sounds** (R-E18): the right delay line glides to its new course within 50 ms, because a jump of up to 0.8 ms would click.
+66. **"Opposite" and "Together" change nothing with the other effects** (R-U3): the switch stays visible and dimmed there, and All styles (F-5) leaves it as it is, like the knobs of the slot.

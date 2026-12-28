@@ -70,7 +70,7 @@ protected:
         parts.push_back(std::move(component));
     }
 
-    // A local index means a parameter of the selected layer, see patch() for the others.
+    // A local index means a parameter of the selected layer. See added() for those behind the first release, patch() for the others.
     Knob& knob(int parameter, const juce::String& label, int x, int y, int width = 52, float diameter = 38)
     {
         const int height = width < 60 ? 70 : 76;
@@ -108,6 +108,9 @@ protected:
         return keep(std::make_unique<ActionButton>(ui, text, std::move(action), kind), area);
     }
 
+    /** For the makers of controls above: a layer parameter that came after the first release. Its local index alone is
+        the number of another parameter. */
+    static constexpr int added(int local) { return polysub::layerParam(0, local); }
     static constexpr int patch(int local) { return polysub::patchParam(local); }
     bool isOn(int local) const { return ui.session.choice(ui.at(local)) != 0; }
     int choice(int local) const { return ui.session.choice(ui.at(local)); }

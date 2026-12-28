@@ -826,3 +826,7 @@ for the host; the default is shown as the interface shows it.
 | 817 | `p.arp.gate` | Arpeggiator gate | LIN(5.00, 100) | 50.0 % | 0.473684 | no | Play |
 | 818 | `p.arp.latch` | Arpeggiator latch | SW | Off | 0.000000 | yes | Play |
 | 819 | `p.arp.target` | Arpeggiator plays layer | CHOICE(A, B, Both) | Both | 1.000000 | yes | Play |
+| 820 | `a.fx1.j6Motion` | Effect 1 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
+| 821 | `a.fx2.j6Motion` | Effect 2 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
+| 822 | `b.fx1.j6Motion` | Effect 1 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
+| 823 | `b.fx2.j6Motion` | Effect 2 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |

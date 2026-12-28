@@ -464,6 +464,19 @@ TEST_CASE("AC-U3.2 a control without effect is dimmed and still works")
     s.click("Effects");
     for (const auto* id : { "a.ring.speed", "a.res.f1", "a.fx1.mix", "a.dly.time", "a.dly.note" })
         CHECK(isDimmed(id));
+    for (int type = 0; type < numFxTypes; ++type)
+    {
+        instance.set("a.fx1.type", type);
+        INFO("effect " << type);
+        CHECK(isDimmed("a.fx1.j6Motion") == (type != FxJ6Chorus12));
+        CHECK(isDimmed("a.fx2.j6Motion"));
+    }
+    instance.set("a.fx1.type", FxJ6Chorus1); // dimmed, and still works
+    auto& motion = s.control<MultiSwitch>("a.fx1.j6Motion");
+    const auto area = s.areaOf(motion).toFloat();
+    s.click(area.getCentre().translated(area.getWidth() / 4, 0));
+    CHECK(isDimmed("a.fx1.j6Motion"));
+    CHECK(instance.value("a.fx1.j6Motion") == 1);
     instance.set("a.dly.on", 1);
     CHECK_FALSE(isDimmed("a.dly.time"));
     CHECK(isDimmed("a.dly.note"));

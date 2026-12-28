@@ -308,12 +308,20 @@ public:
     {
         const auto fx = [this](lp::FxField f) { return lp::fx(k, f); };
         heading("Effect " + juce::String(k + 1), { 10, 10, 100, 26 });
-        selector(fx(lp::FxType), "Type", { 10, 46, 176, 26 });
-        text = &keep(std::make_unique<Caption>(ui, juce::String(), Weight::Regular, ui.theme.valueSize), { 10, 80, 176, 40 });
+        selector(fx(lp::FxType), "Type", { 10, 40, 176, 26 });
+        text = &keep(std::make_unique<Caption>(ui, juce::String(), Weight::Regular, ui.theme.valueSize), { 10, 69, 176, 20 });
+        // Switches that belong to one type; there is room for another row below the first.
+        const auto option = [this](int row, int parameter, const juce::String& label, const juce::String& name) -> MultiSwitch&
+        {
+            const int y = 93 + 30 * row;
+            caption(label, { 10, y, 54, 26 });
+            return multiSwitch(parameter, name, { 66, y, 120, 26 });
+        };
+        option(0, added(lp::fxJ6Motion(k)), "I+II sides", "Chorus I+II motion").isEffective = [this] { return choice(lp::fx(k, lp::FxType)) == FxJ6Chorus12; };
         int x = 12;
         for (const auto& [field, label] : { std::pair { lp::FxSpeed, "Speed" }, { lp::FxDepth, "Depth" }, { lp::FxMix, "Mix" } })
         {
-            knob(fx(field), label, x, 134).isEffective = [this] { return isOn(lp::fx(k, lp::FxType)); };
+            knob(fx(field), label, x, 154).isEffective = [this] { return isOn(lp::fx(k, lp::FxType)); };
             x += 60;
         }
     }

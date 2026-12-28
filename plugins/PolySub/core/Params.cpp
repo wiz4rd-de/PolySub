@@ -32,6 +32,7 @@ const Labels monoLabels { "Poly", "Solo", "Unison" };
 const Labels priorityLabels { "Last", "Low", "High" };
 const Labels glideModeLabels { "Off", "On", "Legato" };
 const Labels glideCurveLabels { "Linear", "Exponential", "Equal time" };
+const Labels j6MotionLabels { "Opposite", "Together" };
 const Labels dlyNoteLabels { "1/4", "1/8", "1/16" };
 const Labels dlyFeelLabels { "Straight", "Triplet", "Dotted" };
 const Labels keyModeLabels { "Single", "Layer", "Split" };
@@ -358,7 +359,12 @@ void addLayer(std::vector<ParamInfo>& out, const std::string& scope, int base)
 }
 
 /** The parameters of one layer that came after the first release, in the order of lp. */
-void addLayerAdditions(std::vector<ParamInfo>&, const std::string&) {}
+void addLayerAdditions(std::vector<ParamInfo>& out, const std::string& scope, int base)
+{
+    Builder t { out, scope, "Effects", base };
+    for (int k = 1; k <= 2; ++k)
+        t.choice("fx" + std::to_string(k) + ".j6Motion", "Effect " + std::to_string(k) + " chorus I+II motion", j6MotionLabels, 0);
+}
 
 void addPatch(std::vector<ParamInfo>& out, int base)
 {
@@ -492,8 +498,8 @@ const std::vector<ParamInfo>& paramTable()
         addLayer(t, "a", 0);
         addLayer(t, "b", lp::firstCount);
         addPatch(t, 2 * lp::firstCount);
-        addLayerAdditions(t, "a");
-        addLayerAdditions(t, "b");
+        addLayerAdditions(t, "a", 0);
+        addLayerAdditions(t, "b", lp::firstCount);
         return t;
     }();
     return table;
