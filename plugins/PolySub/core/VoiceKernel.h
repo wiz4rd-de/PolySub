@@ -60,7 +60,8 @@ struct VoiceDsp
         FsOut = FsBlep + 12,   ///< last band-limited output of each oscillator
         FsPlain = FsOut + 3,   ///< cross-modulation source without its waveform levels: 3 pending samples, last output
         FsDuty = FsPlain + 4,  ///< duty cycle of the previous sample
-        FsPink = FsDuty + 3,   ///< pink noise filter
+        FsXmodInc = FsDuty + 3, ///< increments of Oscillators 1 and 2 under audio-rate modulation, 0: none yet
+        FsPink = FsXmodInc + 2, ///< pink noise filter
         FsNoise = FsPink + numPinkSections, ///< held noise value
         FsDc,
         FsOutputDc, ///< the same behind the filter, for styles whose filter clips
@@ -114,6 +115,7 @@ struct VoiceDsp
     {
         for (int i = FsBlep; i < FsDuty; ++i)
             f[i] = 0;
+        f[FsXmodInc] = f[FsXmodInc + 1] = 0;
     }
 };
 

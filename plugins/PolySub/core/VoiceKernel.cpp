@@ -98,6 +98,34 @@ void addSlope(Ring& ring, int position, int lane, float t, float slope)
     ring[(position + 3) & 3][lane] += slope * r3;
 }
 
+/** The discontinuities of one signal during one sample: `t` samples before its end the signal jumps by `step` and
+    its slope changes by `slope`. */
+struct Trace
+{
+    static constexpr int capacity = 12;
+    int count = 0;
+    std::array<float, capacity> t {}, step {}, slope {};
+
+    /** Keeps them in order, the latest first. */
+    void add(float time, float height, float bend)
+    {
+        if (count == capacity)
+            return;
+        int at = count++;
+        for (; at > 0 && t[static_cast<size_t>(at - 1)] > time; --at)
+        {
+            const auto to = static_cast<size_t>(at);
+            t[to] = t[to - 1];
+            step[to] = step[to - 1];
+            slope[to] = slope[to - 1];
+        }
+        const auto to = static_cast<size_t>(at);
+        t[to] = time;
+        step[to] = height;
+        slope[to] = bend;
+    }
+};
+
 /** One lane of one oscillator during one sample that contains at least one discontinuity. */
 struct EdgeWriter
 {
@@ -109,8 +137,22 @@ struct EdgeWriter
     float rate;     ///< cycles per sample
     float dutyOld, dutyNew;
     bool high;
+    Trace* trace = nullptr; ///< also takes the discontinuities, for the oscillators that this one modulates
 
     static float unit(float x) { return std::clamp(x, 0.0f, 1.0f); }
+
+    void step(float t, float height)
+    {
+        addStep(ring, position, lane, t, height);
+        if (trace != nullptr)
+            trace->add(t, height, 0);
+    }
+    void bend(float t, float slope)
+    {
+        addSlope(ring, position, lane, t, slope);
+        if (trace != nullptr)
+            trace->add(t, 0, slope);
+    }
 
     /** The phase runs from xa to xb (not wrapped) and reaches xb `tb` samples before the current one. */
     void segment(float xa, float xb, float tb)
@@ -120,17 +162,17 @@ struct EdgeWriter
         const bool wraps = xb >= 1.0f;
 
         if ((waves & WaveSaw) != 0 && wraps)
-            addStep(ring, position, lane, timeAt(1.0f), -2.0f * level.saw);
+            step(timeAt(1.0f), -2.0f * level.saw);
 
         if ((waves & WaveTri) != 0)
         {
             if (xa < 0.5f && xb >= 0.5f)
-                addSlope(ring, position, lane, timeAt(0.5f), -8.0f * rate * level.tri);
+                bend(timeAt(0.5f), -8.0f * rate * level.tri);
             if (wraps)
             {
-                addSlope(ring, position, lane, timeAt(1.0f), 8.0f * rate * level.tri);
+                bend(timeAt(1.0f), 8.0f * rate * level.tri);
                 if (xb >= 1.5f)
-                    addSlope(ring, position, lane, timeAt(1.5f), -8.0f * rate * level.tri);
+                    bend(timeAt(1.5f), -8.0f * rate * level.tri);
             }
         }
 
@@ -145,24 +187,24 @@ struct EdgeWriter
             {
                 const float span = e1 - e0;
                 const float part = span != 0 ? unit(e1 / span) : 0.0f;
-                addStep(ring, position, lane, unit(tb + part * (xb - xa) * invRate), now ? up : -up);
+                step(unit(tb + part * (xb - xa) * invRate), now ? up : -up);
                 high = now;
             }
             return;
         }
         if (high && dutyNew < 1.0f)
         {
-            addStep(ring, position, lane, timeAt(std::max(xa, dutyNew)), -up);
+            step(timeAt(std::max(xa, dutyNew)), -up);
             high = false;
         }
         if (!high && dutyNew > 0.0f)
         {
-            addStep(ring, position, lane, timeAt(1.0f), up);
+            step(timeAt(1.0f), up);
             high = true;
         }
         if (high && xb - 1.0f >= dutyNew)
         {
-            addStep(ring, position, lane, timeAt(1.0f + dutyNew), -up);
+            step(timeAt(1.0f + dutyNew), -up);
             high = false;
         }
     }
@@ -170,31 +212,92 @@ struct EdgeWriter
     /** Hard sync: the phase x (0..1) jumps to 0, `tr` samples before the current one. */
     void reset(float x, float tr)
     {
-        float step = 0, slope = 0;
+        float jump = 0, slope = 0;
         if ((waves & WaveSaw) != 0)
-            step += level.saw * (-2.0f * x);
+            jump += level.saw * (-2.0f * x);
         if ((waves & WaveTri) != 0)
         {
-            step += level.tri * (-2.0f + 4.0f * std::abs(x - 0.5f));
+            jump += level.tri * (-2.0f + 4.0f * std::abs(x - 0.5f));
             slope += x < 0.5f ? 0.0f : level.tri * 8.0f;
         }
         if ((waves & WaveSine) != 0)
         {
             const float angle = 2.0f * std::numbers::pi_v<float> * x;
-            step += level.sine * (std::cos(angle) - 1.0f);
+            jump += level.sine * (std::cos(angle) - 1.0f);
             slope -= level.sine * (2.0f * std::numbers::pi_v<float> * std::sin(angle));
         }
         if ((waves & WavePulse) != 0)
         {
             const bool now = dutyNew > 0.0f;
             if (now != high)
-                step += level.pulse * (now ? 2.0f : -2.0f);
+                jump += level.pulse * (now ? 2.0f : -2.0f);
             high = now;
         }
-        if (step != 0)
-            addStep(ring, position, lane, tr, step);
+        if (jump != 0)
+            step(tr, jump);
         if (slope != 0)
-            addSlope(ring, position, lane, tr, slope * rate);
+            bend(tr, slope * rate);
+    }
+};
+
+// ---- Audio-rate modulation of the pitch -------------------------------------------------------------------------
+// The phase of an oscillator is the integral of its frequency. A source that jumps does so between two samples, and
+// a frequency taken once per sample would shift every jump to the next one. The error differs from cycle to cycle
+// and is loud aliasing at large depths. So the mean of the frequency over the whole sample is used, from the source
+// in continuous time.
+
+constexpr float log2MaxIncrement = 30.847996907f; // log2(0.45) + 32
+constexpr float halfLn2 = 0.34657359f;
+
+/** How the source sets the increment of one oscillator. */
+struct PitchModulation
+{
+    bool linear;
+    float pitch, depth; ///< log2 of the increment without the source; octaves (linear: factor) per unit of the source
+    float tracking;
+
+    float tracked(float ideal) const { return ideal / (1.0f + tracking * ideal); }
+
+    /** Mean increment while the source moves in a straight line from s0 to s1. */
+    float mean(float s0, float s1) const
+    {
+        const auto [low, high] = std::minmax({ depth * s0, depth * s1 });
+        if (linear)
+        {
+            const float a = 1.0f + low, b = 1.0f + high;
+            const float factor = a >= 0 ? 0.5f * (a + b) : (b > 0 ? 0.5f * b * b / (b - a) : 0.0f);
+            return std::min(tracked(std::exp2(std::min(pitch, 40.0f))) * factor, maxIncrement);
+        }
+        const float from = pitch + low, span = high - low;
+        if (from >= log2MaxIncrement)
+            return tracked(maxIncrement);
+        // The part of the sample before the limit is reached. The span is not taken from the sums with the pitch,
+        // which are too coarse for it.
+        const float part = pitch + high > log2MaxIncrement ? std::min((log2MaxIncrement - from) / span, 1.0f) : 1.0f;
+        const float x = span * part * 2.0f * halfLn2;
+        const float rising = std::exp2(from) * (x > 1.0e-3f ? std::expm1(x) / x : 1.0f + 0.5f * x);
+        return tracked(rising * part + maxIncrement * (1.0f - part));
+    }
+
+    /** Mean over a sample that contains the discontinuities of `trace`; `value` and `slope` belong to its end. */
+    float mean(const Trace& trace, float value, float slope) const
+    {
+        float sum = 0, until = 0;
+        for (int i = 0; i <= trace.count; ++i)
+        {
+            const auto k = static_cast<size_t>(i);
+            const float time = i < trace.count ? trace.t[k] : 1.0f, length = time - until;
+            const float before = value - slope * length;
+            if (length > 0)
+                sum += length * mean(before, value);
+            if (i < trace.count)
+            {
+                value = before - trace.step[k];
+                slope -= trace.slope[k];
+                until = time;
+            }
+        }
+        return sum;
     }
 };
 
@@ -657,13 +760,35 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
             forcedMask = I4::load(mask);
         }
 
-        const F4 one(1.0f), zero(0.0f);
+        const F4 one(1.0f), zero(0.0f), half(0.5f);
         const int source = p.xmodSource;
         F4 phaseResidue[3] = { v.f[VoiceDsp::FsResidue1], v.f[VoiceDsp::FsResidue2], v.f[VoiceDsp::FsResidue3] };
         I4 phase[3] = { v.u[VoiceDsp::UsPhase1], v.u[VoiceDsp::UsPhase2], v.u[VoiceDsp::UsPhase3] };
         I4 high[3] = { v.u[VoiceDsp::UsHigh1], v.u[VoiceDsp::UsHigh2], v.u[VoiceDsp::UsHigh3] };
         F4 dutyLast[3] = { v.f[VoiceDsp::FsDuty], v.f[VoiceDsp::FsDuty + 1], v.f[VoiceDsp::FsDuty + 2] };
         F4 last[3] = { v.f[VoiceDsp::FsOut], v.f[VoiceDsp::FsOut + 1], v.f[VoiceDsp::FsOut + 2] };
+        F4 modulated[2] = { v.f[VoiceDsp::FsXmodInc], v.f[VoiceDsp::FsXmodInc + 1] };
+        const bool modulatesPitch = p.xmodOn && (p.xmodPitch[0] || p.xmodPitch[1]);
+        std::array<Trace, 4> traces;
+        // The straight line between two points of a sine lies inside its bend. With this factor on both points the
+        // mean of the line is that of the sine: tan(x) / x, x being half the angle of one sample.
+        const F4 halfAngle = value[ChInc1 + source] * F4(std::numbers::pi_v<float> * toCycles);
+        const F4 sineLevel = one + halfAngle * halfAngle * F4(1.0f / 3.0f);
+        /** The waveforms of the modulation source at full level, without a band limit. */
+        const auto plainSource = [&](I4 at, I4 isHigh)
+        {
+            const int waves = p.waves[p.xmodSource];
+            const F4 saw = toFloatSigned(at ^ I4(0x80000000u)) * F4(toHalfCycles);
+            F4 w = (waves & WaveSaw) != 0 ? saw : F4(0.0f);
+            if ((waves & WavePulse) != 0)
+                w += select(isHigh, F4(1.0f), F4(-1.0f));
+            if ((waves & WaveTri) != 0)
+                w += F4(1.0f) - F4(2.0f) * abs(saw);
+            if ((waves & WaveSine) != 0)
+                w += sineLevel * sinPi(F4(0.5f) - abs(saw));
+            return w;
+        };
+        F4 sourceBefore = modulatesPitch ? plainSource(phase[p.xmodSource], high[p.xmodSource]) : F4(0.0f);
         I4 subCount = v.u[VoiceDsp::UsSubCount];
         I4 noiseState = v.u[VoiceDsp::UsNoise];
         F4 noise = v.f[VoiceDsp::FsNoise];
@@ -691,18 +816,9 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
                 F4 increment = value[ChInc1 + o];
                 if (o < 2 && p.xmodPitch[o])
                 {
-                    value[ChPitch1 + o] += step[ChPitch1 + o];
-                    F4 pitch = value[ChPitch1 + o];
-                    if (!p.xmodLinear)
-                    {
-                        value[ChXmodPitch1 + o] += step[ChXmodPitch1 + o];
-                        pitch += value[ChXmodPitch1 + o] * modulator;
-                    }
-                    const F4 ideal = exp2(min(pitch, F4(40.0f)));
-                    increment = ideal / (one + F4(p.tracking[o]) * ideal);
-                    if (p.xmodLinear)
-                        increment *= max(zero, one + F4(4.0f) * modulation);
-                    increment = clamp(increment, F4(1.0f), F4(maxIncrement));
+                    // From the source during the sample before; only a voice that has just started has none yet.
+                    increment = clamp(select(F4(0.0f) < modulated[o], modulated[o], increment), F4(1.0f),
+                                      F4(maxIncrement));
                 }
                 const F4 exact = increment + phaseResidue[o];
                 const I4 advance = toIntTrunc(exact);
@@ -768,10 +884,10 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
                         const float since = masterTime[l];
 
                         /** Corrections of the whole sample for one signal. Returns the state of the pulse. */
-                        const auto correct = [&](Ring& target, const WaveLevels& level)
+                        const auto correct = [&](Ring& target, const WaveLevels& level, Trace* trace)
                         {
                             EdgeWriter writer { target, i, l, waves, level, rate, dutyOldLane[l],
-                                                dutyLane[l], highLane[l] != 0 };
+                                                dutyLane[l], highLane[l] != 0, trace };
                             if (isReset)
                             {
                                 const float until = from + rate * (1.0f - since);
@@ -785,14 +901,15 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
                                 if ((waves & WavePulse) != 0 && writer.high != (highNowLane[l] != 0))
                                 {
                                     // Rounding disagreement at the very edge: follow the integer comparison.
-                                    addStep(target, i, l, 0.0f, level.pulse * (writer.high ? -2.0f : 2.0f));
+                                    writer.step(0.0f, level.pulse * (writer.high ? -2.0f : 2.0f));
                                 }
                             }
                             return writer.high;
                         };
-                        const bool highAfter = correct(ring[o], p.levels[o]);
+                        Trace* const trace = modulatesPitch && o == source ? &traces[static_cast<size_t>(l)] : nullptr;
+                        const bool highAfter = correct(ring[o], p.levels[o], p.xmodPlain ? nullptr : trace);
                         if (p.xmodPlain && o == source)
-                            correct(plainRing, noLevels);
+                            correct(plainRing, noLevels, trace);
 
                         if (isReset)
                         {
@@ -833,6 +950,82 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
                     addWaves(ring[o], p.levels[o]);
                     if (p.xmodPlain && o == source)
                         addWaves(plainRing, noLevels);
+                }
+                if (modulatesPitch && o == source)
+                {
+                    const F4 sourceNow = plainSource(now, highNow);
+                    const F4 from = select(forcedMask, forced, sourceBefore), to = select(forcedMask, forced, sourceNow);
+                    for (int target = 0; target < 2; ++target)
+                    {
+                        if (!p.xmodPitch[target])
+                            continue;
+                        const auto t = static_cast<size_t>(target);
+                        value[ChPitch1 + target] += step[ChPitch1 + target];
+                        value[ChXmodPitch1 + target] += step[ChXmodPitch1 + target];
+                        const F4 pitch = value[ChPitch1 + target];
+                        const F4 depth = p.xmodLinear ? F4(4.0f) * value[ChXmod] : value[ChXmodPitch1 + target];
+                        const F4 a = depth * from, b = depth * to, middle = half * (a + b), tracking(p.tracking[target]);
+                        I4 special; // lanes in which the frequency has a corner inside the sample
+                        F4 mean;
+                        if (p.xmodLinear)
+                        {
+                            const F4 ideal = exp2(min(pitch, F4(40.0f)));
+                            mean = ideal / (one + tracking * ideal) * max(zero, one + middle);
+                            special = min(a, b) < F4(-1.0f);
+                        }
+                        else
+                        {
+                            // The mean of 2^x along a line, as a series around its middle
+                            const F4 x = F4(halfLn2) * (b - a), x2 = x * x;
+                            const F4 ideal = exp2(min(pitch + middle, F4(40.0f)))
+                                             * (one + x2 * (F4(1.0f / 6.0f) + x2 * F4(1.0f / 120.0f)));
+                            mean = ideal / (one + tracking * ideal);
+                            special = F4(log2MaxIncrement) < pitch + max(a, b);
+                        }
+                        const int lanes = (edges | moveMask(special)) & ~moveMask(forcedMask);
+                        if (lanes != 0)
+                        {
+                            alignas(16) float meanLane[4], pitchLane[4], depthLane[4], fromLane[4], toLane[4];
+                            alignas(16) std::uint32_t phaseLane[4], advanceLane[4];
+                            mean.store(meanLane);
+                            pitch.store(pitchLane);
+                            depth.store(depthLane);
+                            from.store(fromLane);
+                            to.store(toLane);
+                            now.store(phaseLane);
+                            advance.store(advanceLane);
+                            for (int l = 0; l < 4; ++l)
+                            {
+                                if ((lanes & (1 << l)) == 0)
+                                    continue;
+                                const PitchModulation m { p.xmodLinear, pitchLane[l], depthLane[l], p.tracking[t] };
+                                const Trace& trace = traces[static_cast<size_t>(l)];
+                                if (trace.count == 0)
+                                {
+                                    meanLane[l] = m.mean(fromLane[l], toLane[l]);
+                                    continue;
+                                }
+                                // Slope at the end of the sample
+                                const float rate = static_cast<float>(advanceLane[l]) * toCycles;
+                                const float at = static_cast<float>(phaseLane[l]) * toCycles;
+                                float slope = (waves & WaveSaw) != 0 ? 2.0f * rate : 0.0f;
+                                if ((waves & WaveTri) != 0)
+                                    slope += (at < 0.5f ? 4.0f : -4.0f) * rate;
+                                if ((waves & WaveSine) != 0)
+                                {
+                                    const float angle = 2.0f * std::numbers::pi_v<float>;
+                                    slope += angle * rate * std::sin(angle * at);
+                                }
+                                meanLane[l] = m.mean(trace, toLane[l], slope);
+                            }
+                            mean = F4::load(meanLane);
+                        }
+                        modulated[target] = max(mean, one); // 0 stands for none
+                    }
+                    if (edges != 0)
+                        for (auto& trace : traces)
+                            trace.count = 0;
+                    sourceBefore = sourceNow;
                 }
                 float* exit = ring[o][i & 3];
                 last[o] = F4::load(exit);
@@ -939,6 +1132,8 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
             v.f[VoiceDsp::FsDuty + o] = dutyLast[o];
             v.f[VoiceDsp::FsOut + o] = last[o];
         }
+        for (int o = 0; o < 2; ++o)
+            v.f[VoiceDsp::FsXmodInc + o] = modulatesPitch && p.xmodPitch[o] ? modulated[o] : F4(0.0f);
         v.u[VoiceDsp::UsSubCount] = subCount;
         v.u[VoiceDsp::UsNoise] = noiseState;
         v.f[VoiceDsp::FsNoise] = noise;
