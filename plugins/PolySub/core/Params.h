@@ -164,7 +164,9 @@ inline constexpr int layerLevel = 388, layerPan = 389, layerTranspose = 390, lay
 inline constexpr int firstCount = 393;
 /** Parameters added since. The table holds them behind all parameters of the first release, first those of
     layer A, then those of layer B, so that the older ones keep their place in the host's list. */
-inline constexpr int addedCount = 0;
+inline constexpr int addedCount = 2;
+
+constexpr int fxJ6Motion(int k) { return firstCount + k; }
 
 inline constexpr int count = firstCount + addedCount;
 } // namespace lp

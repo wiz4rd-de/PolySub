@@ -60,7 +60,7 @@ TEST_CASE("AC-U9.1 the character chooser of each stage")
         { "J6", "Roland Juno-6/60", { "Perfectly stable DCO, sub locked to the oscillator", "4-pole, self-oscillates cleanly", "Soft slider law", "Musical range, short delay" }, "Self-oscillates near the top", "Drift none" },
         { "P5", "Sequential Prophet-5", { "Lively VCOs", "4-pole, thins the bass as resonance rises", "Very wide time range", "Slow to fast" }, "Self-oscillates from 70 %", "Drift \xc2\xb1" },
         { "OB", "Oberheim OB-Xa", { "Loosely tuned VCOs, wide and fat", "2-pole that gets louder with resonance, or 4-pole", "Punchy", "Slow to fast" }, "4-pole oscillates from 93 %", "Drift \xc2\xb1" },
-        { "M12", "Oberheim Matrix-12", { "Auto-tuned VCOs, nearly perfect pitch", "4-pole core with all 15 modes, clean", "Computed, with a straight attack", "Computed, very even" }, "Self-oscillates at the very top", "Drift \xc2\xb1" },
+        { "M12", "Oberheim Matrix-12", { "Auto-tuned VCOs, nearly perfect pitch", "4-pole core with all 15 modes, clean", "Computed, with a straight attack", "Computed, very even" }, "8 modes oscillate at the very top", "Drift \xc2\xb1" },
         { "CS", "Yamaha CS-80", { "Individually tuned voices, clearly uneven", "Gentle 2-pole, resonance never takes over", "Short attacks, long decays", "Fast, reaches a growl" }, "Never self-oscillates", "Drift \xc2\xb1" },
         { "MM", "Moog Memorymoog", { "Drifting VCOs, strong low end", "Ladder, saturates when driven", "Slow and heavy when you want it", "Reaches the audio range" }, "Self-oscillates from 80 %", "Drift \xc2\xb1" },
         { "P6", "Korg Polysix", { "Steady VCO, pulse can close completely", "Bright 4-pole, self-oscillates", "Even time range", "Very slow to fast, longest delay" }, "Self-oscillates from 89 %", "Drift \xc2\xb1" },
@@ -583,6 +583,32 @@ TEST_CASE("AC-U11.7 the list of filter modes")
     CHECK(view.note().isEmpty());
 }
 
+TEST_CASE("AC-U11.8 levels in the waveform drawing")
+{
+    Folders folders;
+    Instance instance;
+    Screen s(instance);
+    const std::array<const char*, 4> names { "a.osc1.saw", "a.osc1.pulse", "a.osc1.tri", "a.osc1.sine" };
+    const auto height = [&](int style, unsigned waveforms)
+    {
+        instance.set("a.osc1.style", style);
+        for (size_t w = 0; w < names.size(); ++w)
+            instance.set(names[w], (waveforms >> w) & 1u);
+        return static_cast<double>(graphs::oscillatorWave(s.session().values(), 0, 0, 400, 100).getBounds().getHeight());
+    };
+    const int m12 = static_cast<int>(Style::M12);
+    const double saw = height(m12, 1);
+    CHECK(height(m12, 2) / saw == Approx(0.52).margin(0.02));
+    CHECK(height(m12, 4) / saw == Approx(1.58).margin(0.03));
+    CHECK(height(m12, 4) == Approx(height(0, 4)).margin(0.5));
+    for (int style = 0; style < numStyles; ++style)
+        for (unsigned waveforms = 1; waveforms < 16; ++waveforms)
+        {
+            CAPTURE(style, waveforms);
+            CHECK(height(style, waveforms) <= 84.5);
+        }
+}
+
 TEST_CASE("AC-U3.4 the high-pass is a block of its own with every character")
 {
     Folders folders;
@@ -645,6 +671,72 @@ TEST_CASE("AC-U11.5 the modulation strip")
     CHECK(counts["Env 1"] == 0);
     s.click("17 more");
     CHECK(s.all<SourceChip>().size() == 10 + 17);
+}
+
+TEST_CASE("AC-U11.9 LFO waveforms that only push upwards")
+{
+    Folders folders;
+    Instance instance;
+    Screen s(instance);
+    instance.set("a.lfo1.wave", 4);
+    showPage(s, "LFOs", 0);
+    auto& view = *s.all<LfoView>().front();
+    const auto picture = [&](Style style)
+    {
+        instance.set("a.lfo1.style", static_cast<int>(style));
+        s.settle();
+        return view.createComponentSnapshot(view.getLocalBounds());
+    };
+    const auto isSame = [](const juce::Image& a, const juce::Image& b)
+    {
+        for (int y = 0; y < a.getHeight(); ++y)
+            for (int x = 0; x < a.getWidth(); ++x)
+                if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                    return false;
+        return true;
+    };
+    const auto around = picture(Style::J8);
+    CHECK(isSame(around, picture(Style::CS)));
+    CHECK_FALSE(isSame(around, picture(Style::OB)));
+    CHECK_FALSE(isSame(picture(Style::OB), picture(Style::MM)));
+    CHECK(isSame(picture(Style::P5), picture(Style::MM)));
+
+    s.click(s.component("a.lfo1.style"));
+    const juce::Rectangle<float> size(0, 0, 230, 64);
+    for (int style = 0; style < numStyles; ++style)
+    {
+        INFO(styleTexts(style).label);
+        const auto area = s.dialog<CharacterChooser>().cardList()[static_cast<size_t>(style)]->drawing(size).getBounds();
+        const float zero = graphs::lfoZeroLine(style, 4, size.getHeight());
+        CHECK(size.contains(area));
+        CHECK(area.getY() < zero - 20);
+        if (lfoPeak(style, 4) > 0)
+            CHECK(std::abs(area.getBottom() - zero) < 0.01f);
+        else
+            CHECK(area.getBottom() > zero + 20);
+    }
+    s.key(juce::KeyPress::escapeKey);
+
+    instance.setPos("a.osc.lfoDepth", std::cbrt(0.25));
+    instance.setPos("a.flt.lfoDepth", std::sqrt(0.2));
+    s->showView(View::Matrix);
+    const auto entries = [&](Style style, int wave)
+    {
+        instance.set("a.lfo1.style", static_cast<int>(style));
+        instance.set("a.lfo1.wave", wave);
+        s.settle();
+        juce::String all;
+        for (const auto& e : s.all<MatrixView>().front()->panelEntries())
+            all << e.text << "; ";
+        return all;
+    };
+    CHECK(entries(Style::MM, 4).contains("0 to +6.00 st (Cubic)"));
+    CHECK(entries(Style::MM, 4).contains("0 to +2.00 oct"));
+    for (const auto& text : { entries(Style::J8, 4), entries(Style::MM, 0) })
+    {
+        CHECK(text.contains(toJuce(plusMinus) + "3.00 st (Cubic)"));
+        CHECK(text.contains(toJuce(plusMinus) + "1.00 oct"));
+    }
 }
 
 TEST_CASE("AC-U11.6 the use of an envelope")

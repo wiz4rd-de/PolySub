@@ -19,6 +19,7 @@ struct EffectParams
     double resMix = 0, resF[3] = { 300, 1000, 3000 }, resRate = 1, resDepth = 0;
     int fxType[2] = { 0, 0 };
     double fxSpeed[2] = { 0, 0 }, fxDepth[2] = { 0, 0 }, fxMix[2] = { 1, 1 };
+    bool fxTogether[2] = { false, false }; ///< J6 Chorus I+II moves both channels the same way
     bool dlyOn = false;
     double dlySeconds = 0.35, dlyFeedback = 0, dlyDecay = 0, dlyMix = 0;
     double level = 1, pan = 0;
@@ -89,7 +90,7 @@ class EffectSlot
 public:
     void prepare(double sampleRate);
     void reset();
-    void process(float* audio, int n, int type, double speed, double depth, double mix);
+    void process(float* audio, int n, int type, double speed, double depth, double mix, bool together);
     bool isActive(int type) const { return type != FxOff || active != FxOff; }
     /** While nothing sounds, a type is taken over without its fade-in. */
     void settle(int type)
@@ -118,6 +119,7 @@ private:
     int active = FxOff;
     double phase = 0, fastPhase = 0;
     double fade = 0;      ///< 0..1, share of the effect
+    double together = 0;  ///< 0..1, J6 Chorus I+II: from opposite to equal motion
     float feedback = 0;
     float delayFrom[3] {};
     bool primed = false;
