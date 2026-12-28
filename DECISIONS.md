@@ -203,3 +203,12 @@ the simplest behaviour that fits the spec where the spec leaves room.
 118. **Sawtooth and pulse together with the OB style** (R-E5): the original switches between the two. PolySub adds them as in every style, with the pulse at its lower level.
 119. **Noise colour stays a setting of its own** (R-E6): neither the OB style nor All styles switches it to pink, so stored sounds keep their colour and choosing a character does not change a control the player has set. `OB Pure` has no noise, so its recipe stays as it is.
 120. **`Three makers`** (Appendix A) keeps its recipe: its third oscillator is an OB pulse, so the preset is about 1 dB quieter. `OB Pure` has sawtooths only and `Juno into OB` takes just the filter of the OB, so both sound the same as before.
+
+## Overdrive of the Memorymoog
+
+121. **Overdrive in front of the envelope** (R-E10): in the schematic of the Memorymoog the envelope is the current of the 3080 and the filter signal its input voltage. So the voice saturates first and is turned down afterwards, and a quiet note is as distorted as a loud one.
+122. **Mixer clipping and overdrive belong to the filter style** (R-E6, R-E10): there is no style for the mixer or the amplifier, and in the original all three stages sit around the ladder. Oscillators of other styles into the MM filter get the whole Memorymoog path, MM oscillators into another filter get none of it. The added sine of the CS-80 bypasses the overdrive as it bypasses the filter.
+123. **Noise does not clip** (R-E6): the text of the service manual lets U12A sum the noise too, the schematic feeds it in behind U12A. The schematic was followed.
+124. **A knee for the clipping of the mixer** (R-E6): the original operational amplifier clips harder. The knee of ±20 % around the limit is there for the aliasing; a knee half as wide aliases 3 to 6 dB more with three pulse waves.
+125. **Make-up gain 0.63** (R-E10): chosen for the three factory presets with this filter. A single quiet oscillator is up to 3.7 dB louder than in 1.1.0, three at full level with the filter open are 5 dB quieter, because the amplifier compresses.
+126. **Filter display without the overdrive** (§5.3): it shows the response of the filter alone, as before.

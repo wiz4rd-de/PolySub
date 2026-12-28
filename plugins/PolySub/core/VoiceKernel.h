@@ -64,7 +64,10 @@ struct VoiceDsp
         FsHpf1,
         FsHpf2,
         FsBand, ///< band limit in front of Core A, two states per section
-        FsS1 = FsBand + 2 * numBandSections, ///< filter states
+        FsClipBand = FsBand + 2 * numBandSections, ///< band limit in front of the mixer's clipping
+        FsClip = FsClipBand + 2 * numBandSections, ///< clipping of the mixer: last input, last output
+        FsAmp = FsClip + 2,                        ///< the same for the amplifier behind the filter
+        FsS1 = FsAmp + 2,                          ///< filter states
         FsS2,
         FsS3,
         FsS4,
@@ -167,6 +170,8 @@ struct KernelParams
     FilterCore core = FilterCore::Ota;
     bool threeSections = false; ///< Core A without its first section
     float vs = 1, vf = 1, compensation = 0;
+    float mixerLimit = 0;         ///< the oscillator sum clips here; 0: never
+    float ampVs = 0, ampPeak = 0; ///< saturation and highest output of the amplifier behind the filter; 0: linear
     float bandG = 0; ///< tan(pi f / fo) of the band limit in front of Core A
     int svfMode = 0; ///< FilterMode of Core B
     std::array<float, 5> weights {};

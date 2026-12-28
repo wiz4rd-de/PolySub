@@ -697,7 +697,9 @@ f_n  = fi / (1 + v·τh·fi)        clamped to 0.01 Hz … 0.45·fo
 
 - **Sub-oscillator:** a square wave (±1) that toggles at every wrap of Oscillator 1's phase for `sub.oct` = −1 and at every second wrap for −2, band-limited like the pulse. It is therefore phase-locked to Oscillator 1 in every style (OM Juno-60, Polysix).
 - **Noise:** one generator per voice. White: uniform samples scaled to an RMS of 0.4, one new value per host-rate sample, held for the oversampled samples in between. Pink: the same through a filter with a slope of −3 dB ± 0.5 dB per octave between 100 Hz and 10 kHz, scaled to an RMS of 0.4 (OM Memorymoog, SM OB-Xa printed p.1 and OM OB-Xa printed p.27: pink noise; others white). `noise.color` is a setting of its own that no style changes; it starts as White.
-- **Mixer:** `x = Σ g_n·w_n + g_sub·sub + g_noise·noise`, each g the `GAIN` value of its level plus the matrix term of R-M2, clamped to 0…1. Then a one-pole DC blocker at 5 Hz. The mixer does not limit: three oscillators at full level reach ±3 with one waveform each, more with several, and drive the filter into saturation (OM Memorymoog: mixer levels above about 5 overdrive the filter).
+- **Mixer:** `x = Σ g_n·w_n + g_sub·sub + g_noise·noise`, each g the `GAIN` value of its level plus the matrix term of R-M2, clamped to 0…1. Then a one-pole DC blocker at 5 Hz. The mixer does not limit: three oscillators at full level reach ±3 with one waveform each, more with several, and drive the filter into saturation. The filter style MM is the exception.
+- **Mixer of the filter style MM:** the sum of the oscillators and the sub-oscillator clips at ±1.35 behind the DC blocker, whatever styles the oscillators have; the noise is added behind the clipping. SM Memorymoog printed p.18: at high volume settings the TL072 U12A clips "for a desirable sounding distortion effect" (OM: mixer levels above about 5 overdrive the filter). The size follows from the schematic, sheet 1: a sawtooth of ±5 V through R29 100 kΩ and R127 200 kΩ gives ±10 V, and U12A ends at about ±13.5 V. It assumes a gain of 1 for the CEM3360 at full level (an estimate). The noise comes from the common analog board through R132 to a point behind U12A. The curve is straight up to 80 % of the limit and flat from 120 %, with a knee between them that is smooth up to its second derivative (D).
+- **Clipping without aliasing** (D; mixer of MM and amplifier of MM in R-E10): both stages run at `fo` and have no memory. An output sample is the mean of the curve over the straight line from the last input sample to the current one (three-point Gauss quadrature), which removes most of the overtones that would fold back. The mean takes 2 dB from 20 kHz at `fo` = 96 kHz; a one-pole filter `y = 1.5·m − 0.5·y(last)` gives them back within 0.4 dB. In front of the clipping of the mixer stands the same low-pass as in front of Core A (R-E9).
 
 **R-E7 Sync and cross-modulation.**
 
@@ -795,7 +797,7 @@ The a_i are multiplied by Scale. The scales set the peak of the band-pass respon
 | OB | A, or B for LP2, HP2, BP2, Notch | OTA | 1.0 (A), 2.0 (B) | 1.0 | A: k = 4.3·r. B: Q = 0.5·24^r | 0 | A: from r = 0.93. B: never | OM OB-Xa: 2-pole and 4-pole switch; resonance raises the level in 2-pole and lowers it in 4-pole. Rest D |
 | M12 | A | OTA | 1.5 | 1.5 | k = 4.06·r | 0.15 | from r = 0.985; never with three sections | OM Matrix-12 p.113: oscillates at resonance 63; 15 modes. SM Xpander p.21, 23: CEM3372; p.26–27: three sections in seven modes. Rest D |
 | CS | B | — | 3.0 | — | Q = 0.5·10^r | — | never | OM CS-80: 12 dB low-pass with its own resonance. SM p.42: Q 0.5–5 |
-| MM | A | Ladder | 0.8 | 2.0 | k = 5.0·r | 0 | from r = 0.80 | OM Memorymoog: 24 dB ladder, emphasis up to oscillation. Rest D |
+| MM | A | Ladder | 2.0 | 3.7 | k = 5.0·r | 0 | from r = 0.80 | OM Memorymoog: 24 dB ladder, emphasis up to oscillation. Vs and Vf calculated from the circuit (below). Rest D |
 | P6 | A | OTA | 1.1 | 0.9 | k = 4.6·r^1.2 | 0.10 | from r = 0.89 | OM Polysix: 24 dB low-pass, self-oscillating. SM: SSM2044. Rest D |
 | PS | C | — | 0.6 | — | K = 1.85·r | — | never | OM PS-3300: 12 dB low-pass with PEAK. Schematics: one two-transistor Sallen-Key filter per key. Rest D |
 
@@ -805,6 +807,12 @@ The a_i are multiplied by Scale. The scales set the peak of the band-pass respon
 - Feedback: 100 kΩ and 1.5 kΩ from the fourth output to the resonance amplifier, a division by 68, so it bends at 3.5 V.
 - Vs and Vf are these voltages over the voltage of an oscillator at level 1 behind the filter: about 2.3 V in the Jupiter-8 and 2.15 V in the Juno (derived, an estimate). The Juno's is confirmed by its calibration: the pulse wave and the self-oscillation at full resonance are both set to 4 V peak to peak (SM Juno-60 p.23–24, items 5-1 and 8-1). With the constants above the self-oscillation peaks 0.6 dB below the pulse.
 - c: a part of the input signal goes to the other input of the resonance amplifier. Its share against that of the fourth output, over the gain of the filter, is c. Juno: 47 kΩ/1.5 kΩ from in front of the 10 kΩ input resistor, `c = (1.5/48.5)/(1.5/101.5)·10/68 = 0.31`. Jupiter-8: 150 kΩ and 10 kΩ, then 100 kΩ/1.5 kΩ, beside the 150 kΩ input resistor, `c = 9.1/159.1·150/68 = 0.13`.
+
+*Saturation of MM.* Calculated from the schematic (SM Memorymoog, sheet 1) with the same 52 mV. An oscillator at level 1 leaves the mixer with ±10 V (R-E6), which the values below refer to; the noted "40 mV p-p typical" at the input of the ladder is then a level of about 0.8.
+
+- Ladder: R130 390 kΩ into R133 1 kΩ, a division by 391, so ±10 V become ±25.6 mV at Q11 and Vs = 52/25.6 = 2.0. The ladder itself is driven gently.
+- Feedback: U20 takes the output of the ladder with a gain of 1 + 2·10/5.1 = 4.9, which makes ±126 mV. R147 and R148 (200 Ω) with R149 (51 Ω) divide it by 8.8 for the resonance amplifier U21, so Vf = 52·8.8/126 = 3.7. SM printed p.18: the signal is attenuated there because distortion is wanted in the final amplifier but not in the emphasis.
+- Amplifier: U22 gets the ±126 mV undivided, so it bends at 52/126 = 0.41 (R-E10).
 
 *Tuning of the self-oscillation* (Core A, `tune(k)`):
 
@@ -840,10 +848,12 @@ When `flt.mode` holds a mode that the style does not offer, the parameter keeps 
 **R-E10 Amplifier and pan.**
 
 ```
-voice = ( y + G(amp.sine)·sin1 ) · A · 0.25
+voice = ( D(y) + G(amp.sine)·sin1 ) · A · 0.25
+D(y) = y      in the filter style MM: D(y) = 0.63·tanh(y/0.41)
 A = contour · G(amp.level) · gv · trem · gk · gp · gm · gu · (1 + 0.035·v·ldev)
 ```
 
+- **Overdrive of MM:** SM Memorymoog printed p.18: the filter drives the final amplifier of each voice, U22 (a 3080), into distortion for a "fat" sound, "severe enough to alter a triangle waveform into a sinewave at the output" with the levels up and the filter open. The 0.41 are derived in R-E9. The envelope sets the current of this amplifier (Q13 at pin 5) and not its input, so the overdrive depends on the filter output alone: a note keeps its distortion while it dies away. The tap for the resonance lies in front of it, so the resonance stays clean. The stage belongs to the filter style and works with oscillators and envelopes of every style; the sine that is added after the filter does not pass through it. The factor 0.63 keeps `MM Pure`, `Three makers` and `Moog ensemble` as loud as before, within 1 dB RMS (D). Quiet signals come out 3.7 dB louder than they enter, loud ones peak at 0.63 (one oscillator) with little growth beyond. How the stage avoids aliasing: R-E6.
 - `sin1` is the sine of Oscillator 1 (`−cos(2πp)` of its phase), added after the filter whether or not `osc1.sine` is on (OM CS-80: sine added after the filter). G is the `GAIN` law.
 - `contour` is max(0, e2) for `amp.envMode` = Env 2; an initial level below the base line is silence, not an inverted signal. For Gate it is 1 while the key is held and 0 otherwise, with linear ramps of 2 ms (OM Juno-60, Polysix).
 - `gv = 1 − amp.velAmt·(1 − vel)`.
@@ -1390,7 +1400,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E5.5 | Given each waveform alone at a low level in every style, then the output in M12 differs from J8 by the ratio of 35.7 mV (sawtooth), 18.6 mV (pulse) and 56.3 mV (triangle) to 35.7 mV within ±0.1 dB, the pulse in OB by −2.3 ± 0.1 dB, and everything else by less than 0.1 dB; with sync on, Oscillator 2 in M12 and in OB is the signal of J8 times that ratio within 0.01; given Oscillator 2 as the source of cross-modulation with each combination of waveforms, Oscillator 1 is the same with M12, OB and J8 |
 | AC-E6.1 | Given `sub.oct` −1 and −2, then the sub-oscillator's frequency is f1/2 and f1/4 and its edges fall within one oversampled sample of Oscillator 1's wraps |
 | AC-E6.2 | Given noise alone, then its RMS before the filter is 0.4 ± 0.5 dB for both colours, and the pink spectrum falls by 3 dB ± 0.5 dB per octave between 100 Hz and 10 kHz |
-| AC-E6.3 | Given the sine of three oscillators at level 1 with identical phase, then the mixer output peaks at 3.0 ± 0.1 before the filter; a level position of 0.5 gives a gain of 0.25 |
+| AC-E6.3 | Given the sine of three oscillators at level 1 with identical phase, then the mixer output peaks at 3.0 ± 0.1 before the filter; a level position of 0.5 gives a gain of 0.25. Given the filter style MM and three triangles at level 1 with identical phase, then the mixer output peaks at 1.35 ± 0.05; one triangle at level 1 and noise at level 1 pass without clipping |
 | AC-E7.1 | Given Oscillator 2 a fifth above Oscillator 1 with sync on, then Oscillator 2's signal is periodic with Oscillator 1's period, and AC-E4.2's 48 kHz limit holds for it at note 72 |
 | AC-E7.2 | Given `xmod.envAmt` at +0.25 with `toOsc1` on and e1 = 1 (forced), then Oscillator 1 is 12 semitones ± 5 cents higher; with `invert` on, 12 lower; with `xmod.src` Osc 2 and only `toOsc2` on, `xmod.oscAmt` has no effect on Oscillator 2 |
 | AC-E7.3 | Given `xmod.lin` on, `xmod.oscAmt` 1 and a source at a constant +0.5 (forced), then f1 is multiplied by 3.0 ± 0.1 %; given `toFlt` on and m = 0.2, fc rises by one octave ± 0.1 % |
@@ -1409,6 +1419,9 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E10.2 | Given `amp.pan` −1, 0, +1, then left/right gains are (1, 0), (0.707, 0.707), (0, 1) ± 0.001; with `amp.spread` 1 voices 0 and 1 sit at −1/8 and +1/8 |
 | AC-E10.3 | Given `amp.sine` at 1 and the filter closed (cutoff 20 Hz, all levels 0), then the output is a sine at Oscillator 1's pitch; given `amp.envMode` Gate, the level rises and falls in 2 ms ramps |
 | AC-E10.4 | Given `env2.init` 0.3, then the output is silent while e2 is below 0; given `env2.delay` 0.5 s, mode Freerun and a key press of 50 ms, then the note is heard after 0.5 s; given a released note, then the voice is reported free one control step after its contour falls below 0.0005, and a free voice adds exactly 0 to the output |
+| AC-E10.5 | Given the filter style MM, fc = 20 kHz, r = 0 and a triangle at note 48, then at an amplitude of 0.6 every harmonic of the output is at least 35 dB below the fundamental and at the filter output the 3rd is at −19 dB ± 1 dB; at amplitude 1 the 3rd is above −22 dB, and with three triangles in phase above −13 dB. At `env2.sustain` 0.1 the harmonics are the same within 0.5 dB. Given r = 1 without an input signal, then the harmonics at the filter output stay 30 dB below the tone; with `amp.sine` alone the output stays a sine |
+| AC-E10.6 | Given the filter style MM with fc = 12 kHz and r = 0.65, and three oscillators at level 1 with the sawtooth, the pulse, or sawtooth, pulse and triangle together, at notes 60, 84, 96 and 108, then every alias component of the output below 20 kHz is at least 50 dB below the fundamental at OS = 2 and at least 80 dB at OS = 4 |
+| AC-E10.7 | Given `MM Pure`, `Three makers` and `Moog ensemble` with the keys 48, 55, 60 and 64 at velocity 127, then the RMS of the first 1.5 s is −21.3, −22.2 and −18.5 dBFS ± 1 dB, as before the overdrive was added |
 | AC-E11.1 | Given each envelope style and positions 0, 0.5 and 1, then the attack from 0 to 1 takes T_A within 2 %, and the decay toward sustain 0 has fallen to 1/e after T_D/5 within 2 %; likewise the release |
 | AC-E11.2 | Given style M12, then the attack is a straight line (maximum deviation from the line 1 % of full scale); given the other styles, the level at T_A/2 is the exponential's value for the style's target within 1 % |
 | AC-E11.3 | Given Freerun and a key released during the attack, then decay completes before the release starts; given DADR and a held key, the release starts T_D after the decay began; given `reset` on, a retriggered envelope starts from 0; off, from its current level |
@@ -1653,7 +1666,7 @@ Signature: one key sounds two voices (one per layer), 8 cents apart; both filter
 
 Styles: MM. `osc1.feet` 16′, `osc1.level` 0.8, `osc2.level` 0.8, `osc2.fine` +7 cents, `osc3.saw` off, `osc3.pulse` on, `osc3.level` 0.8, `osc3.fine` −7 cents, `flt.cutoff` 500 Hz, `flt.reso` 0.2, `flt.envAmt` +4 octaves, `flt.keyTrack` 67 %, `env1.decay` x = 0.5, `env1.sustain` 0.3, `env1.release` x = 0.4, `env2.decay` x = 0.5, `env2.sustain` 0.9, `env2.release` x = 0.4, `xmod.src` Osc 3, `glide.curve` Linear, `voice.count` 6.
 
-Signature: three oscillators sound, six voices, and the signal at the filter input of a held note peaks above 2.0.
+Signature: three oscillators sound, six voices, and the clipping of the mixer holds the signal at the filter input of a held note between 1.3 and 1.6, although the oscillators add up to 1.92.
 
 ### A.8 `P6 Pure` — category Strings
 
