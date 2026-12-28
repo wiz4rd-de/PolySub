@@ -82,6 +82,8 @@ struct FilterStyleData
     double kLimit; ///< after the voice variation
     double c;      ///< bass compensation g_in = 1 + c k
     double tuneA, tuneB;
+    double highest = 0.47; ///< limit of the cutoff including the tuning, over fo
+    bool averaged = false; ///< the current of the first section is averaged over each sample
 };
 const FilterStyleData& filterStyle(int style);
 

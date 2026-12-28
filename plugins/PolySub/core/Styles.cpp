@@ -128,7 +128,7 @@ const StyleTexts& styleTexts(int style)
           "Slow and heavy when you want it", "Reaches the audio range", "Self-oscillates from 80 %" },
         { "P6", "Korg Polysix", "Polysix", "Steady VCO, pulse can close completely",
           "Bright 4-pole, self-oscillates", "Even time range", "Very slow to fast, longest delay",
-          "Self-oscillates from 89 %" },
+          "Self-oscillates from 78 %" },
         { "PS", "Korg PS-3300", "PS-3300", "Divider oscillators, octaves locked in phase",
           "2-pole with a rough peak, no self-oscillation", "Slow and organ-like", "Reaches the audio range",
           "Never self-oscillates" },
@@ -173,7 +173,7 @@ const FilterStyleData& filterStyle(int style)
         { 1.50, 1.50, 4.06, 1.0, none, 0.15, 0.851, 2.490 }, // M12
         { 3.00, 1.00, 0.00, 1.0, none, 0.00, 0.000, 0.000 }, // CS
         { 0.80, 2.00, 5.00, 1.0, none, 0.00, 0.062, 0.512 }, // MM
-        { 1.10, 0.90, 4.60, 1.2, none, 0.10, 0.547, 0.880 }, // P6
+        { 1.10, 0.90, 5.40, 1.2, none, 0.10, 0.489, 0.585, 0.34, true }, // P6
         { 0.60, 1.00, 1.85, 1.0, 1.95, 0.00, 0.000, 0.000 }, // PS
     };
     return data[static_cast<size_t>(style)];

@@ -63,7 +63,7 @@ TEST_CASE("AC-U9.1 the character chooser of each stage")
         { "M12", "Oberheim Matrix-12", { "Auto-tuned VCOs, nearly perfect pitch", "4-pole core with all 15 modes, clean", "Computed, with a straight attack", "Computed, very even" }, "8 modes oscillate at the very top", "Drift \xc2\xb1" },
         { "CS", "Yamaha CS-80", { "Individually tuned voices, clearly uneven", "Gentle 2-pole, resonance never takes over", "Short attacks, long decays", "Fast, reaches a growl" }, "Never self-oscillates", "Drift \xc2\xb1" },
         { "MM", "Moog Memorymoog", { "Drifting VCOs, strong low end", "Ladder, saturates when driven", "Slow and heavy when you want it", "Reaches the audio range" }, "Self-oscillates from 80 %", "Drift \xc2\xb1" },
-        { "P6", "Korg Polysix", { "Steady VCO, pulse can close completely", "Bright 4-pole, self-oscillates", "Even time range", "Very slow to fast, longest delay" }, "Self-oscillates from 89 %", "Drift \xc2\xb1" },
+        { "P6", "Korg Polysix", { "Steady VCO, pulse can close completely", "Bright 4-pole, self-oscillates", "Even time range", "Very slow to fast, longest delay" }, "Self-oscillates from 78 %", "Drift \xc2\xb1" },
         { "PS", "Korg PS-3300", { "Divider oscillators, octaves locked in phase", "2-pole with a rough peak, no self-oscillation", "Slow and organ-like", "Reaches the audio range" }, "Never self-oscillates", "Drift \xc2\xb1" },
     };
     Folders folders;

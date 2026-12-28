@@ -1228,7 +1228,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
         const double wanted = d.logCutoff + octaves;
         v.fc = std::clamp(fastExp2(wanted + forcedOctaves), fcLowest, top);
         const double fcControl = forcedOctaves == 0 ? v.fc : std::clamp(fastExp2(wanted), fcLowest, top);
-        out[ChG] = static_cast<float>(tanPi(std::min(fcControl * tune / fo, 0.47)));
+        out[ChG] = static_cast<float>(tanPi(std::min(fcControl * tune / fo, filterStyle(activeStyle).highest)));
         const double logTune = tune == 1.0 ? 0.0 : std::log2(tune);
         out[ChLogFc] = static_cast<float>(std::clamp(wanted, -40.0, 40.0) - logFo + logTune);
 
@@ -1374,6 +1374,7 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
         static_cast<Style>(activeStyle) == Style::OB && activeFilter.core == FilterCore::Svf ? 2.0 : data.vs);
     kernel.vf = static_cast<float>(data.vf);
     kernel.compensation = static_cast<float>(data.c);
+    kernel.averaged = data.averaged;
     kernel.svfMode = activeFilter.mode;
     const auto& weights = modeWeights(activeStyle, activeFilter.mode);
     for (size_t i = 0; i < weights.size(); ++i)
@@ -1382,7 +1383,7 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
         filterTune(activeStyle, activeFilter,
                    filterResonance(activeStyle, activeFilter.core, clamp01(value(lp::fltReso))));
     kernel.logFcMax =
-        static_cast<float>(std::log2(std::min(std::min(0.45 * fo, fcHighest) * tune / fo, 0.47)));
+        static_cast<float>(std::log2(std::min(std::min(0.45 * fo, fcHighest) * tune / fo, data.highest)));
 }
 
 void Layer::render(float* out, const StepClock& clock)

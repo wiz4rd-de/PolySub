@@ -508,7 +508,7 @@ Each card shows, top to bottom:
 3. One sentence from the table below.
 4. One line of facts, computed from the tables of §7.1:
    - Oscillator: "Drift ±<drift> cents" with the drift of R-E5, or "Drift none" for J6.
-   - Filter: "Never self-oscillates" for J8, CS and PS; "Self-oscillates near the top" for J6; "Self-oscillates from 70 %" for P5; "4-pole oscillates from 93 %" for OB; "8 modes oscillate at the very top" for M12 (those with four sections); "Self-oscillates from 80 %" for MM; "Self-oscillates from 89 %" for P6 (the thresholds of R-E9).
+   - Filter: "Never self-oscillates" for J8, CS and PS; "Self-oscillates near the top" for J6; "Self-oscillates from 70 %" for P5; "4-pole oscillates from 93 %" for OB; "8 modes oscillate at the very top" for M12 (those with four sections); "Self-oscillates from 80 %" for MM; "Self-oscillates from 78 %" for P6 (the thresholds of R-E9).
    - Envelope: "Attack to <longest attack of that style>, here <attack of that style at the current position>".
    - LFO: "<lowest rate> to <highest rate>, here <rate of that style at the current position>".
 
@@ -796,7 +796,7 @@ The a_i are multiplied by Scale. The scales set the peak of the band-pass respon
 | M12 | A | OTA | 1.5 | 1.5 | k = 4.06·r | 0.15 | from r = 0.985; never with three sections | OM Matrix-12 p.113: oscillates at resonance 63; 15 modes. SM Xpander p.21, 23: CEM3372; p.26–27: three sections in seven modes. Rest D |
 | CS | B | — | 3.0 | — | Q = 0.5·10^r | — | never | OM CS-80: 12 dB low-pass with its own resonance. SM p.42: Q 0.5–5 |
 | MM | A | Ladder | 0.8 | 2.0 | k = 5.0·r | 0 | from r = 0.80 | OM Memorymoog: 24 dB ladder, emphasis up to oscillation. Rest D |
-| P6 | A | OTA | 1.1 | 0.9 | k = 4.6·r^1.2 | 0.10 | from r = 0.89 | OM Polysix: 24 dB low-pass, self-oscillating. SM: SSM2044. Rest D |
+| P6 | A | OTA | 1.1 | 0.9 | k = 5.4·r^1.2 | 0.10 | from r = 0.78 | OM Polysix: 24 dB low-pass, self-oscillating. SM: SSM2044. k: SM Polysix p. 21, KLM-366 items 2 and 3 (below). Rest D |
 | PS | C | — | 0.6 | — | K = 1.85·r | — | never | OM PS-3300: 12 dB low-pass with PEAK. Schematics: one two-transistor Sallen-Key filter per key. Rest D |
 
 *Saturation and bass compensation of J8 and J6.* Calculated from the schematics (SN Jupiter-8 p.12; SM Juno-6 p.9, where the values are easier to read than in the same circuit in SM Juno-60 p.9). 52 mV (twice the thermal voltage) stand for the point where the tanh of an amplifier with an undivided input bends.
@@ -806,6 +806,11 @@ The a_i are multiplied by Scale. The scales set the peak of the band-pass respon
 - Vs and Vf are these voltages over the voltage of an oscillator at level 1 behind the filter: about 2.3 V in the Jupiter-8 and 2.15 V in the Juno (derived, an estimate). The Juno's is confirmed by its calibration: the pulse wave and the self-oscillation at full resonance are both set to 4 V peak to peak (SM Juno-60 p.23–24, items 5-1 and 8-1). With the constants above the self-oscillation peaks 0.6 dB below the pulse.
 - c: a part of the input signal goes to the other input of the resonance amplifier. Its share against that of the fourth output, over the gain of the filter, is c. Juno: 47 kΩ/1.5 kΩ from in front of the 10 kΩ input resistor, `c = (1.5/48.5)/(1.5/101.5)·10/68 = 0.31`. Jupiter-8: 150 kΩ and 10 kΩ, then 100 kΩ/1.5 kΩ, beside the 150 kΩ input resistor, `c = 9.1/159.1·150/68 = 0.13`.
 
+*Resonance of P6.* The service manual sets the sawtooth to 1 V peak to peak and then, with 8.000 V on the resonance control, the self-oscillation of each voice to 300 ± 20 mV (SM Polysix p. 21, KLM-366 items 2 and 3). The control runs from 0 to 10 V and carries the note "8 V → OSC" (schematic of KLM-366, SM p. 6), so 8 V is r = 0.8. With Vs and Vf of the table the tone reaches 0.3 times the sawtooth's peak at k = 4.13, which with the exponent 1.2 gives k = 5.4·r^1.2. The exponent is an estimate. It fits the control: a fixed resistance into the chip's current input, which takes up the first half volt or so. Above r = 0.8 the tone rises to 0.50 (r = 0.85), 0.62 (0.9), 0.71 (0.95) and 0.79 (1) times the sawtooth. The manual asks for at least 300 mV at full resonance (item 4). With this much feedback two things keep the discrete filter clean and bounded (D, P6 only):
+
+- The current of the first section is averaged over the straight line that its voltage takes from one sample to the next (three-point Gauss), instead of over the two ends. The overtones of its saturation then fold back far less onto the tone. Small signals pass as before.
+- `fc·tune(k)` ends at 0.34·fo. With 2× oversampling at 48 kHz that is 32.6 kHz, so the filter opens as far as before.
+
 *Tuning of the self-oscillation* (Core A, `tune(k)`):
 
 | Styles | A | B |
@@ -814,7 +819,7 @@ The a_i are multiplied by Scale. The scales set the peak of the band-pass respon
 | P5, OB | 0.626 | 0.861 |
 | M12 | 0.851 | 2.49 |
 | MM | 0.062 | 0.512 |
-| P6 | 0.547 | 0.88 |
+| P6 | 0.489 | 0.585 |
 
 *Limits.* After the voice variation (R-E20) k is clamped to 3.95 for J8 and K to 1.95 for PS, so that "never" in the table above holds for every voice.
 
@@ -1405,6 +1410,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E9.8 | Given J8, J6, P5, OB, M12, MM and P6 in LP4, then the aliasing limits of R-E9 hold; given M12 in HP1 with fc = 20 Hz at 44.1 to 192 kHz, then a small sine from 500 Hz to 19.9 kHz passes within ±0.1 dB and one of 34 kHz is at least 55 dB down |
 | AC-E9.9 | Given J6, r = 1 and fc = 1 kHz without an input signal, then the filter output peaks at the level of the pulse wave of one oscillator at level 1 (width 50 %, r = 0, filter open) within ±1 dB; the same holds at the output of the voice. Given a sine of amplitude 1 at the filter input in LP4 with fc = 1 kHz and r set for k = 3, then the gain is −3.0 dB at fc and −9.0 dB at fc/8 for J8, −1.5 and −6.0 dB for J6; with amplitude 2 it is −7.0 dB (J8) and −6.0 dB (J6) at fc, all ±0.5 dB (from an integration of the equations of R-E9 with small steps) |
 | AC-E9.10 | Given M12 with fc = 1 kHz in Phase and in Phase+LP1, then at r = 0 a sine at √3·fc leaves the filter more than 45 dB down, at fc/8 it is 8.8 dB down within ±0.5 dB, and at fc/2, fc and 4·fc the level is that of `s·(s² + 3)/(1 + s)³`, with Phase+LP1 also times `1/(1 + s)`, within ±0.5 dB; the notch is at the same place at r = 0.5; given J8, J6, P5, OB, MM and P6 in Phase at r = 0, then every one of these frequencies passes within ±0.5 dB |
+| AC-E9.11 | Given P6 in LP4, r = 0.8 and fc from 250 Hz to 4 kHz without an input signal, then the filter oscillates with a peak of 0.30 ± 0.02 times that of one sawtooth at level 1 (r = 0, filter open), at the filter output and at the output of the voice; from there to r = 1 its level keeps rising in steps that get smaller and stays below the sawtooth, and the tone stays within ±20 cents of fc. Given r = 1 and fc = 8 kHz at 48 kHz, then everything below 20 kHz that is no overtone of the tone is at least 55 dB below it at OS = 2 and 80 dB at OS = 4; with fc = 30 kHz, with and without a sawtooth, the filter output stays within ±4 |
 | AC-E10.1 | Given `amp.velAmt` 0.5 and velocity 64 (Linear curve), then the gain factor is 0.752 ± 0.002; given `amp.lfoDepth` at depth 0.5, the level swings between 0.5 and 1 in every LFO style and with each of the five shapes from Triangle to Square; `kbd.levelHigh` +1 at note 96 gives +12 dB ± 0.1; `press.level` 1 without pressure gives −12 dB ± 0.1 |
 | AC-E10.2 | Given `amp.pan` −1, 0, +1, then left/right gains are (1, 0), (0.707, 0.707), (0, 1) ± 0.001; with `amp.spread` 1 voices 0 and 1 sit at −1/8 and +1/8 |
 | AC-E10.3 | Given `amp.sine` at 1 and the filter closed (cutoff 20 Hz, all levels 0), then the output is a sine at Oscillator 1's pitch; given `amp.envMode` Gate, the level rises and falls in 2 ms ramps |

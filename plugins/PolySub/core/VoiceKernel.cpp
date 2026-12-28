@@ -249,8 +249,12 @@ constexpr float stateLimit = 64.0f;
 /** Uniform noise of this amplitude has an RMS of 1e-5. */
 constexpr float noiseFloor = 1.7320508e-5f;
 
-/** Core A. Zero-delay feedback with trapezoidal integrators; Newton steps on the whole loop. */
-template <bool Ladder>
+/** Core A. Zero-delay feedback with trapezoidal integrators; Newton steps on the whole loop.
+    `Averaged` (OTA form only): the feedback drives the first section far into its saturation, and the overtones of
+    that fold back onto the tone of a self-oscillating filter. The section then takes the mean of its current while
+    its voltage moves in a straight line from sample to sample (Gauss, three points) instead of the mean of the two
+    ends. For small signals both are the same. */
+template <bool Ladder, bool Averaged = false>
 void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 k, F4 kStep, F4* out)
 {
     F4 s1 = v.f[VoiceDsp::FsS1], s2 = v.f[VoiceDsp::FsS2], s3 = v.f[VoiceDsp::FsS3], s4 = v.f[VoiceDsp::FsS4];
@@ -258,12 +262,15 @@ void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 
     const F4 vs(p.vs), ivs(1.0f / p.vs), vf(p.vf), ivf(1.0f / p.vf), one(1.0f), comp(p.compensation);
     const F4 a0(p.weights[0]), a1(p.weights[1]), a2(p.weights[2]), a3(p.weights[3]), a4(p.weights[4]);
     const F4 limit(stateLimit);
+    static_assert(!(Ladder && Averaged));
+    F4 across = v.f[VoiceDsp::FsD1], gBefore = v.f[VoiceDsp::FsG1];
 
     for (int i = 0; i < p.numSamples; ++i)
     {
         k += kStep;
         const F4 g = gs[i];
         const F4 u = (one + comp * k) * in[i];
+        const F4 start = y1, gMean = F4(0.5f) * (gBefore + g); // the mean g of the averaged form
         F4 y0;
 
         for (int iteration = 0; iteration < 2; ++iteration)
@@ -294,13 +301,32 @@ void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 
             else
             {
                 const F4 d1 = y0 - y1, d2 = y1 - y2, d3 = y2 - y3, d4 = y3 - y4;
-                const F4 t1 = tanh(d1 * ivs), t2 = tanh(d2 * ivs), t3 = tanh(d3 * ivs), t4 = tanh(d4 * ivs);
+                const F4 t2 = tanh(d2 * ivs), t3 = tanh(d3 * ivs), t4 = tanh(d4 * ivs);
                 const F4 gvs = g * vs;
-                slope1 = drive1 = g * (one - t1 * t1);
+                if constexpr (Averaged)
+                {
+                    // Points on the line, and their weights times 2
+                    constexpr float first = 0.112701665f, last = 1.0f - first;
+                    constexpr float outer = 5.0f / 9.0f, middle = 8.0f / 9.0f;
+                    const F4 path = d1 - across;
+                    const F4 ta = tanh((across + F4(first) * path) * ivs);
+                    const F4 tb = tanh((across + F4(0.5f) * path) * ivs);
+                    const F4 tc = tanh((across + F4(last) * path) * ivs);
+                    slope1 = gMean
+                             * (F4(first * outer) * (one - ta * ta) + F4(0.5f * middle) * (one - tb * tb)
+                                + F4(last * outer) * (one - tc * tc));
+                    b1 = start + gMean * vs * (F4(outer) * (ta + tc) + F4(middle) * tb) - slope1 * d1;
+                }
+                else
+                {
+                    const F4 t1 = tanh(d1 * ivs);
+                    slope1 = g * (one - t1 * t1);
+                    b1 = s1 + gvs * t1 - slope1 * d1;
+                }
+                drive1 = slope1;
                 slope2 = drive2 = g * (one - t2 * t2);
                 slope3 = drive3 = g * (one - t3 * t3);
                 slope4 = drive4 = g * (one - t4 * t4);
-                b1 = s1 + gvs * t1 - slope1 * d1;
                 b2 = s2 + gvs * t2 - slope2 * d2;
                 b3 = s3 + gvs * t3 - slope3 * d3;
                 b4 = s4 + gvs * t4 - slope4 * d4;
@@ -327,18 +353,35 @@ void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 
         // The current of a section cannot exceed its saturation, whatever the iteration has left over.
         const F4 most = g * vs * F4(Ladder ? 2.0f : 1.0f);
         const F4 least = F4(0.0f) - most;
-        const F4 c1 = clamp(y1 - s1, least, most), c2 = clamp(y2 - s2, least, most),
-                 c3 = clamp(y3 - s3, least, most), c4 = clamp(y4 - s4, least, most);
-        y1 = s1 + c1;
+        const F4 c2 = clamp(y2 - s2, least, most), c3 = clamp(y3 - s3, least, most),
+                 c4 = clamp(y4 - s4, least, most);
+        if constexpr (Averaged)
+        {
+            // The current of the whole sample, twice that of one end
+            const F4 whole = F4(2.0f) * gMean * vs;
+            y1 = clamp(start + clamp(y1 - start, F4(0.0f) - whole, whole), F4(0.0f) - limit, limit);
+        }
+        else
+        {
+            const F4 c1 = clamp(y1 - s1, least, most);
+            y1 = s1 + c1;
+            s1 = clamp(y1 + c1, F4(0.0f) - limit, limit);
+        }
+        across = y0 - y1;
+        gBefore = g;
         y2 = s2 + c2;
         y3 = s3 + c3;
         y4 = s4 + c4;
-        s1 = clamp(y1 + c1, F4(0.0f) - limit, limit);
         s2 = clamp(y2 + c2, F4(0.0f) - limit, limit);
         s3 = clamp(y3 + c3, F4(0.0f) - limit, limit);
         s4 = clamp(y4 + c4, F4(0.0f) - limit, limit);
         out[i] = a0 * y0 + a1 * y1 + a2 * y2 + a3 * y3 + a4 * y4;
     }
+    // The state of the other form, for a change of the style
+    if constexpr (Averaged)
+        s1 = y1 + gBefore * vs * tanh(across * ivs);
+    v.f[VoiceDsp::FsD1] = across;
+    v.f[VoiceDsp::FsG1] = gBefore;
     v.f[VoiceDsp::FsS1] = s1;
     v.f[VoiceDsp::FsS2] = s2;
     v.f[VoiceDsp::FsS3] = s3;
@@ -408,6 +451,8 @@ void runShortCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs
     }
     y1 = clamp(y1, minusLimit, limit);
     v.f[VoiceDsp::FsS1] = y1;
+    v.f[VoiceDsp::FsD1] = F4(0.0f);
+    v.f[VoiceDsp::FsG1] = gs[p.numSamples - 1];
     v.f[VoiceDsp::FsS2] = s2;
     v.f[VoiceDsp::FsS3] = s3;
     v.f[VoiceDsp::FsS4] = s4;
@@ -936,6 +981,8 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
         case FilterCore::Ota:
             if (p.threeSections)
                 runShortCascade(p, v, mix, g, value[ChRes], step[ChRes], out);
+            else if (p.averaged)
+                runCascade<false, true>(p, v, mix, g, value[ChRes], step[ChRes], out);
             else
                 runCascade<false>(p, v, mix, g, value[ChRes], step[ChRes], out);
             break;
