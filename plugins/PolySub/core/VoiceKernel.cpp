@@ -105,6 +105,7 @@ struct EdgeWriter
     int position;
     int lane;
     int waves;
+    const WaveLevels& level;
     float rate;     ///< cycles per sample
     float dutyOld, dutyNew;
     bool high;
@@ -119,22 +120,23 @@ struct EdgeWriter
         const bool wraps = xb >= 1.0f;
 
         if ((waves & WaveSaw) != 0 && wraps)
-            addStep(ring, position, lane, timeAt(1.0f), -2.0f);
+            addStep(ring, position, lane, timeAt(1.0f), -2.0f * level.saw);
 
         if ((waves & WaveTri) != 0)
         {
             if (xa < 0.5f && xb >= 0.5f)
-                addSlope(ring, position, lane, timeAt(0.5f), -8.0f * rate);
+                addSlope(ring, position, lane, timeAt(0.5f), -8.0f * rate * level.tri);
             if (wraps)
             {
-                addSlope(ring, position, lane, timeAt(1.0f), 8.0f * rate);
+                addSlope(ring, position, lane, timeAt(1.0f), 8.0f * rate * level.tri);
                 if (xb >= 1.5f)
-                    addSlope(ring, position, lane, timeAt(1.5f), -8.0f * rate);
+                    addSlope(ring, position, lane, timeAt(1.5f), -8.0f * rate * level.tri);
             }
         }
 
         if ((waves & WavePulse) == 0)
             return;
+        const float up = 2.0f * level.pulse;
         if (!wraps)
         {
             const float e0 = xa - dutyOld, e1 = xb - dutyNew;
@@ -143,24 +145,24 @@ struct EdgeWriter
             {
                 const float span = e1 - e0;
                 const float part = span != 0 ? unit(e1 / span) : 0.0f;
-                addStep(ring, position, lane, unit(tb + part * (xb - xa) * invRate), now ? 2.0f : -2.0f);
+                addStep(ring, position, lane, unit(tb + part * (xb - xa) * invRate), now ? up : -up);
                 high = now;
             }
             return;
         }
         if (high && dutyNew < 1.0f)
         {
-            addStep(ring, position, lane, timeAt(std::max(xa, dutyNew)), -2.0f);
+            addStep(ring, position, lane, timeAt(std::max(xa, dutyNew)), -up);
             high = false;
         }
         if (!high && dutyNew > 0.0f)
         {
-            addStep(ring, position, lane, timeAt(1.0f), 2.0f);
+            addStep(ring, position, lane, timeAt(1.0f), up);
             high = true;
         }
         if (high && xb - 1.0f >= dutyNew)
         {
-            addStep(ring, position, lane, timeAt(1.0f + dutyNew), -2.0f);
+            addStep(ring, position, lane, timeAt(1.0f + dutyNew), -up);
             high = false;
         }
     }
@@ -170,23 +172,23 @@ struct EdgeWriter
     {
         float step = 0, slope = 0;
         if ((waves & WaveSaw) != 0)
-            step += -2.0f * x;
+            step += level.saw * (-2.0f * x);
         if ((waves & WaveTri) != 0)
         {
-            step += -2.0f + 4.0f * std::abs(x - 0.5f);
-            slope += x < 0.5f ? 0.0f : 8.0f;
+            step += level.tri * (-2.0f + 4.0f * std::abs(x - 0.5f));
+            slope += x < 0.5f ? 0.0f : level.tri * 8.0f;
         }
         if ((waves & WaveSine) != 0)
         {
             const float angle = 2.0f * std::numbers::pi_v<float> * x;
-            step += std::cos(angle) - 1.0f;
-            slope -= 2.0f * std::numbers::pi_v<float> * std::sin(angle);
+            step += level.sine * (std::cos(angle) - 1.0f);
+            slope -= level.sine * (2.0f * std::numbers::pi_v<float> * std::sin(angle));
         }
         if ((waves & WavePulse) != 0)
         {
             const bool now = dutyNew > 0.0f;
             if (now != high)
-                step += now ? 2.0f : -2.0f;
+                step += level.pulse * (now ? 2.0f : -2.0f);
             high = now;
         }
         if (step != 0)
@@ -452,6 +454,12 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
                 v.f[VoiceDsp::FsBlep + 3 * o + slot].store(ring[o][slot]);
             F4(0.0f).store(ring[o][3]);
         }
+        alignas(16) Ring plainRing; // the cross-modulation source without its waveform levels
+        for (int slot = 0; slot < 3; ++slot)
+            v.f[VoiceDsp::FsPlain + slot].store(plainRing[slot]);
+        F4(0.0f).store(plainRing[3]);
+        F4 plainLast = v.f[VoiceDsp::FsPlain + 3];
+        static constexpr WaveLevels noLevels;
 
         F4 forced(0.0f);
         I4 forcedMask(0u);
@@ -486,7 +494,7 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
             if (p.xmodOn)
             {
                 value[ChXmod] += step[ChXmod];
-                modulation = value[ChXmod] * select(forcedMask, forced, last[source]);
+                modulation = value[ChXmod] * select(forcedMask, forced, p.xmodPlain ? plainLast : last[source]);
             }
 
             F4 sum = zero;
@@ -569,31 +577,45 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
                         if ((edges & (1 << l)) == 0)
                             continue;
                         const float rate = static_cast<float>(advanceLane[l]) * toCycles;
-                        EdgeWriter writer { ring[o], i, l, waves, rate, dutyOldLane[l], dutyLane[l], highLane[l] != 0 };
                         const float from = static_cast<float>(beforeLane[l]) * toCycles;
-
-                        if (isSlave && syncLane[l] != 0)
-                        {
-                            const float since = masterTime[l];
-                            const float until = from + rate * (1.0f - since);
-                            writer.segment(from, until, since);
-                            writer.reset(until >= 1.0f ? until - 1.0f : until, since);
-                            writer.segment(0.0f, rate * since, 0.0f);
-                            nowLane[l] = static_cast<std::uint32_t>(static_cast<double>(advanceLane[l])
-                                                                    * static_cast<double>(since));
-                            highNowLane[l] = writer.high ? ~0u : 0u;
-                            continue;
-                        }
                         // The end phase is taken from the wrapped integer, so that it stays exact near 1.
                         const float to = static_cast<float>(nowLane[l]) * toCycles + (wrapLane[l] != 0 ? 1.0f : 0.0f);
-                        if (waves != 0)
+                        const bool isReset = isSlave && syncLane[l] != 0;
+                        const float since = masterTime[l];
+
+                        /** Corrections of the whole sample for one signal. Returns the state of the pulse. */
+                        const auto correct = [&](Ring& target, const WaveLevels& level)
                         {
-                            writer.segment(from, to, 0.0f);
-                            if ((waves & WavePulse) != 0 && writer.high != (highNowLane[l] != 0))
+                            EdgeWriter writer { target, i, l, waves, level, rate, dutyOldLane[l],
+                                                dutyLane[l], highLane[l] != 0 };
+                            if (isReset)
                             {
-                                // Rounding disagreement at the very edge: follow the integer comparison.
-                                addStep(ring[o], i, l, 0.0f, writer.high ? -2.0f : 2.0f);
+                                const float until = from + rate * (1.0f - since);
+                                writer.segment(from, until, since);
+                                writer.reset(until >= 1.0f ? until - 1.0f : until, since);
+                                writer.segment(0.0f, rate * since, 0.0f);
                             }
+                            else if (waves != 0)
+                            {
+                                writer.segment(from, to, 0.0f);
+                                if ((waves & WavePulse) != 0 && writer.high != (highNowLane[l] != 0))
+                                {
+                                    // Rounding disagreement at the very edge: follow the integer comparison.
+                                    addStep(target, i, l, 0.0f, level.pulse * (writer.high ? -2.0f : 2.0f));
+                                }
+                            }
+                            return writer.high;
+                        };
+                        const bool highAfter = correct(ring[o], p.levels[o]);
+                        if (p.xmodPlain && o == source)
+                            correct(plainRing, noLevels);
+
+                        if (isReset)
+                        {
+                            nowLane[l] = static_cast<std::uint32_t>(static_cast<double>(advanceLane[l])
+                                                                    * static_cast<double>(since));
+                            highNowLane[l] = highAfter ? ~0u : 0u;
+                            continue;
                         }
                         if (isMaster && wrapLane[l] != 0)
                             masterTime[l] =
@@ -608,23 +630,35 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
                 high[o] = highNow;
                 dutyLast[o] = duty;
 
-                // ---- Waveforms: each at its own full level, however many are on (R-E4) ----
+                // ---- Waveforms: each at its own level, however many are on (R-E4) ----
                 if (waves != 0)
                 {
                     const F4 saw = toFloatSigned(now ^ I4(0x80000000u)) * F4(toHalfCycles); // 2p - 1
-                    F4 w = (waves & WaveSaw) != 0 ? saw : zero;
-                    if ((waves & WavePulse) != 0)
-                        w += select(highNow, one, F4(-1.0f));
-                    if ((waves & WaveTri) != 0)
-                        w += one - F4(2.0f) * abs(saw);
-                    if ((waves & WaveSine) != 0)
-                        w += sinPi(F4(0.5f) - abs(saw)); // -cos(2 pi p)
-                    float* entry = ring[o][(i + 2) & 3];
-                    (F4::load(entry) + w).store(entry);
+                    const auto addWaves = [&](Ring& target, const WaveLevels& level)
+                    {
+                        F4 w = (waves & WaveSaw) != 0 ? F4(level.saw) * saw : zero;
+                        if ((waves & WavePulse) != 0)
+                            w += select(highNow, F4(level.pulse), F4(-level.pulse));
+                        if ((waves & WaveTri) != 0)
+                            w += F4(level.tri) * (one - F4(2.0f) * abs(saw));
+                        if ((waves & WaveSine) != 0)
+                            w += F4(level.sine) * sinPi(F4(0.5f) - abs(saw)); // -cos(2 pi p)
+                        float* entry = target[(i + 2) & 3];
+                        (F4::load(entry) + w).store(entry);
+                    };
+                    addWaves(ring[o], p.levels[o]);
+                    if (p.xmodPlain && o == source)
+                        addWaves(plainRing, noLevels);
                 }
                 float* exit = ring[o][i & 3];
                 last[o] = F4::load(exit);
                 zero.store(exit);
+                if (p.xmodPlain && o == source)
+                {
+                    float* plainExit = plainRing[i & 3];
+                    plainLast = F4::load(plainExit);
+                    zero.store(plainExit);
+                }
                 value[ChLevel1 + o] += step[ChLevel1 + o];
                 sum += last[o] * value[ChLevel1 + o];
             }
@@ -706,6 +740,10 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
         for (int o = 0; o < 4; ++o)
             for (int slot = 0; slot < 3; ++slot)
                 v.f[VoiceDsp::FsBlep + 3 * o + slot] = F4::load(ring[o][(n + slot) & 3]);
+        // Without levels both signals are the same; the state is kept ready for a change of style.
+        for (int slot = 0; slot < 3; ++slot)
+            v.f[VoiceDsp::FsPlain + slot] = F4::load((p.xmodPlain ? plainRing : ring[source])[(n + slot) & 3]);
+        v.f[VoiceDsp::FsPlain + 3] = p.xmodPlain ? plainLast : last[source];
         for (int o = 0; o < 3; ++o)
         {
             v.f[VoiceDsp::FsResidue1 + o] = phaseResidue[o];

@@ -583,6 +583,32 @@ TEST_CASE("AC-U11.7 the list of filter modes")
     CHECK(view.note().isEmpty());
 }
 
+TEST_CASE("AC-U11.8 levels in the waveform drawing")
+{
+    Folders folders;
+    Instance instance;
+    Screen s(instance);
+    const std::array<const char*, 4> names { "a.osc1.saw", "a.osc1.pulse", "a.osc1.tri", "a.osc1.sine" };
+    const auto height = [&](int style, unsigned waveforms)
+    {
+        instance.set("a.osc1.style", style);
+        for (size_t w = 0; w < names.size(); ++w)
+            instance.set(names[w], (waveforms >> w) & 1u);
+        return static_cast<double>(graphs::oscillatorWave(s.session().values(), 0, 0, 400, 100).getBounds().getHeight());
+    };
+    const int m12 = static_cast<int>(Style::M12);
+    const double saw = height(m12, 1);
+    CHECK(height(m12, 2) / saw == Approx(0.52).margin(0.02));
+    CHECK(height(m12, 4) / saw == Approx(1.58).margin(0.03));
+    CHECK(height(m12, 4) == Approx(height(0, 4)).margin(0.5));
+    for (int style = 0; style < numStyles; ++style)
+        for (unsigned waveforms = 1; waveforms < 16; ++waveforms)
+        {
+            CAPTURE(style, waveforms);
+            CHECK(height(style, waveforms) <= 84.5);
+        }
+}
+
 TEST_CASE("AC-U3.4 the high-pass is a block of its own with every character")
 {
     Folders folders;

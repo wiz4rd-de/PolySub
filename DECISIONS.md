@@ -106,8 +106,16 @@ the simplest behaviour that fits the spec where the spec leaves room.
 63. **Factory presets with sawtooth and pulse** ("J6 Pure", "CS Pure", "Juno into OB") keep their recipes and are 1 to 3 dB louder, as the owner decided for existing presets. With four notes at velocity 127 they stay below the limiter. With more notes it takes up to about 1 dB in the first two and up to about 3 dB in "Juno into OB".
 64. **Drawing of the oscillator** (§5.3) stays divided by the number of waveforms: it shows the shape, and four waveforms at full level would not fit.
 
+## Levels of the waveforms
+
+65. **Matrix-12 levels read again** (R-E5): the resistors give 36 mV for the sawtooth, 19 mV for the pulse and 56 mV for the triangle, not 37, 21 and 57 mV: the 47 kΩ to ground behind the sawtooth's switch and the diode of the pulse had been left out. The voltage of the pulse is an estimate. With both waveforms on, triangle and sawtooth load each other a little (0.3 dB); one fixed level per waveform is close enough.
+66. **The sawtooth is the reference** (R-E5): a sound with sawtooths only is as loud as before in every style. The sine, which the original does not have, keeps the level 1, so existing sounds with it do not change.
+67. **Cross-modulation without the levels** (R-E7): the FM of the original takes the triangle in front of the level resistors, so the full scales and the FM depth of existing sounds stay as they are. The source is computed twice only while its style has a level other than 1 for a waveform that is on.
+68. **Drawing of the oscillator** (§5.3): also divided by the loudest level of the style, so the triangle of the M12 fits, and switching between waveforms shows how loud they are.
+69. **`M12 Pure`** (Appendix A.5) keeps its recipe: the pulse of Oscillator 2 is 5.7 dB lower beside the sawtooth, as in the original, and the preset is about 3 to 4 dB quieter.
+
 ## Envelope times of the OB-Xa
 
-65. **Calculated times, rounded** (R-E11): the parts give 1.13 ms to 16.6 s for the time constant, so an attack of 1.65 ms to 24.3 s and a release of 5.6 to 83 s. The table uses 1.7 ms to 25 s and 6 ms to 85 s, the values of the issue; the difference is far below the part tolerances. The spacing in between is even in octaves, as in the chip, if the knob moves the control voltage evenly.
-66. **Attack target stays 1.3** (R-E11): the data sheet of the AS3310 names 7.0 V behind a peak of 5 V, which would be 1.4 and an attack of 1.4 ms to 21 s. The times of the issue are calculated with 1.3, and changing the target would change the shape of every existing attack with this style.
-67. **Shortest times are longer than in 1.1.0** (R-E11): attack 1.7 instead of 1 ms, decay and release 6 instead of 2 ms. Stored shorter times go to the new shortest one. `OB Pure` (Appendix A.4) had attacks of 1.6 and 1.2 ms and starts at 1.7 ms now; its other times are the same.
+70. **Calculated times, rounded** (R-E11): the parts give 1.13 ms to 16.6 s for the time constant, so an attack of 1.65 ms to 24.3 s and a release of 5.6 to 83 s. The table uses 1.7 ms to 25 s and 6 ms to 85 s, the values of the issue; the difference is far below the part tolerances. The spacing in between is even in octaves, as in the chip, if the knob moves the control voltage evenly.
+71. **Attack target stays 1.3** (R-E11): the data sheet of the AS3310 names 7.0 V behind a peak of 5 V, which would be 1.4 and an attack of 1.4 ms to 21 s. The times of the issue are calculated with 1.3, and changing the target would change the shape of every existing attack with this style.
+72. **Shortest times are longer than in 1.1.0** (R-E11): attack 1.7 instead of 1 ms, decay and release 6 instead of 2 ms. Stored shorter times go to the new shortest one. `OB Pure` (Appendix A.4) had attacks of 1.6 and 1.2 ms and starts at 1.7 ms now; its other times are the same.

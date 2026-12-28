@@ -56,7 +56,8 @@ struct VoiceDsp
         FsResidue3,
         FsBlep,                ///< 4 band-limiting signals (three oscillators, sub) x 3 pending samples
         FsOut = FsBlep + 12,   ///< last band-limited output of each oscillator
-        FsDuty = FsOut + 3,    ///< duty cycle of the previous sample
+        FsPlain = FsOut + 3,   ///< cross-modulation source without its waveform levels: 3 pending samples, last output
+        FsDuty = FsPlain + 4,  ///< duty cycle of the previous sample
         FsPink = FsDuty + 3,   ///< pink noise filter
         FsNoise = FsPink + numPinkSections, ///< held noise value
         FsDc,
@@ -138,6 +139,7 @@ struct KernelParams
 
     bool oscOn[3] {};
     int waves[3] {};
+    WaveLevels levels[3] {};
     float tracking[3] {}; ///< v * tau * fo / 2^32
     float dutyMin[3] {};
     bool sync = false;
@@ -149,6 +151,7 @@ struct KernelParams
 
     bool xmodOn = false; ///< any audio-rate destination with an amount
     int xmodSource = 1;  ///< 1 or 2 (oscillator 2 or 3)
+    bool xmodPlain = false; ///< the source's levels are not all 1, so it is computed a second time without them (R-E7)
     bool xmodPitch[2] {}, xmodWidth[2] {};
     bool xmodFilter = false, xmodLinear = false;
 
