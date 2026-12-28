@@ -349,6 +349,74 @@ void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 
     v.f[VoiceDsp::FsY4] = y4;
 }
 
+/** Core A in OTA form with the first section out of the circuit: its output is the input node, the loop runs
+    through sections 2 to 4, and the weights a0..a3 belong to the node and to those three outputs. The state
+    of the first section follows the node, so that the section takes over at rest when a mode with four sections
+    is chosen. */
+void runShortCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 k, F4 kStep, F4* out)
+{
+    F4 s2 = v.f[VoiceDsp::FsS2], s3 = v.f[VoiceDsp::FsS3], s4 = v.f[VoiceDsp::FsS4];
+    F4 y1 = v.f[VoiceDsp::FsY1], y2 = v.f[VoiceDsp::FsY2], y3 = v.f[VoiceDsp::FsY3], y4 = v.f[VoiceDsp::FsY4];
+    const F4 vs(p.vs), ivs(1.0f / p.vs), vf(p.vf), ivf(1.0f / p.vf), one(1.0f), comp(p.compensation);
+    const F4 a0(p.weights[0]), a1(p.weights[1]), a2(p.weights[2]), a3(p.weights[3]);
+    const F4 limit(stateLimit), minusLimit(-stateLimit);
+
+    for (int i = 0; i < p.numSamples; ++i)
+    {
+        k += kStep;
+        const F4 g = gs[i], gvs = g * vs;
+        const F4 u = (one + comp * k) * in[i];
+
+        for (int iteration = 0; iteration < 2; ++iteration)
+        {
+            const F4 tf = tanh(y4 * ivf);
+            const F4 df = one - tf * tf;
+            y1 = u - k * vf * tf;
+
+            const F4 d2 = y1 - y2, d3 = y2 - y3, d4 = y3 - y4;
+            const F4 t2 = tanh(d2 * ivs), t3 = tanh(d3 * ivs), t4 = tanh(d4 * ivs);
+            const F4 slope2 = g * (one - t2 * t2), slope3 = g * (one - t3 * t3), slope4 = g * (one - t4 * t4);
+
+            // y_i = (slope_i * y_(i-1) + b_i) / (1 + slope_i), and y1 = u - k (Vf tf + df (y4 - y4 old))
+            const F4 q2 = one + slope2, q3 = one + slope3, q4 = one + slope4;
+            const F4 inv = one / (q2 * q3 * q4);
+            const F4 r2 = inv * q3 * q4, r3 = inv * q2 * q4, r4 = inv * q2 * q3;
+            const F4 A2 = slope2 * r2, A3 = slope3 * r3, A4 = slope4 * r4;
+            const F4 B2 = (s2 + gvs * t2 - slope2 * d2) * r2;
+            const F4 B3 = (s3 + gvs * t3 - slope3 * d3) * r3;
+            const F4 B4 = (s4 + gvs * t4 - slope4 * d4) * r4;
+            const F4 loop = A2 * A3 * A4;
+            const F4 rest = (B2 * A3 + B3) * A4 + B4;
+            const F4 offset = y1 + k * df * y4;
+            y4 = (loop * offset + rest) / (one + loop * k * df);
+            y1 = offset - k * df * y4;
+            y2 = A2 * y1 + B2;
+            y3 = A3 * y2 + B3;
+        }
+
+        // As above: no section current beyond its saturation.
+        const F4 least = F4(0.0f) - gvs;
+        const F4 c2 = clamp(y2 - s2, least, gvs), c3 = clamp(y3 - s3, least, gvs),
+                 c4 = clamp(y4 - s4, least, gvs);
+        y2 = s2 + c2;
+        y3 = s3 + c3;
+        y4 = s4 + c4;
+        s2 = clamp(y2 + c2, minusLimit, limit);
+        s3 = clamp(y3 + c3, minusLimit, limit);
+        s4 = clamp(y4 + c4, minusLimit, limit);
+        out[i] = a0 * y1 + a1 * y2 + a2 * y3 + a3 * y4;
+    }
+    y1 = clamp(y1, minusLimit, limit);
+    v.f[VoiceDsp::FsS1] = y1;
+    v.f[VoiceDsp::FsS2] = s2;
+    v.f[VoiceDsp::FsS3] = s3;
+    v.f[VoiceDsp::FsS4] = s4;
+    v.f[VoiceDsp::FsY1] = y1;
+    v.f[VoiceDsp::FsY2] = y2;
+    v.f[VoiceDsp::FsY3] = y3;
+    v.f[VoiceDsp::FsY4] = y4;
+}
+
 /** Core B. `damp` is 1/Q. */
 void runSvf(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 damp, F4 dampStep, F4* out)
 {
@@ -865,7 +933,12 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
     F4 out[maxStepSamples];
     switch (p.core)
     {
-        case FilterCore::Ota: runCascade<false>(p, v, mix, g, value[ChRes], step[ChRes], out); break;
+        case FilterCore::Ota:
+            if (p.threeSections)
+                runShortCascade(p, v, mix, g, value[ChRes], step[ChRes], out);
+            else
+                runCascade<false>(p, v, mix, g, value[ChRes], step[ChRes], out);
+            break;
         case FilterCore::Ladder: runCascade<true>(p, v, mix, g, value[ChRes], step[ChRes], out); break;
         case FilterCore::Svf: runSvf(p, v, mix, g, value[ChRes], step[ChRes], out); break;
         case FilterCore::SallenKey: runSallenKey(p, v, mix, g, value[ChRes], step[ChRes], out); break;

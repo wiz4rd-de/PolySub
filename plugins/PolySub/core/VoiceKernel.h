@@ -165,6 +165,7 @@ struct KernelParams
     bool linkXmod = false; ///< the high-pass follows the audio-rate cutoff modulation
 
     FilterCore core = FilterCore::Ota;
+    bool threeSections = false; ///< Core A without its first section
     float vs = 1, vf = 1, compensation = 0;
     float bandG = 0; ///< tan(pi f / fo) of the band limit in front of Core A
     int svfMode = 0; ///< FilterMode of Core B

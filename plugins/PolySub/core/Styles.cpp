@@ -111,7 +111,7 @@ const StyleTexts& styleTexts(int style)
           "4-pole oscillates from 93 %" },
         { "M12", "Oberheim Matrix-12", "Matrix-12", "Auto-tuned VCOs, nearly perfect pitch",
           "4-pole core with all 15 modes, clean", "Computed, with a straight attack", "Computed, very even",
-          "Self-oscillates at the very top" },
+          "8 modes oscillate at the very top" },
         { "CS", "Yamaha CS-80", "CS-80", "Individually tuned voices, clearly uneven",
           "Gentle 2-pole, resonance never takes over", "Short attacks, long decays", "Fast, reaches a growl",
           "Never self-oscillates" },
@@ -183,7 +183,11 @@ ResolvedFilter resolveFilter(int style, int mode)
     if (st == Style::OB && (mode == ModeLP2 || mode == ModeHP2 || mode == ModeBP2 || mode == ModeNotch))
         return { FilterCore::Svf, mode, false };
 
-    return { st == Style::MM ? FilterCore::Ladder : FilterCore::Ota, mode, false };
+    // Matrix-12: switch S1 takes the first section out in these modes.
+    const bool threeSections = st == Style::M12
+                               && (mode == ModeLP1 || mode == ModeLP3 || mode == ModeHP1 || mode == ModeHP2
+                                   || mode == ModeHP3 || mode == ModeNotch || mode == ModePhase);
+    return { st == Style::MM ? FilterCore::Ladder : FilterCore::Ota, mode, false, threeSections };
 }
 
 FilterModes filterModes(int style)
@@ -215,9 +219,11 @@ double filterResonance(int style, FilterCore core, double r)
     return d.kMax * (d.kPow == 1.0 ? r : std::pow(r, d.kPow));
 }
 
-double filterTune(int style, double k)
+double filterTune(int style, const ResolvedFilter& filter, double k)
 {
-    if (k <= 4.0)
+    const bool oscillates =
+        (filter.core == FilterCore::Ota || filter.core == FilterCore::Ladder) && !filter.threeSections;
+    if (!oscillates || k <= 4.0)
         return 1.0;
     const auto& d = filterStyle(style);
     const double delta = k - 4.0;
@@ -252,7 +258,8 @@ double filterMagnitude(int style, int mode, double fc, double r, double f)
     const auto& a = modeWeights(filter.mode);
     const C x2 = x * x;
     const C sum = a[0] + a[1] * x + a[2] * x2 + a[3] * x2 * x + a[4] * x2 * x2;
-    return std::abs((1.0 + filterStyle(style).c * q) * sum / (1.0 + q * x2 * x2));
+    const C loop = filter.threeSections ? x2 * x : x2 * x2;
+    return std::abs((1.0 + filterStyle(style).c * q) * sum / (1.0 + q * loop));
 }
 
 double highpassMagnitude(bool slope12, double fh, double r, double f)
