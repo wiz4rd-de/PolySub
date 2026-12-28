@@ -891,6 +891,32 @@ TEST_CASE("AC-E18.1 ring modulator")
     double top = 0;
     r.run(0.5, [&] { top = std::max(top, r.layer().effects.ringFrequency); });
     CHECK(top == Approx(400).epsilon(0.01));
+
+    // The bottom of the knob: the sound vanishes twice in every cycle of 5 s.
+    Rig slow;
+    slow.set("a.osc1.saw", 0).set("a.osc1.sine", 1).set("a.ring.on", 1).set("a.ring.depth", 1).pos("a.ring.speed", 0).start();
+    slow.on(84);
+    slow.run(9);
+    const size_t window = 480;
+    std::vector<double> nulls;
+    double lowest = 1, at = 0;
+    for (size_t i = 48000; i + window <= slow.left.size(); i += window)
+    {
+        const double level = rms(slow.left, i, i + window);
+        if (level < 0.005 && level < lowest)
+        {
+            lowest = level;
+            at = static_cast<double>(i) / slow.fs;
+        }
+        else if (level >= 0.005 && lowest < 1)
+        {
+            nulls.push_back(at);
+            lowest = 1;
+        }
+    }
+    REQUIRE(nulls.size() >= 3);
+    for (size_t i = 1; i < nulls.size(); ++i)
+        CHECK(nulls[i] - nulls[i - 1] == Approx(2.5).epsilon(0.01));
 }
 
 TEST_CASE("AC-E18.2 resonators")
