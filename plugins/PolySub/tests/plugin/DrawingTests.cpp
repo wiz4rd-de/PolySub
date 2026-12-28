@@ -60,7 +60,7 @@ TEST_CASE("AC-U9.1 the character chooser of each stage")
         { "J6", "Roland Juno-6/60", { "Perfectly stable DCO, sub locked to the oscillator", "4-pole, self-oscillates cleanly", "Soft slider law", "Musical range, short delay" }, "Self-oscillates near the top", "Drift none" },
         { "P5", "Sequential Prophet-5", { "Lively VCOs", "4-pole, thins the bass as resonance rises", "Very wide time range", "Slow to fast" }, "Self-oscillates from 70 %", "Drift \xc2\xb1" },
         { "OB", "Oberheim OB-Xa", { "Loosely tuned VCOs, wide and fat", "2-pole that gets louder with resonance, or 4-pole", "Punchy", "Slow to fast" }, "4-pole oscillates from 93 %", "Drift \xc2\xb1" },
-        { "M12", "Oberheim Matrix-12", { "Auto-tuned VCOs, nearly perfect pitch", "4-pole core with all 15 modes, clean", "Computed, with a straight attack", "Computed, very even" }, "Self-oscillates at the very top", "Drift \xc2\xb1" },
+        { "M12", "Oberheim Matrix-12", { "Auto-tuned VCOs, nearly perfect pitch", "4-pole core with all 15 modes, clean", "Computed, with a straight attack", "Computed, very even" }, "8 modes oscillate at the very top", "Drift \xc2\xb1" },
         { "CS", "Yamaha CS-80", { "Individually tuned voices, clearly uneven", "Gentle 2-pole, resonance never takes over", "Short attacks, long decays", "Fast, reaches a growl" }, "Never self-oscillates", "Drift \xc2\xb1" },
         { "MM", "Moog Memorymoog", { "Drifting VCOs, strong low end", "Ladder, saturates when driven", "Slow and heavy when you want it", "Reaches the audio range" }, "Self-oscillates from 80 %", "Drift \xc2\xb1" },
         { "P6", "Korg Polysix", { "Steady VCO, pulse can close completely", "Bright 4-pole, self-oscillates", "Even time range", "Very slow to fast, longest delay" }, "Self-oscillates from 89 %", "Drift \xc2\xb1" },
@@ -583,6 +583,32 @@ TEST_CASE("AC-U11.7 the list of filter modes")
     CHECK(view.note().isEmpty());
 }
 
+TEST_CASE("AC-U11.8 levels in the waveform drawing")
+{
+    Folders folders;
+    Instance instance;
+    Screen s(instance);
+    const std::array<const char*, 4> names { "a.osc1.saw", "a.osc1.pulse", "a.osc1.tri", "a.osc1.sine" };
+    const auto height = [&](int style, unsigned waveforms)
+    {
+        instance.set("a.osc1.style", style);
+        for (size_t w = 0; w < names.size(); ++w)
+            instance.set(names[w], (waveforms >> w) & 1u);
+        return static_cast<double>(graphs::oscillatorWave(s.session().values(), 0, 0, 400, 100).getBounds().getHeight());
+    };
+    const int m12 = static_cast<int>(Style::M12);
+    const double saw = height(m12, 1);
+    CHECK(height(m12, 2) / saw == Approx(0.52).margin(0.02));
+    CHECK(height(m12, 4) / saw == Approx(1.58).margin(0.03));
+    CHECK(height(m12, 4) == Approx(height(0, 4)).margin(0.5));
+    for (int style = 0; style < numStyles; ++style)
+        for (unsigned waveforms = 1; waveforms < 16; ++waveforms)
+        {
+            CAPTURE(style, waveforms);
+            CHECK(height(style, waveforms) <= 84.5);
+        }
+}
+
 TEST_CASE("AC-U3.4 the high-pass is a block of its own with every character")
 {
     Folders folders;
@@ -647,7 +673,7 @@ TEST_CASE("AC-U11.5 the modulation strip")
     CHECK(s.all<SourceChip>().size() == 10 + 17);
 }
 
-TEST_CASE("AC-U11.8 LFO waveforms that only push upwards")
+TEST_CASE("AC-U11.9 LFO waveforms that only push upwards")
 {
     Folders folders;
     Instance instance;

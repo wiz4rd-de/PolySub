@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 using namespace polysub;
 
@@ -218,19 +219,21 @@ float lfoZeroLine(int style, int kind, float height)
 
 juce::Path oscillatorWave(const PositionSource& v, int layer, int oscillator, float width, float height)
 {
-    std::vector<lp::OscField> on;
-    for (const auto w : { lp::OscSaw, lp::OscPulse, lp::OscTri, lp::OscSine })
-        if (v.on(layerParam(layer, lp::osc(oscillator, w))))
+    const auto& levels = oscStyle(v.choice(layerParam(layer, lp::osc(oscillator, lp::OscStyle)))).levels;
+    std::vector<std::pair<lp::OscField, float>> on;
+    for (const auto& w : { std::pair { lp::OscSaw, levels.saw }, { lp::OscPulse, levels.pulse }, { lp::OscTri, levels.tri }, { lp::OscSine, levels.sine } })
+        if (v.on(layerParam(layer, lp::osc(oscillator, w.first))))
             on.push_back(w);
     const double d = duty(v, layer, oscillator);
+    // The sound adds them up at the level of each (R-E4); the drawing is scaled so that it always fits.
+    const double most = static_cast<double>(levels.loudest()) * static_cast<double>(on.size());
     return wave(width, height,
                 [&](double u)
                 {
                     double sum = 0;
-                    for (const auto w : on)
-                        sum += oscillatorShape(w, fraction(2 * u), d);
-                    // The sound adds them up at full level (R-E4); the drawing is scaled so that it fits.
-                    return on.empty() ? 0.0 : sum / static_cast<double>(on.size());
+                    for (const auto& [w, level] : on)
+                        sum += static_cast<double>(level) * oscillatorShape(w, fraction(2 * u), d);
+                    return on.empty() ? 0.0 : sum / most;
                 });
 }
 

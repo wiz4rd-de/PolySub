@@ -5,6 +5,7 @@
 
 #include "Params.h"
 
+#include <algorithm>
 #include <array>
 #include <vector>
 
@@ -26,12 +27,20 @@ struct StyleTexts
 const StyleTexts& styleTexts(int style);
 
 // ---- Oscillator (R-E5) ----------------------------------------------------------------------------------
+/** Level of each waveform on its way to the mixer (R-E4); the sawtooth is the reference. */
+struct WaveLevels
+{
+    float saw = 1, pulse = 1, tri = 1, sine = 1;
+
+    float loudest() const { return std::max({ saw, pulse, tri, sine }); }
+};
 struct OscStyleData
 {
     double spread;   ///< cents, standard deviation
     double drift;    ///< +- cents
     double tauUs;    ///< high-frequency tracking error, microseconds
     double pwMax;
+    WaveLevels levels {};
 };
 const OscStyleData& oscStyle(int style);
 
@@ -80,6 +89,7 @@ struct ResolvedFilter
     FilterCore core;
     int mode;
     bool fallback; ///< the style does not offer the chosen mode
+    bool threeSections = false; ///< Core A runs without its first section
 };
 ResolvedFilter resolveFilter(int style, int mode);
 
@@ -93,9 +103,9 @@ FilterModes filterModes(int style);
 
 /** Core A: k(r). Core B: Q(r). Core C: K(r). */
 double filterResonance(int style, FilterCore core, double r);
-/** Correction of the self-oscillation pitch of Core A. */
-double filterTune(int style, double k);
-/** Mode weights a0..a4 of Core A, already scaled. */
+/** Correction of the self-oscillation pitch of Core A; 1 for the other cores and for three sections. */
+double filterTune(int style, const ResolvedFilter& filter, double k);
+/** Mode weights a0..a4 of Core A, already scaled: the input node and the sections that are in the circuit. */
 const std::array<double, 5>& modeWeights(int mode);
 
 /** Small-signal magnitude of the main filter at f (R-E9). */

@@ -66,6 +66,91 @@ TEST_CASE("AC-E8.1 high-pass responses, resonance and link")
     CHECK(r.voice().fc == Approx(4000).epsilon(0.001));
 }
 
+namespace
+{
+/** The modes in which the Matrix-12 takes its first section out of the circuit. */
+constexpr int shortModes[] = { ModeLP1, ModeLP3, ModeHP1, ModeHP2, ModeHP3, ModeNotch, ModePhase };
+bool isShort(int mode)
+{
+    return std::find(std::begin(shortModes), std::end(shortModes), mode) != std::end(shortModes);
+}
+} // namespace
+
+TEST_CASE("AC-E9.1 the Matrix-12 resonates with three sections in seven modes")
+{
+    const int m12 = static_cast<int>(Style::M12);
+    const auto rig = [m12](int mode, double reso)
+    {
+        auto r = std::make_unique<Rig>();
+        r->set("a.flt.style", m12).set("a.flt.mode", mode).set("a.flt.reso", reso).set("a.flt.cutoff", 1000);
+        r->set("a.flt.keyTrack", 0).start();
+        r->on(60);
+        return r;
+    };
+    // The formula of R-E9 written out, without the engine's tables: the tap polynomial over (1 + s)^3 + k.
+    using C = std::complex<double>;
+    const auto ideal = [](int mode, double reso, double f)
+    {
+        const double k = 4.06 * reso;
+        const C s(0, f / 1000), x = 1.0 / (1.0 + s);
+        C h = x;
+        switch (mode)
+        {
+            case ModeLP3: h = x * x * x; break;
+            case ModeHP1: h = s * x; break;
+            case ModeHP2: h = s * s * x * x; break;
+            case ModeHP3: h = s * s * s * x * x * x; break;
+            case ModeNotch: h = (1.0 + s * s) * x * x; break;
+            case ModePhase: h = std::pow((s - 1.0) * x, 3); break;
+            default: break;
+        }
+        return decibels((1 + 0.15 * k) * std::abs(h / (1.0 + k * x * x * x)));
+    };
+    for (const int mode : shortModes)
+        for (const double reso : { 0.5, 1.0 })
+        {
+            auto r = rig(mode, reso);
+            for (const double f : { 125.0, 500.0, 1000.0, 1400.0, 1732.0, 2500.0, 4000.0 })
+            {
+                CAPTURE(filterModeLabels()[static_cast<size_t>(mode)], reso, f);
+                CHECK(decibels(filterMagnitude(m12, mode, 1000, reso, f))
+                      == Approx(ideal(mode, reso, f)).margin(0.001));
+                const double found = decibels(measure(*r, f, false));
+                if (ideal(mode, reso, f) < -50)
+                    CHECK(found < -45);
+                else
+                    CHECK(found == Approx(ideal(mode, reso, f)).margin(0.5));
+            }
+        }
+
+    struct Peak
+    {
+        int mode;
+        double reso, height, place;
+    };
+    for (const auto& wanted :
+         { Peak { ModeLP1, 0.5, 0.7, 1150 }, Peak { ModeLP1, 1, 5.0, 1400 }, Peak { ModeHP1, 0.5, 2.4, 1300 },
+           Peak { ModeHP1, 1, 8.0, 1430 }, Peak { ModeHP2, 0.5, 0.5, 1390 }, Peak { ModeHP2, 1, 6.3, 1440 } })
+    {
+        auto r = rig(wanted.mode, wanted.reso);
+        double height = -100, place = 0;
+        for (double f = 700; f < 2300; f *= 1.03)
+            if (const double level = decibels(measure(*r, f, false)); level > height)
+            {
+                height = level;
+                place = f;
+            }
+        CAPTURE(wanted.mode, wanted.reso);
+        CHECK(height - decibels(1 + 0.15 * 4.06 * wanted.reso) == Approx(wanted.height).margin(0.5));
+        CHECK(place == Approx(wanted.place).epsilon(0.06));
+    }
+
+    // Every other mode and style keeps four sections.
+    for (int style = 0; style < numStyles; ++style)
+        for (int mode = 0; mode < numFilterModes; ++mode)
+            CHECK(resolveFilter(style, mode).threeSections == (style == m12 && isShort(mode)));
+}
+
 TEST_CASE("AC-E9.1 small-signal responses of every style and mode")
 {
     const int style = GENERATE(range(0, numStyles));
@@ -166,6 +251,46 @@ TEST_CASE("AC-E9.2 loud input at full resonance stays bounded")
         CAPTURE(style, mode);
         CHECK(allFinite(t.filter));
         CHECK(peak(t.filter) < 15);
+    }
+}
+
+TEST_CASE("AC-E9.2 three sections never oscillate and stay stable")
+{
+    for (const int mode : shortModes)
+    {
+        CAPTURE(filterModeLabels()[static_cast<size_t>(mode)]);
+        CHECK(whistle(static_cast<int>(Style::M12), mode, 1, 100).level < -70);
+        for (const double cutoff : { 20.0, 1000.0, 20000.0 })
+            for (const int os : { 2, 4 })
+            {
+                CAPTURE(cutoff, os);
+                Rig r(48000, os);
+                r.set("a.flt.style", static_cast<double>(Style::M12)).set("a.flt.mode", mode).set("a.flt.reso", 1);
+                r.set("a.flt.cutoff", cutoff).set("a.flt.keyTrack", 0).set("a.voice.variation", 100);
+                // on to the ends, 16 Hz and 30 kHz
+                r.set("a.flt.velAmt", cutoff < 100 ? -1 : (cutoff > 10000 ? 1 : 0));
+                r.set("a.osc2.level", 0).set("a.xmod.toFlt", 1).set("a.xmod.oscAmt", 1).start();
+                r.voice().resonanceDeviation = 3.464;
+                r.on(96);
+                std::uint32_t random = 1;
+                double amplitude = 3;
+                auto& t = r.injectInto(
+                    [&]
+                    {
+                        random = random * 1664525u + 1013904223u;
+                        return amplitude * (static_cast<double>(random) / 2147483648.0 - 1);
+                    });
+                r.run(0.3);
+                CHECK(peak(t.filter) < 40);
+                amplitude = 9;
+                r.run(0.3);
+                CHECK(allFinite(t.filter));
+                amplitude = 0;
+                r.run(1.0);
+                r.clearAudio();
+                r.run(0.1);
+                CHECK(decibels(peak(t.filter)) < -70);
+            }
     }
 }
 
@@ -331,6 +456,29 @@ TEST_CASE("AC-E9.5 a change of the filter core fades, other changes do not")
             CHECK(static_cast<double>(r.voice().last[ChLeft]) > 0.05);
             CHECK(largestStep(t.filter) < 1.5 * usual); // the state was kept
         }
+    }
+}
+
+TEST_CASE("AC-E9.5 the sections keep their state when the Matrix-12 switches the first one")
+{
+    for (const double reso : { 0.0, 0.8 })
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::M12)).set("a.flt.mode", ModeLP4).set("a.flt.reso", reso);
+        r.set("a.flt.cutoff", 800).start();
+        r.on(60);
+        r.run(0.5);
+        auto& t = r.tap();
+        r.run(0.1);
+        const double usual = largestStep(t.filter);
+        // Both modes take the output of the fourth section, so nothing may jump, at any moment of the cycle.
+        for (int i = 0; i < 40; ++i)
+        {
+            r.set("a.flt.mode", i % 2 == 0 ? ModeLP3 : ModeLP4);
+            r.run(0.0113);
+        }
+        CAPTURE(reso);
+        CHECK(largestStep(t.filter) < 2 * usual);
     }
 }
 

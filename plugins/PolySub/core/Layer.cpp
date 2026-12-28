@@ -247,6 +247,7 @@ void Layer::refreshDerived()
 
         const auto& data = oscStyle(style);
         kernel.dutyMin[o] = static_cast<float>(1.0 - data.pwMax);
+        kernel.levels[o] = data.levels;
         kernel.waves[o] = (on(lp::osc(o, lp::OscSaw)) ? WaveSaw : 0) | (on(lp::osc(o, lp::OscPulse)) ? WavePulse : 0)
                           | (on(lp::osc(o, lp::OscTri)) ? WaveTri : 0) | (on(lp::osc(o, lp::OscSine)) ? WaveSine : 0);
     }
@@ -1125,8 +1126,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
         v.resonance = resonance;
         out[ChRes] = static_cast<float>(activeFilter.core == FilterCore::Svf ? 1.0 / resonance : resonance);
 
-        const bool cascade = activeFilter.core == FilterCore::Ota || activeFilter.core == FilterCore::Ladder;
-        const double tune = cascade ? filterTune(activeStyle, resonance) : 1.0;
+        const double tune = filterTune(activeStyle, activeFilter, resonance);
         double forcedOctaves = 0;
         if (const auto* probe = probes[static_cast<size_t>(&v - voices.data())];
             probe != nullptr && probe->forceSource && toFilter)
@@ -1244,6 +1244,12 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
     if (!kernel.xmodOn)
         kernel.xmodPitch[0] = kernel.xmodPitch[1] = kernel.xmodWidth[0] = kernel.xmodWidth[1] = kernel.xmodFilter =
             false;
+    const auto& levels = kernel.levels[kernel.xmodSource];
+    const int waves = kernel.waves[kernel.xmodSource];
+    kernel.xmodPlain = kernel.xmodOn
+                       && (((waves & WaveSaw) != 0 && levels.saw != 1.0f) || ((waves & WavePulse) != 0 && levels.pulse != 1.0f)
+                           || ((waves & WaveTri) != 0 && levels.tri != 1.0f)
+                           || ((waves & WaveSine) != 0 && levels.sine != 1.0f));
 
     kernel.subOn = used(ChSub) || computeEverything;
     kernel.noiseOn = !noiseOff && (used(ChNoise) || computeEverything);
@@ -1270,6 +1276,7 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
 
     const auto& data = filterStyle(activeStyle);
     kernel.core = activeFilter.core;
+    kernel.threeSections = activeFilter.threeSections;
     kernel.vs = static_cast<float>(
         static_cast<Style>(activeStyle) == Style::OB && activeFilter.core == FilterCore::Svf ? 2.0 : data.vs);
     kernel.vf = static_cast<float>(data.vf);
@@ -1278,9 +1285,9 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
     const auto& weights = modeWeights(activeFilter.mode);
     for (size_t i = 0; i < weights.size(); ++i)
         kernel.weights[i] = static_cast<float>(weights[i]);
-    const double tune = activeFilter.core == FilterCore::Ota || activeFilter.core == FilterCore::Ladder
-                            ? filterTune(activeStyle, filterResonance(activeStyle, activeFilter.core, clamp01(value(lp::fltReso))))
-                            : 1.0;
+    const double tune =
+        filterTune(activeStyle, activeFilter,
+                   filterResonance(activeStyle, activeFilter.core, clamp01(value(lp::fltReso))));
     kernel.logFcMax =
         static_cast<float>(std::log2(std::min(std::min(0.45 * fo, fcHighest) * tune / fo, 0.47)));
 }
