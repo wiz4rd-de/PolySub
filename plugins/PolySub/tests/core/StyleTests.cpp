@@ -63,6 +63,7 @@ TEST_CASE("AC-D1.2 every law at the positions 0, 0.5 and 1")
     CHECK(value("a.dly.feedback", 1) == Approx(95));
     CHECK(value("p.volume", 0) == Approx(-24));
     CHECK(value("p.tempo", 1) == Approx(300));
+    CHECK(value("p.arp.rate", 0) == Approx(0.4));
     CHECK(value("p.arp.rate", 1) == Approx(50));
     CHECK(value("p.arp.gate", 0) == Approx(5));
 }

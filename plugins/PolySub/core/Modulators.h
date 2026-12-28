@@ -223,7 +223,7 @@ private:
                     held = std::clamp(sampled, -1.0, 1.0);
                 w = held;
                 break;
-            default: w = lfoShape(s.wave, phase, s.peak); break;
+            default: w = lfoShapeSmoothed(s.wave, phase, hz * dt, s.peak); break;
         }
         if (s.lag)
         {
