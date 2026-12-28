@@ -203,3 +203,9 @@ the simplest behaviour that fits the spec where the spec leaves room.
 118. **Sawtooth and pulse together with the OB style** (R-E5): the original switches between the two. PolySub adds them as in every style, with the pulse at its lower level.
 119. **Noise colour stays a setting of its own** (R-E6): neither the OB style nor All styles switches it to pink, so stored sounds keep their colour and choosing a character does not change a control the player has set. `OB Pure` has no noise, so its recipe stays as it is.
 120. **`Three makers`** (Appendix A) keeps its recipe: its third oscillator is an OB pulse, so the preset is about 1 dB quieter. `OB Pure` has sawtooths only and `Juno into OB` takes just the filter of the OB, so both sound the same as before.
+
+## Mono output of the Polysix effects
+
+121. **Mono holds for the whole slot** (R-E18): the dry part of Mix is the mono sum too, so left and right are the same at every setting of Mix, also when the voices are spread in stereo. With Mix at 0 the slot is then still a mono sum; a player who wants the input unchanged sets the slot to Off or the output to Stereo.
+122. **No make-up gain for the ensemble** (R-E18): in mono each side is about 2 dB quieter than in stereo, because there one line stands out on each side. The sum of both sides stays as it was, and so does everything that is played on a mono system.
+123. **All styles leaves the switch alone** (R-E18): P6 still starts in stereo, and the switch keeps what the player has set, like the direction of J6 Chorus I+II.

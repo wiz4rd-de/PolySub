@@ -829,6 +829,10 @@ for the host; the default is shown as the interface shows it.
 | 820 | `a.fx1.j6Motion` | Effect 1 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
 | 821 | `a.fx2.j6Motion` | Effect 2 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
 | 822 | `a.hpf.j6Step` | Juno high-pass | CHOICE(0, 1, 2, 3) | 0 | 0.000000 | yes | Filter |
-| 823 | `b.fx1.j6Motion` | Effect 1 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
-| 824 | `b.fx2.j6Motion` | Effect 2 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
-| 825 | `b.hpf.j6Step` | Juno high-pass | CHOICE(0, 1, 2, 3) | 0 | 0.000000 | yes | Filter |
+| 823 | `a.fx1.p6Output` | Effect 1 Polysix output | CHOICE(Stereo, Mono) | Stereo | 0.000000 | yes | Effects |
+| 824 | `a.fx2.p6Output` | Effect 2 Polysix output | CHOICE(Stereo, Mono) | Stereo | 0.000000 | yes | Effects |
+| 825 | `b.fx1.j6Motion` | Effect 1 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
+| 826 | `b.fx2.j6Motion` | Effect 2 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
+| 827 | `b.hpf.j6Step` | Juno high-pass | CHOICE(0, 1, 2, 3) | 0 | 0.000000 | yes | Filter |
+| 828 | `b.fx1.p6Output` | Effect 1 Polysix output | CHOICE(Stereo, Mono) | Stereo | 0.000000 | yes | Effects |
+| 829 | `b.fx2.p6Output` | Effect 2 Polysix output | CHOICE(Stereo, Mono) | Stereo | 0.000000 | yes | Effects |
