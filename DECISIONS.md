@@ -83,3 +83,8 @@ the simplest behaviour that fits the spec where the spec leaves room.
 52. **Band limit in front of the four-pole filters** (R-E9): most of their aliasing came from the part of the oscillator signal between 20 kHz and half the internal rate, which the saturation mixes down into the hearing range. Removing it first brings more than doubling the internal rate again (typically 28 dB instead of 7 dB for notes 84 and 96), for about one percentage point of load at 32 voices. The two-pole filters of CS, PS and OB alias far less and stay without it.
 53. **Peak of a bright sawtooth** (R-E2): without the part above 20 kHz the corner of the waveform overshoots, so that a single note with an open filter peaks up to 1.4 dB higher than before. RMS and the peaks of the factory presets stay the same. AC-E2.1 therefore checks the RMS as well, and its peak moved from −18.9 to −18.2 dBFS.
 54. **Not covered by the band limit:** the aliasing of a self-oscillating filter comes from its own loop. Below 4 kHz it is at least 64 dB down; higher it can be stronger at 2×.
+
+## LFO
+
+55. **Fade-in after the LFO delay** (R-E12): the manuals give the silent part only, so the fade-ins of J8 (as long as the silence), J6 (half of it) and P6 (0.15 s) are estimates from the delay circuits. For the Juno-60 the schematic notes the ramp behind it: 2 s to the threshold, 3 s to the end. In P6 the fade-in is never longer than the silence, so that turning the delay up from 0 does not jump.
+56. **Meaning of the delay time in the value text** (R-U4): "silent" or "to full" behind the time, because the same number stands for different things in different styles.

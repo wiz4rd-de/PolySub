@@ -25,6 +25,8 @@ double curveValue(const ParamInfo& info, double position, const PositionSource& 
     return info.b * curvePow(position, all.choice(info.curveParam));
 }
 
+bool isLfoDelay(int index) { return paramInfo(index).unit == Unit::StyleTime && localOf(index) >= lp::lfo(0, lp::LfoStyle); }
+
 /** Kind of the time or rate behind a Position parameter. */
 double positionValue(int index, double x, const PositionSource& all)
 {
@@ -53,6 +55,15 @@ int effectType(int index, const PositionSource& all)
     const int local = localOf(index);
     const int k = local >= lp::fx(1, lp::FxType) ? 1 : 0;
     return all.choice(layerParam(layerOf(index), lp::fx(k, lp::FxType)));
+}
+
+/** The delay of an LFO with what its time means: the silence before the fade-in, or the way to full depth. */
+std::string lfoDelayText(int style, double seconds)
+{
+    const auto text = timeText(seconds);
+    if (text.find_first_of("123456789") == std::string::npos)
+        return text;
+    return text + (lfoDelayIsSilence(style) ? " silent" : " to full");
 }
 
 std::string percent(double fraction, bool isSigned)
@@ -154,7 +165,11 @@ std::string valueText(int index, double x, const PositionSource& all)
         case Unit::StepsPerSecond: return number3(v) + " steps/s";
         case Unit::NoteName: return noteText(static_cast<int>(v));
         case Unit::Volt: return percent(v, true);
-        case Unit::StyleTime: return timeText(positionValue(index, x, all));
+        case Unit::StyleTime:
+        {
+            const double s = positionValue(index, x, all);
+            return isLfoDelay(index) ? lfoDelayText(all.choice(info.styleParam), s) : timeText(s);
+        }
         case Unit::StyleRate: return frequencyText(positionValue(index, x, all));
         case Unit::FxSpeed:
         {
@@ -230,6 +245,14 @@ std::optional<double> seconds(const Typed& t, bool showsMs)
     if (t.unit.empty() || isOneOf(t.unit, { "s", "sec" }))
         return t.number;
     return {};
+}
+/** Without the words of lfoDelayText. */
+Typed withoutMeaning(Typed t)
+{
+    for (const std::string_view words : { "silent", "tofull" })
+        if (t.unit.ends_with(words))
+            t.unit.erase(t.unit.size() - words.size());
+    return t;
 }
 std::optional<double> hertz(const Typed& t, bool showsKilo)
 {
@@ -353,7 +376,7 @@ std::optional<double> parseValue(int index, std::string_view text, const Positio
         case Unit::Bpm: v = plainNumber(*typed, { "bpm" }); break;
         case Unit::StepsPerSecond: v = plainNumber(*typed, { "steps/s", "hz" }); break;
         case Unit::StyleTime:
-            if (const auto s = seconds(*typed, shows(" ms")))
+            if (const auto s = seconds(isLfoDelay(index) ? withoutMeaning(*typed) : *typed, shown.find(" ms") != std::string::npos))
                 return positionFromValue(index, *s, all);
             return {};
         case Unit::StyleRate:

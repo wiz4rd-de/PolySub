@@ -141,6 +141,7 @@ private:
 
 struct LfoSettings
 {
+    int style = 0;
     int wave = 0;
     bool lag = false;
     double delaySeconds = 0;
@@ -196,12 +197,7 @@ struct Lfo
         updateGain(s);
     }
 
-    void updateGain(const LfoSettings& s)
-    {
-        gain = s.delaySeconds <= 0 || delayTime < 0
-                   ? 1.0
-                   : std::clamp((delayTime / s.delaySeconds - 0.25) / 0.75, 0.0, 1.0);
-    }
+    void updateGain(const LfoSettings& s) { gain = lfoDelayGain(s.style, s.delaySeconds, delayTime); }
 
 private:
     void refresh(double dt, double hz, const LfoSettings& s, double sampled)

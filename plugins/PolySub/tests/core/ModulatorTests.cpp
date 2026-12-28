@@ -390,19 +390,23 @@ TEST_CASE("AC-E11.6 a style change keeps the level and uses the new times")
 
 // ================================ LFOs ================================
 
+/** Table of R-E12; the silent part and the fade-in are fractions of the delay time, the fade-in of P6 takes 0.15 s. */
+struct LfoRange
+{
+    double low, high, delay, silent = 0.25, fade = 0.75;
+    double silence(double td) const { return silent * td; }
+    double fadeIn(double td) const { return fade > 0 ? fade * td : std::min(0.15, td); }
+};
+static constexpr LfoRange lfoTable[numStyles] = { { 0.03362, 30, 4, 1, 1 }, { 0.3, 20, 2, 1, 0.5 }, { 0.04, 20, 5 },
+                                                  { 0.1, 20, 5 },           { 0.05, 40, 5 },        { 0.7, 60, 5 },
+                                                  { 0.1, 100, 5 },          { 0.033, 50, 8, 1, 0 }, { 0.1, 100, 5 } };
+
 TEST_CASE("AC-E12.1 rate and delay of every LFO style")
 {
-    struct Range
-    {
-        double low, high, delay;
-    };
-    static constexpr Range table[numStyles] = { { 0.03362, 30, 4 }, { 0.3, 20, 2 }, { 0.04, 20, 5 },
-                                                { 0.1, 20, 5 },     { 0.05, 40, 5 }, { 0.7, 60, 5 },
-                                                { 0.1, 100, 5 },    { 0.033, 50, 8 }, { 0.1, 100, 5 } };
     for (int style = 0; style < numStyles; ++style)
     {
         CAPTURE(styleLabels()[static_cast<size_t>(style)]);
-        const auto& row = table[style];
+        const auto& row = lfoTable[style];
         CHECK(lfoDelaySeconds(style, 1) == Approx(row.delay));
         for (const double x : { 0.0, 0.5, 1.0 })
         {
@@ -422,10 +426,10 @@ TEST_CASE("AC-E12.1 rate and delay of every LFO style")
         CHECK(r.layer().layerLfo[0].gain == 1);
         r.on(60);
         const double td = row.delay * 0.25;
-        r.run(1.1 * td,
+        r.run(1.1 * (row.silence(td) + row.fadeIn(td)),
               [&]
               {
-                  const double ideal = std::clamp((r.time / td - 0.25) / 0.75, 0.0, 1.0);
+                  const double ideal = std::clamp((r.time - row.silence(td)) / row.fadeIn(td), 0.0, 1.0);
                   if (std::abs(r.layer().layerLfo[0].gain - ideal) > 0.005)
                       FAIL_CHECK("gain " << r.layer().layerLfo[0].gain << " instead of " << ideal);
               });
@@ -581,6 +585,40 @@ TEST_CASE("AC-E12.5 vibrato from the wheel rises linearly")
                   FAIL_CHECK("depth " << depth << " instead of " << ideal);
           });
     CHECK(cents(r.voice().frequency[1], 440 * std::exp2(-9 / 12.0)) == Approx(0).margin(0.01));
+}
+
+TEST_CASE("AC-E12.6 the longest LFO delay is heard as silence and fade-in")
+{
+    for (int style = 0; style < numStyles; ++style)
+    {
+        CAPTURE(styleLabels()[static_cast<size_t>(style)]);
+        const auto& row = lfoTable[style];
+        const double silence = row.silence(row.delay), fade = row.fadeIn(row.delay);
+        Rig r;
+        r.set("a.lfo1.style", style).pos("a.lfo1.delay", 1).pos("a.lfo1.rate", lfoRatePosition(style, 10));
+        r.set("a.lfo1.wave", 4).pos("a.amp.lfoDepth", 1).set("a.amp.envMode", 1).start();
+        r.on(96);
+        r.run(silence + fade + 0.5);
+        // The square swings the level between (1 - g)/2 and (1 + g)/2, so the contrast within one cycle is g.
+        const auto block = static_cast<size_t>(0.01 * r.fs);
+        std::vector<double> level;
+        for (size_t at = 0; at + block <= r.left.size(); at += block)
+            level.push_back(rms(r.left, at, at + block));
+        double begins = -1, full = -1;
+        for (size_t i = 5; i + 10 <= level.size(); ++i) // the first blocks hold the attack of the gate
+        {
+            const auto first = level.begin() + static_cast<std::ptrdiff_t>(i);
+            const auto [low, high] = std::minmax_element(first, first + 10);
+            const double g = (*high - *low) / (*high + *low);
+            const double time = 0.01 * static_cast<double>(i + 5);
+            if (begins < 0 && g > 0.03)
+                begins = time;
+            if (full < 0 && g > 0.97)
+                full = time;
+        }
+        CHECK(begins == Approx(silence + 0.03 * fade).margin(0.1));
+        CHECK(full == Approx(silence + 0.97 * fade).margin(0.1));
+    }
 }
 
 // ================================ Ramps, tracking, lag ================================

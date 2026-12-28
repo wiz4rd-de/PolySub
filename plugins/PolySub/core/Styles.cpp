@@ -55,6 +55,18 @@ const RateLaw rateLaws[numStyles] = { { 30.0 * std::pow(2.0, -9.8), 30 }, { 0.3,
                                       { 0.1, 100 },                       { 0.033, 50 }, { 0.1, 100 } };
 constexpr double lfoDelayMax[numStyles] = { 4, 2, 5, 5, 5, 5, 5, 8, 5 };
 
+/** Course of the LFO delay as fractions of the set time. */
+struct DelayLaw
+{
+    double silent, fade;
+    double longestFade; ///< in seconds
+};
+constexpr DelayLaw untilFull = { 0.25, 0.75, 1.0e9 };
+// The set time is the silent part in J8, J6 and P6. The fade-ins are estimates from the circuits: a ramp at constant
+// speed that opens the LFO after its zero crossing (J8, J6), and a small capacitor behind a comparator (P6).
+constexpr DelayLaw lfoDelayLaws[numStyles] = { { 1, 1, 1.0e9 }, { 1, 0.5, 1.0e9 }, untilFull, untilFull,        untilFull,
+                                               untilFull,       untilFull,         { 1, 1, 0.15 }, untilFull };
+
 constexpr std::array<double, 5> scaled(double s, double a0, double a1, double a2, double a3, double a4)
 {
     return { s * a0, s * a1, s * a2, s * a3, s * a4 };
@@ -260,6 +272,16 @@ double lfoRateHz(int style, double x) { return expLaw(rateLaws[style].a, rateLaw
 double lfoRatePosition(int style, double hz) { return unit(expPos(rateLaws[style].a, rateLaws[style].b, hz)); }
 double lfoDelaySeconds(int style, double x) { return lfoDelayMax[style] * unit(x) * unit(x); }
 double lfoDelayPosition(int style, double s) { return unit(std::sqrt(std::max(0.0, s) / lfoDelayMax[style])); }
+bool lfoDelayIsSilence(int style) { return lfoDelayLaws[style].silent >= 1.0; }
+
+double lfoDelayGain(int style, double delaySeconds, double t)
+{
+    if (delaySeconds <= 0 || t < 0)
+        return 1.0;
+    const auto& law = lfoDelayLaws[style];
+    const double fade = std::min(law.fade, law.longestFade / delaySeconds);
+    return std::clamp((t / delaySeconds - law.silent) / fade, 0.0, 1.0);
+}
 
 double lfoShape(int wave, double phase)
 {

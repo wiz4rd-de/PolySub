@@ -848,14 +848,14 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
 
   | Style | Rate f0(x) | Delay Td(x) | Source of the choice |
   | --- | --- | --- | --- |
-  | J8 | `30·2^(−9.8·(1 − x))` Hz (0.034–30 Hz) | `POW(2; 0, 4)` s | SM: 30 Hz at the top, 9.8 octaves; delay 4 s at the top. Delay law D. (The owner's manual p.30 gives 0.05–40 Hz; the calibration value is used) |
-  | J6 | `EXP(0.3, 20)` Hz | `POW(2; 0, 2)` s | OM Juno-60: 0.3–20 Hz, delay 0–2 s. Laws from the owner's VJN6 |
+  | J8 | `30·2^(−9.8·(1 − x))` Hz (0.034–30 Hz) | `POW(2; 0, 4)` s | SM: 30 Hz at the top, 9.8 octaves; delay 4 s at the top until the LFO begins to be heard (p.29, item 21). Delay law D. (The owner's manual p.30 gives 0.05–40 Hz; the calibration value is used) |
+  | J6 | `EXP(0.3, 20)` Hz | `POW(2; 0, 2)` s | OM Juno-60: 0.3–20 Hz, delay 0–2 s; SM Juno-60 p.24, item 7-4: 2 s until the LFO begins to reappear. Laws from the owner's VJN6 |
   | P5 | `EXP(0.04, 20)` Hz | `POW(2; 0, 5)` s | OM: 0.04–20 Hz. The reference has no delay; range D |
   | OB | `EXP(0.1, 20)` Hz | `POW(2; 0, 5)` s | OM: 0.1–20 Hz. Delay D |
   | M12 | `EXP(0.05, 40)` Hz | `POW(2; 0, 5)` s | D (the manual gives steps 0–63, no frequencies; uncertain) |
   | CS | `EXP(0.7, 60)` Hz | `POW(2; 0, 5)` s | OM p.53: sub-oscillator 0.7–60 Hz. Delay D |
   | MM | `EXP(0.1, 100)` Hz | `POW(2; 0, 5)` s | OM: 0.1–100 Hz. Delay D |
-  | P6 | `EXP(0.033, 50)` Hz | `POW(2; 0, 8)` s | OM Polysix: modulation generator range and delay up to about 8 s |
+  | P6 | `EXP(0.033, 50)` Hz | `POW(2; 0, 8)` s | OM Polysix: modulation generator range and delay up to about 8 s; SM Polysix, MG adjustment: the waveform appears 8 to 12 s after the key |
   | PS | `EXP(0.1, 100)` Hz | `POW(2; 0, 5)` s | OM PS-3300: MG-1 reaches the audio range, MG-2 0.3–10 Hz. Range and delay D |
 
   `f = f0 · 2^(4·matrix)`, clamped to 0.01…200 Hz. In Layer scope, matrix contributions to the rate and the sampled source of the Sample waveform take voice sources from the voice of the layer that started last (0 before the first note). With `lfo.sync` on, the LFO runs one cycle per note value of `lfo.div` at the current tempo (R-A2), and style and matrix do not affect the rate. A style change while notes sound changes rate and delay time at the next control step; the phase continues.
@@ -863,7 +863,16 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
 - **Lag** (`lfo.lag`): the waveform passes a one-pole low-pass with τ = 0.1/f.
 - **Scope:** Voice: every voice has its own phase and delay; at `prepare` the phase of voice j is j/16. Layer: one phase and one delay for all voices of the layer; phase 0 at `prepare`; it runs whether or not voices sound.
 - **Retrigger:** Off: the phase runs freely. Single: the phase is set to `lfo.phase` when a note starts while no other key of the layer is held (Layer scope) or when a note starts on a free voice (Voice scope). Multi: at every note start of the layer or the voice.
-- **Delay:** `g = clamp((t/Td − 0.25)/0.75, 0, 1)`, Td from the table above, t the time since the last delay start; g = 1 for Td = 0 and, in either scope, before the first delay start. A delay start is a note start under the Single condition above, whatever `lfo.retrig` says (OM Juno-60, Jupiter-8, Polysix: delay restarts with the first key).
+- **Delay:** `g = clamp((t − Ts)/Tf, 0, 1)`, t the time since the last delay start, Ts the silent part and Tf the fade-in, both from Td of the table above; g = 1 for Td = 0 and, in either scope, before the first delay start.
+
+  | Style | Silent Ts | Fade-in Tf | Td means | Source of the choice |
+  | --- | --- | --- | --- | --- |
+  | J8 | Td | Td | the silent part | Ts: SM p.29, item 21. Tf estimate from the circuit (SM p.11): a ramp at nearly constant speed starts at about −14 V, opens the LFO from +0.6 V on and ends at about +13 V |
+  | J6 | Td | 0.5·Td | the silent part | Ts: SM Juno-60 p.24, item 7-4, fig. 31. Tf estimate from the waveform noted in the schematic (SM p.5, TP20): −12 V to +1 V in 2 s, +7 V after 3 s. The same ramp gives both parts, so their ratio stays at shorter times (derived) |
+  | P6 | Td | min(0.15 s, Td) | the silent part | Ts: SM Polysix, MG adjustment. Tf estimate from the circuit (SM, KLM-367): a comparator ends the silence, then 2.2 µF charge through 22 kΩ (τ = 48 ms, taken three times), whatever the delay time is |
+  | others | 0.25·Td | 0.75·Td | the time until full depth | D |
+
+  The value text says which of the two is shown (R-U4). A delay start is a note start under the Single condition above, whatever `lfo.retrig` says (OM Juno-60, Jupiter-8, Polysix: delay restarts with the first key).
 - **Output:** `lfo_n = wave · g · clamp(lfo.amp + matrix, 0, 1)`.
 - **Vibrato LFO:** one per layer, free-running, rate `vib.rate`, waveforms Sine, Triangle, Square and Random as above; its value is `vib`. Depth in cents: `vibCents = c(vib.depth) + rise·( c(vib.wheel)·wheel + c(vib.press)·pressure )`, c the depth law with `vib.curve` and full scale 1200 cents (R-M3). `rise` runs linearly from 0 to 1 in `vib.rise` from the moment wheel or pressure leaves 0, and returns to 0 when both are 0 (OM Jupiter-8: LFO modulation with rise time; OM OB-Xa: performance LFO on the lever; OM Matrix-12: vibrato LFO; OM CS-80: after-touch to the sub-oscillator depth).
 
@@ -1075,7 +1084,7 @@ The 47 destinations of the Matrix-12 (OM p.143–146) are all present; Pitch, Su
 
 **R-U3 Styles never change the set of controls.** (The entries of the filter mode list do depend on the style, §5.3.) No control appears, disappears or moves when a style or a filter mode changes, and no position changes. Controls without effect are dimmed and stay operable (§5.3). The only controls that come and go with a setting are the header knobs Split and A/B (§5.1). Routing (§5.3) swaps the waveform drawings of the oscillator columns for the routing switches at the player's request; it depends on no parameter.
 
-**R-U4 Value display.** The status line shows the value in engine units, computed with the current style and curve: times in ms below 1 s and in s above, with three significant digits; frequencies in Hz below 1 kHz and kHz above; depths in cents below 100 cents and in semitones above; ratios in %. The Speed of an effect slot is shown and entered as the modulation rate in Hz that it gives with the chosen effect (for P6 Ensemble the slow rate); with the slot Off it is shown in %.
+**R-U4 Value display.** The status line shows the value in engine units, computed with the current style and curve: times in ms below 1 s and in s above, with three significant digits; frequencies in Hz below 1 kHz and kHz above; depths in cents below 100 cents and in semitones above; ratios in %. The delay of an LFO is followed by what the time means in the current style (R-E12): "2.00 s silent" or "5.00 s to full"; the words can be left out when typing. The Speed of an effect slot is shown and entered as the modulation rate in Hz that it gives with the chosen effect (for P6 Ensemble the slow rate); with the slot Off it is shown in %.
 
 **R-U5 Host and engine feedback.** Controls follow parameter changes from the host, MIDI controllers, undo and preset loads within 50 ms. Meters, the playing step, pressed keys and assign-mode rings are refreshed at most 30 times per second from a lock-free snapshot; no drawing code runs on the audio thread. With the Animations setting off, pulsing and fades are replaced by static states and the refresh rate of meters drops to 10 per second.
 
@@ -1313,11 +1322,12 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E11.4 | Given `trig` Single in Solo with legato playing, then the envelope does not restart; Multi restarts; LFO 1 with `gated` on restarts at each wrap of LFO 1 only while the key is held |
 | AC-E11.5 | Given `env.init` 0.3 and `env.amp` 0.8, then the output starts at −0.24, peaks at 0.8 and returns to −0.24; `env.keyFollow` 1 at note 96 halves the times; `env.delay` 0.5 s delays the attack by 0.5 s |
 | AC-E11.6 | Given a note in its decay, when its envelope's style changes, then the level is continuous and the remaining decay uses the new style's time for the unchanged position |
-| AC-E12.1 | Given each LFO style and rate positions 0, 0.5 and 1, then the frequency is within 1 % of the table; the delay time at position 1 is the table's value and the gain follows the delay law |
+| AC-E12.1 | Given each LFO style and rate positions 0, 0.5 and 1, then the frequency is within 1 % of the table; the delay time at position 1 is the table's value and the gain follows the delay law of the style |
 | AC-E12.2 | Given each waveform, then its shape matches R-E12 (maximum error 0.02 at control-step resolution); Random changes only at wraps; Sample holds the sampled source value; `lag` smooths with τ = 0.1/f within 10 % |
 | AC-E12.3 | Given scope Voice and Layer and retrigger Off, Single and Multi, then phases follow R-E12 (two voices started 100 ms apart share the phase in Layer scope and differ in Voice scope with Multi) |
 | AC-E12.4 | Given `lfo.sync` on at 120 BPM and 1/4, then the rate is 2 Hz for every style; with the host transport running and Retrigger Off the phase is 0 at every quarter-note position; with Retrigger Multi it is `lfo.phase` at each note start |
 | AC-E12.5 | Given `vib.wheel` at depth 100 cents, the wheel at 1 and `vib.rise` 1 s, then the vibrato depth rises linearly to ±100 cents in 1 s; with `osc2.lfoSw` off Oscillator 2 has none |
+| AC-E12.6 | Given each LFO style with the delay at maximum and a note whose level follows the LFO, then the sound is steady for 4 s (J8), 2 s (J6), 8 s (P6) and a quarter of the delay time (others) after the key, and its modulation reaches full depth after 8 s, 3 s, 8.15 s and the whole delay time (3 % and 97 % of the depth within 0.1 s) |
 | AC-E13.1 | Given a ramp of 1 s, then its value is 0.5 after 0.5 s and 1 from 1 s on; Single does not restart it on a legato note |
 | AC-E13.2 | Given tracking points 0, 1, 0, 1, 0 and a source sweeping its range, then the output is the triangle pattern through those points; for a bipolar source the centre maps to p3; an envelope at level 0.5 maps to p3 |
 | AC-E13.3 | Given the lag with a step input and T_L = 1 s, then Linear reaches the target after 1 s on a straight line, Exponential has covered 63 % after 0.33 s, Equal time reaches it after 1 s for a small and a large step |
