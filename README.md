@@ -43,7 +43,8 @@ Presets and projects from 1.0.0 load unchanged.
 
 A workflow configures, builds and runs all tests. The single steps are `cmake --preset linux-release`,
 `cmake --build --preset linux-release` and `ctest --preset linux-release`; for one criterion of the spec
-`ctest --preset linux-release -R AC-U10.1`. Requirements for each system are in the
+`ctest --preset linux-release -R AC-U10.1`. AC-N1.5 fails when a change makes the aliasing worse; after an improvement
+`PolySubCoreTests "[write-alias-baseline]"` stores the new values. Requirements for each system are in the
 [template section](#nativ-ubuntu-2404) below.
 
 The results are in `build/<preset>/plugins/PolySub/PolySub_artefacts/Release/`:
