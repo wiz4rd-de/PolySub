@@ -822,7 +822,7 @@ for the host; the default is shown as the interface shows it.
 | 813 | `p.arp.range` | Arpeggiator octaves | INT(1, 4) | 1 | 0.000000 | yes | Play |
 | 814 | `p.arp.sync` | Arpeggiator sync | SW | On | 1.000000 | yes | Play |
 | 815 | `p.arp.div` | Arpeggiator note value | CHOICE(8/1, 4/1, 2/1, 1/1, 1/2., 1/2, 1/2T, 1/4., 1/4, 1/4T, 1/8., 1/8, 1/8T, 1/16., 1/16, 1/16T, 1/32) | 1/16 | 0.875000 | yes | Play |
-| 816 | `p.arp.rate` | Arpeggiator speed | EXP(1.00, 50.0) | 8.00 steps/s | 0.531551 | no | Play |
+| 816 | `p.arp.rate` | Arpeggiator speed | EXP(0.40, 50.0) | 8.00 steps/s | 0.620451 | no | Play |
 | 817 | `p.arp.gate` | Arpeggiator gate | LIN(5.00, 100) | 50.0 % | 0.473684 | no | Play |
 | 818 | `p.arp.latch` | Arpeggiator latch | SW | Off | 0.000000 | yes | Play |
 | 819 | `p.arp.target` | Arpeggiator plays layer | CHOICE(A, B, Both) | Both | 1.000000 | yes | Play |

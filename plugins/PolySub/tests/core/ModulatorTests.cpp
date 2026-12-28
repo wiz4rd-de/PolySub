@@ -491,7 +491,7 @@ struct LfoRange
 };
 static constexpr LfoRange lfoTable[numStyles] = { { 0.03362, 30, 4, 1, 1 }, { 0.3, 20, 2, 1, 0.5 }, { 0.04, 20, 5 },
                                                   { 0.1, 20, 5 },           { 1.0 / 30, 25, 5 },    { 0.7, 60, 5 },
-                                                  { 0.1, 100, 5 },          { 0.033, 50, 8, 1, 0 }, { 0.1, 100, 5 } };
+                                                  { 0.1, 100, 5 },          { 0.033, 50, 8, 1, 0 }, { 0.1, 200, 5 } };
 
 /** Top of the sawtooths and the square that start at 0 (P5, OB, MM); 0: they swing between -1 and +1. */
 static constexpr double highestOfRising[numStyles] = { 0, 0, 2, 1, 0, 0, 2, 0, 0 };
@@ -549,7 +549,12 @@ TEST_CASE("AC-E12.2 waveforms, random values, sampling and lag")
                                                 std::sin(2 * std::numbers::pi * p), 2 * p - 1, 1 - 2 * p,
                                                 p < 0.5 ? 1.0 : -1.0 };
                       const double expected = highest > 0 ? highest * (ideal[wave] + 1) / 2 : ideal[wave];
-                      if (std::abs(l.wave - expected) > 0.02)
+                      // A jump is spread over the control step on each side of it.
+                      const double cycles = 2 * r.dt() * (1 + 1e-6);
+                      const auto isNear = [&](double at) { return std::abs(p - at - std::round(p - at)) < cycles; };
+                      const bool jumps = wave >= 2 && (isNear(0) || (wave == 4 && isNear(0.5)));
+                      const double top = highest > 0 ? highest : 1, bottom = highest > 0 ? 0 : -1;
+                      if (jumps ? l.wave < bottom || l.wave > top : std::abs(l.wave - expected) > 0.02)
                           FAIL_CHECK("style " << style << " wave " << wave << " at " << p);
                   });
         }
@@ -587,6 +592,60 @@ TEST_CASE("AC-E12.2 waveforms, random values, sampling and lag")
     const double from = r.layer().layerLfo[0].wave;
     const double t = secondsUntil(r, 1 / f, [&] { return 1 - r.layer().layerLfo[0].wave < (1 - from) * std::exp(-1.0); });
     CHECK(t == Approx(0.1 / f).epsilon(0.1));
+}
+
+TEST_CASE("AC-E12.8 fast LFOs are in tune and alias little")
+{
+    constexpr int ps = static_cast<int>(Style::PS);
+    for (const double fs : { 44100.0, 48000.0 })
+        for (const double rate : { 97.3, 143.9, 191.3, 199.3, 200.0 })
+            for (int wave = 0; wave < 5; ++wave)
+            {
+                CAPTURE(fs, rate, wave);
+                Rig r(fs);
+                r.set("a.lfo1.style", ps).set("a.lfo1.wave", wave).pos("a.lfo1.rate", lfoRatePosition(ps, rate));
+                r.set("a.osc1.saw", 0).set("a.osc1.sine", 1).set("a.flt.cutoff", 20000).set("a.flt.reso", 0);
+                r.pos("a.osc.lfoDepth", 0.4).start(); // 77 cents
+                r.on(88);
+                r.tap();
+                r.run(0.2);
+                r.clearAudio();
+
+                // The LFO as the kernel sees it: straight lines from control step to control step
+                std::vector<float> lfo;
+                const auto& l = r.layer().layerLfo[0];
+                const double begin = r.time, phase = l.phase;
+                double before = r.source(SrcLfo1);
+                int wraps = 0;
+                r.run(1.6,
+                      [&]
+                      {
+                          const double now = r.source(SrcLfo1);
+                          for (int i = 1; i <= 16; ++i)
+                              lfo.push_back(static_cast<float>(before + (now - before) * i / 16.0));
+                          before = now;
+                          wraps += l.wrapped ? 1 : 0;
+                      });
+                CHECK((wraps + l.phase - phase) / (r.time - begin) == Approx(rate).epsilon(0.001));
+                CHECK(aliasLevel(lfo, rate, fs, 20000, 0) < (wave < 2 ? -40 : -30));
+
+                // The sound: a carrier near note 88 with side lines at whole multiples of the rate
+                const auto sound = decimate(r.tap().osc[0], 2);
+                const auto lines = spectrum(sound, 1000, 65536);
+                const double bin = fs / 65536;
+                const auto carrier = static_cast<size_t>(
+                    std::max_element(lines.begin(), lines.end()) - lines.begin());
+                double worst = 0;
+                for (size_t i = 16; static_cast<double>(i) * bin < 20000; ++i)
+                {
+                    const double steps = (static_cast<double>(i) - static_cast<double>(carrier)) * bin / rate;
+                    const double image = (static_cast<double>(i) + static_cast<double>(carrier)) * bin / rate;
+                    const double distance = std::min(std::abs(steps - std::round(steps)), std::abs(image - std::round(image)));
+                    if (distance * rate / bin > 9)
+                        worst = std::max(worst, lines[i]);
+                }
+                CHECK(decibels(worst / lines[carrier]) < -60);
+            }
 }
 
 TEST_CASE("AC-E12.3 scope and retrigger")
