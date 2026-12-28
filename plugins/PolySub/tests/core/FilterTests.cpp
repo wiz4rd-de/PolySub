@@ -278,6 +278,7 @@ TEST_CASE("AC-E9.2 self-oscillation starts where it should and is in tune")
         CHECK(whistle(style, ModeLP4, from - 0.05).level < -80);
     }
     CHECK(whistle(static_cast<int>(Style::OB), ModeLP2, 1).level < -80);
+    CHECK(whistle(static_cast<int>(Style::OB), ModeLP2, 1, 100).level < -80);
 }
 
 TEST_CASE("AC-E9.2 loud input at full resonance stays bounded")
@@ -1023,4 +1024,135 @@ TEST_CASE("AC-E9.13 the Polysix stays clean and bounded at full resonance")
             CHECK(allFinite(t.filter));
             CHECK(peak(t.filter) < 4);
         }
+}
+
+namespace
+{
+constexpr int obStyle = static_cast<int>(Style::OB);
+void setTwoPole(Rig& r, int mode, double reso, double cutoff)
+{
+    r.set("a.flt.style", obStyle).set("a.flt.mode", mode).set("a.flt.reso", reso).set("a.flt.cutoff", cutoff);
+    r.set("a.flt.keyTrack", 0);
+}
+} // namespace
+
+TEST_CASE("AC-E9.14 the two-pole filter of the OB-Xa rings long at full resonance")
+{
+    for (const double fs : { 44100.0, 48000.0, 96000.0, 192000.0 })
+        for (const int os : { 2, 4 })
+            for (const double fc : { 200.0, 1000.0, 4000.0 })
+            {
+                Rig r(fs, os);
+                setTwoPole(r, ModeLP2, 1, fc);
+                r.set("a.osc1.level", 0).start();
+                r.on(60);
+                r.run(0.05);
+                double cycle = 0;
+                auto& t = r.injectInto(
+                    [&]
+                    {
+                        const double x = cycle < 1 ? 0.01 * std::sin(2 * std::numbers::pi * cycle) : 0.0;
+                        cycle += fc / r.fo();
+                        return x;
+                    });
+                r.clearAudio();
+                r.run(40 / fc);
+                const double most = peak(t.filter);
+                size_t top = 0, last = 0;
+                for (size_t i = 0; i < t.filter.size(); ++i)
+                {
+                    const double x = std::abs(t.filter[i]);
+                    if (x == most)
+                        top = i;
+                    if (x > most / 4)
+                        last = i;
+                }
+                const double cycles = static_cast<double>(last - top) * fc / r.fo();
+                CAPTURE(fs, os, fc, cycles);
+                CHECK(cycles > 19);
+                CHECK(cycles < 23);
+            }
+
+    for (const double reso : { 0.3, 0.5 })
+    {
+        Rig r;
+        setTwoPole(r, ModeLP2, reso, 1000);
+        r.start();
+        r.on(60);
+        CAPTURE(reso);
+        CHECK(decibels(measure(r, 1000, false)) == Approx(decibels(0.5 * std::pow(24.0, reso))).margin(0.3));
+    }
+}
+
+TEST_CASE("AC-E9.14 the two-pole filter of the OB-Xa never oscillates at any cutoff and rate")
+{
+    struct Rate
+    {
+        double fs;
+        int os;
+    };
+    for (const auto [fs, os] : { Rate { 44100, 2 }, Rate { 48000, 4 }, Rate { 192000, 2 } })
+        for (const int mode : { ModeLP2, ModeHP2, ModeBP2, ModeNotch })
+            for (const double cutoff : { 20.0, 1000.0, 20000.0 })
+            {
+                CAPTURE(fs, os, filterModeLabels()[static_cast<size_t>(mode)], cutoff);
+                Rig r(fs, os);
+                setTwoPole(r, mode, 1, cutoff);
+                // on to the ends, 16 Hz and 30 kHz
+                r.set("a.flt.velAmt", cutoff < 100 ? -1 : (cutoff > 10000 ? 1 : 0)).set("a.voice.variation", 100);
+                r.set("a.osc1.level", 0).set("a.osc2.level", 0).set("a.xmod.toFlt", 1).set("a.xmod.oscAmt", 1).start();
+                r.voice().resonanceDeviation = 3.464;
+                r.on(96);
+                std::uint32_t random = 1;
+                double amplitude = 3;
+                auto& t = r.injectInto(
+                    [&]
+                    {
+                        random = random * 1664525u + 1013904223u;
+                        return amplitude * (static_cast<double>(random) / 2147483648.0 - 1);
+                    });
+                r.run(0.3);
+                amplitude = 9;
+                r.run(0.3);
+                CHECK(allFinite(t.filter));
+                CHECK(peak(t.filter) < 4);
+                CHECK(r.voice().resonance > 50);
+
+                amplitude = 0;
+                const auto levelAfter = [&](double seconds)
+                {
+                    r.run(seconds);
+                    r.clearAudio();
+                    r.run(0.25);
+                    return decibels(peak(t.filter));
+                };
+                if (cutoff > 100)
+                    CHECK(levelAfter(0.75) < -65);
+                else
+                {
+                    const double early = levelAfter(0.05);
+                    CHECK(levelAfter(0.35) < early - 15);
+                }
+            }
+}
+
+TEST_CASE("AC-E9.14 distortion and level of the two-pole filter of the OB-Xa at full resonance")
+{
+    const auto tone = distortionOf(Style::OB, ModeLP2, 0.2, 1000, 1000, 1);
+    CAPTURE(tone.level, tone.total);
+    CHECK(decibels(tone.level / 3) == Approx(-6).margin(1));
+    CHECK(tone.total > 0.002);
+    CHECK(tone.total < 0.01);
+
+    const auto bandpass = [](double reso)
+    {
+        Rig r;
+        setTwoPole(r, ModeBP2, reso, 262);
+        r.start();
+        r.on(60);
+        auto& t = r.tap();
+        r.run(1);
+        return decibels(rms(t.filter, 48000));
+    };
+    CHECK(bandpass(1) > bandpass(0) - 12);
 }

@@ -95,7 +95,7 @@ TEST_CASE("AC-E4.5 widest pulse of the Jupiter-8 and of the Juno")
     CHECK(dutyAtFullWidth(Style::J6, 1, 60) == Approx(0.95).margin(0.005));
 }
 
-TEST_CASE("AC-E9.14 the PS filter rings for about five cycles at full peak")
+TEST_CASE("AC-E9.16 the PS filter rings for about five cycles at full peak")
 {
     for (const double fs : { 44100.0, 48000.0, 96000.0, 192000.0 })
         for (const int os : { 2, 4 })
