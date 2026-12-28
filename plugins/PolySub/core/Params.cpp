@@ -28,7 +28,7 @@ const Labels retrigLabels { "Off", "Single", "Multi" };
 const Labels scopeLabels { "Voice", "Layer" };
 const Labels vibWaveLabels { "Sine", "Triangle", "Square", "Random" };
 const Labels assignLabels { "Rotate", "Reassign", "Reset" };
-const Labels monoLabels { "Poly", "Solo", "Unison" };
+const Labels monoLabels { "Poly", "Solo", "Unison", "Shared" };
 const Labels priorityLabels { "Last", "Low", "High" };
 const Labels glideModeLabels { "Off", "On", "Legato" };
 const Labels glideCurveLabels { "Linear", "Exponential", "Equal time" };

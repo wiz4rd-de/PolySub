@@ -5,6 +5,7 @@
 
 #include <complex>
 #include <numeric>
+#include <set>
 
 using namespace polysub;
 using namespace polysub::test;
@@ -351,6 +352,366 @@ TEST_CASE("AC-E15.7 sustain pedal, all notes off, all sound off")
     r.cc(120, 0);
     r.step();
     CHECK(r.engine->numSounding() == 0);
+}
+
+/** Shared with a long release. */
+Rig& shared(Rig& r, int count = 8)
+{
+    return r.set("a.voice.mono", 3).set("a.voice.count", count).pos("a.env2.release", 0.9);
+}
+/** Held voices per key, in the order of `keys`. */
+std::vector<int> shares(Rig& r, const std::vector<int>& keys, int layer = 0)
+{
+    std::vector<int> n;
+    const auto notes = soundingNotes(r, layer);
+    for (const int key : keys)
+        n.push_back(static_cast<int>(std::count(notes.begin(), notes.end(), key)));
+    return n;
+}
+using Shares = std::vector<int>;
+
+TEST_CASE("AC-E15.8 Shared deals all voices to the held keys, first come, first served")
+{
+    const std::vector<int> keys { 60, 52, 67, 57, 71, 48, 64, 55 }; // the oldest is neither lowest nor highest
+    {
+        Rig r;
+        // Without effect: priority, Legato, number of unison voices, chord.
+        r.patch.chords[0].offsets = { 0, 4, 7 };
+        r.patch.chords[0].size = 3;
+        shared(r).set("a.voice.priority", 2).set("a.voice.legato", 1).set("a.voice.uniVoices", 3).set("a.voice.chord", 1).start();
+        const Shares expected[8] = { { 8 }, { 4, 4 }, { 3, 3, 2 }, { 2, 2, 2, 2 }, { 2, 2, 2, 1, 1 },
+                                     { 2, 2, 1, 1, 1, 1 }, { 2, 1, 1, 1, 1, 1, 1 }, { 1, 1, 1, 1, 1, 1, 1, 1 } };
+        for (size_t n = 0; n < 8; ++n)
+        {
+            r.on(keys[n]);
+            r.run(0.02);
+            CHECK(shares(r, { keys.begin(), keys.begin() + static_cast<std::ptrdiff_t>(n) + 1 }) == expected[n]);
+        }
+        // A ninth and a tenth key wait until a voice is free. The ninth comes first.
+        r.on(80);
+        r.on(40);
+        r.run(0.02);
+        CHECK(shares(r, keys) == Shares(8, 1));
+        CHECK(shares(r, { 80, 40 }) == Shares { 0, 0 });
+        r.off(67);
+        r.run(0.02);
+        CHECK(shares(r, { 67, 80, 40 }) == Shares { 0, 1, 0 });
+        r.off(80);
+        r.run(0.02);
+        CHECK(shares(r, { 80, 40 }) == Shares { 0, 1 });
+        for (const int key : keys)
+            r.off(key);
+        r.run(0.02);
+        CHECK(soundingNotes(r) == Notes { 40 }); // one voice: shared again only at the next key press
+        r.on(72);
+        r.run(0.02);
+        CHECK(shares(r, { 40, 72 }) == Shares { 4, 4 });
+    }
+    {
+        Rig r;
+        shared(r).start();
+        for (const int key : { 60, 64, 67 })
+            r.on(key);
+        r.run(0.05);
+        r.off(60);
+        r.run(0.05);
+        CHECK(shares(r, { 60, 64, 67 }) == Shares { 0, 3, 2 });
+        CHECK(r.engine->numSounding() == 8); // three of them fade
+        r.on(72);
+        r.run(0.02);
+        CHECK(shares(r, { 64, 67, 72 }) == Shares { 3, 3, 2 });
+    }
+    for (const int count : { 1, 5, 16 })
+    {
+        Rig r;
+        shared(r, count).start();
+        r.on(60);
+        r.on(64);
+        r.run(0.02);
+        CHECK(shares(r, { 60, 64 }) == (count == 1 ? Shares { 1, 0 } : Shares { count - count / 2, count / 2 }));
+        r.off(60);
+        r.run(0.02);
+        CHECK(shares(r, { 60, 64 }) == Shares { 0, count == 1 ? 1 : count / 2 });
+    }
+}
+
+TEST_CASE("AC-E15.8 detune, and envelopes of the held key in Shared")
+{
+    Rig r;
+    shared(r).set("a.voice.uniDetune", 12).set("a.env1.sustain", 0).pos("a.env1.decay", 0.3).start();
+    r.on(69);
+    r.run(0.5);
+    for (int v = 0; v < 8; ++v)
+        CHECK(cents(r.voice(v).frequency[0], 440) == Approx(12 * (2.0 * v / 7 - 1)).margin(0.01));
+    r.on(57);
+    double top[2] {};
+    r.run(0.05,
+          [&]
+          {
+              for (int v = 0; v < 8; ++v)
+              {
+                  double& t = top[r.voice(v).key == 69 ? 0 : 1];
+                  t = std::max(t, r.voice(v).env[0].level);
+              }
+          });
+    CHECK(top[0] < 0.1); // keeps sounding without a new start
+    CHECK(top[1] > 0.5);
+    std::vector<double> offsets[2];
+    for (int v = 0; v < 8; ++v)
+        offsets[r.voice(v).key == 69 ? 0 : 1].push_back(cents(r.voice(v).frequency[0], r.voice(v).key == 69 ? 440 : 220));
+    for (const auto& o : offsets)
+    {
+        REQUIRE(o.size() == 4);
+        for (size_t i = 0; i < 4; ++i)
+            CHECK(o[i] == Approx(-12 + 8.0 * static_cast<double>(i)).margin(0.01));
+    }
+}
+
+TEST_CASE("AC-E15.9 the total level of Shared does not depend on the number of keys")
+{
+    const std::vector<int> keys { 50, 57, 53, 60, 64, 55, 59, 65 };
+    const auto level = [](Rig& r)
+    {
+        r.run(0.5);
+        r.clearAudio();
+        r.run(8);
+        return decibels(rms(r.left));
+    };
+    // Free-running oscillators, and the divider, whose voices would be in phase.
+    for (const int style : { static_cast<int>(Style::J8), static_cast<int>(Style::PS) })
+    {
+        CAPTURE(style);
+        double lowest = 1000, highest = -1000;
+        for (const size_t n : { size_t { 1 }, size_t { 3 }, size_t { 8 } })
+        {
+            Rig r;
+            shared(r).set("a.osc1.style", style).start();
+            for (size_t i = 0; i < n; ++i)
+                r.on(keys[i]);
+            const double now = level(r);
+            INFO(n << " keys " << now << " dB");
+            lowest = std::min(lowest, now);
+            highest = std::max(highest, now);
+        }
+        CAPTURE(lowest, highest);
+        CHECK(highest - lowest < 1.0);
+        Rig poly; // as loud as one note in Poly
+        poly.set("a.osc1.style", style).start();
+        poly.on(57);
+        CHECK(level(poly) == Approx(0.5 * (lowest + highest)).margin(1.0));
+    }
+
+    // Voices that still release are part of the sum: a new key takes them instead of adding to them.
+    Rig r;
+    shared(r).pos("a.env2.release", 1).start();
+    r.on(50);
+    r.on(57);
+    const double before = level(r);
+    for (int i = 0; i < 6; ++i)
+    {
+        r.off(i % 2 == 0 ? 50 : 57);
+        r.run(0.05);
+        r.on(i % 2 == 0 ? 50 : 57);
+        CHECK(r.engine->numSounding() == 8);
+        r.clearAudio();
+        r.run(1);
+        CHECK(decibels(rms(r.left)) == Approx(before).margin(2.0));
+        CHECK(largestStep(r.left) < 0.2);
+    }
+}
+
+TEST_CASE("AC-E15.9 all voices of Shared in phase on one key do not clip")
+{
+    // Three oscillators with sawtooth and pulse, peak in front of the limiter and at the output.
+    const auto loudest = [](int mode, const std::vector<int>& keys, double volume)
+    {
+        Rig r;
+        shared(r, 16).set("a.voice.mono", mode).set("a.voice.uniDetune", 0).set("p.volume", volume);
+        for (const auto* osc : { "a.osc1.", "a.osc2.", "a.osc3." })
+            r.set(osc + std::string("level"), 1).set(osc + std::string("pulse"), 1);
+        r.start();
+        for (const int key : keys)
+            r.on(key);
+        r.step();
+        for (int v = 0; v < 16; ++v)
+            for (const int first : { VoiceDsp::UsPhase1, VoiceDsp::UsHigh1 })
+                for (int o = 0; o < 3; ++o)
+                    r.voice(v).dsp.u[first + o] = r.voice().dsp.u[first];
+        r.run(1);
+        CHECK(allFinite(r.left));
+        return peak(r.left);
+    };
+    std::vector<int> chord;
+    for (int i = 0; i < 16; ++i)
+        chord.push_back(36 + 3 * i);
+    const double one = decibels(loudest(3, { 48 }, -24)) + 24, single = decibels(loudest(0, { 48 }, -24)) + 24,
+                 poly = decibels(loudest(0, chord, -24)) + 24;
+    CAPTURE(one, single, poly);
+    CHECK(one == Approx(single + 12).margin(0.5)); // 16 voices at 1/4
+    CHECK(one < poly);                             // no louder than a full chord in Poly
+    CHECK(loudest(3, { 48 }, 6) < 1.0);
+}
+
+TEST_CASE("AC-E15.10 no key of Shared hangs or gets lost")
+{
+    SECTION("sustain pedal")
+    {
+        Rig r;
+        shared(r, 4).start();
+        r.cc(64, 127);
+        for (const int key : { 60, 62, 64, 65, 67 })
+        {
+            r.on(key);
+            r.run(0.01);
+            r.off(key);
+        }
+        r.on(72);
+        r.run(0.01);
+        CHECK(soundingNotes(r) == Notes { 60, 62, 64, 65 });
+        r.on(62); // keeps its turn and starts again
+        r.run(0.01);
+        CHECK(soundingNotes(r) == Notes { 60, 62, 64, 65 });
+        r.off(62);
+        r.cc(64, 0);
+        r.run(0.01);
+        CHECK(soundingNotes(r) == Notes { 72 }); // the only key that is down
+        r.off(72);
+        r.run(0.01);
+        CHECK(soundingNotes(r).empty());
+    }
+    SECTION("number of voices")
+    {
+        Rig r;
+        shared(r).start();
+        r.on(60);
+        r.on(64);
+        r.run(0.05);
+        r.set("a.voice.count", 4);
+        r.run(0.1);
+        CHECK(r.engine->numSounding() == 4);
+        r.set("a.voice.count", 12);
+        r.run(0.1);
+        CHECK(r.engine->numSounding() == 4);
+        r.on(67);
+        r.run(0.05);
+        CHECK(shares(r, { 60, 64, 67 }) == Shares { 4, 4, 4 });
+        for (int v = 0; v < 12; ++v)
+            CHECK(r.voice(v).unisonGain == Approx(1 / std::sqrt(12.0)));
+        r.set("a.voice.count", 2);
+        r.run(0.1);
+        CHECK(shares(r, { 60, 64, 67 }) == Shares { 2, 0, 0 });
+        r.off(60);
+        r.run(0.05);
+        CHECK(shares(r, { 60, 64, 67 }) == Shares { 0, 1, 1 });
+        r.set("a.voice.mono", 0); // every change of the mode releases
+        r.run(0.01);
+        CHECK(soundingNotes(r).empty());
+    }
+    SECTION("key modes")
+    {
+        Rig r;
+        shared(r).set("b.voice.mono", 3).set("b.voice.count", 6).set("p.keyMode", 2).set("p.split", 60).start();
+        for (const int key : { 72, 48, 76, 52 })
+            r.on(key);
+        r.run(0.05);
+        CHECK(shares(r, { 72, 76, 48 }) == Shares { 4, 4, 0 });
+        CHECK(shares(r, { 48, 52, 72 }, 1) == Shares { 3, 3, 0 });
+        r.set("p.keyMode", 1);
+        r.run(0.05);
+        CHECK(r.engine->numSounding() == 0);
+        r.on(60);
+        r.on(64);
+        r.run(0.05);
+        CHECK(shares(r, { 60, 64 }) == Shares { 4, 4 });
+        CHECK(shares(r, { 60, 64 }, 1) == Shares { 3, 3 });
+        r.off(60);
+        r.off(64);
+        r.run(0.01);
+        CHECK(soundingNotes(r).empty());
+        CHECK(soundingNotes(r, 1).empty());
+    }
+    SECTION("arpeggiator")
+    {
+        for (const int count : { 1, 8 })
+            for (const double gate : { 50.0, 100.0 })
+            {
+                CAPTURE(count, gate);
+                Rig r;
+                shared(r, count).set("p.arp.on", 1).set("p.arp.sync", 0).set("p.arp.rate", 10).set("p.arp.gate", gate).start();
+                for (const int key : { 60, 64, 67 })
+                    r.on(key);
+                std::vector<int> order;
+                r.run(0.99,
+                      [&]
+                      {
+                          const auto notes = soundingNotes(r);
+                          if (notes.empty())
+                              return;
+                          // Every step has all voices.
+                          REQUIRE(notes == Notes(static_cast<size_t>(count), notes[0]));
+                          if (order.empty() || order.back() != notes[0])
+                              order.push_back(notes[0]);
+                      });
+                CHECK(order == Notes { 60, 64, 67, 60, 64, 67, 60, 64, 67, 60 });
+                for (const int key : { 60, 64, 67 })
+                    r.off(key);
+                r.run(0.2);
+                CHECK(soundingNotes(r).empty());
+            }
+    }
+    SECTION("glide")
+    {
+        Rig r;
+        shared(r).set("a.glide.mode", 1).set("a.glide.time", 1).set("a.glide.curve", 2).start();
+        r.on(48);
+        r.run(0.1);
+        r.on(60);
+        r.run(0.5);
+        for (int v = 0; v < 8; ++v)
+            CHECK(r.voice(v).nk == Approx(r.voice(v).key == 48 ? 48.0 : 54.0).margin(0.1));
+        r.run(0.6);
+        for (int v = 0; v < 8; ++v)
+            CHECK(r.voice(v).nk == Approx(r.voice(v).key).margin(1e-6));
+    }
+    SECTION("random playing")
+    {
+        Random random;
+        random.seed(3, 0, 0);
+        Rig r;
+        shared(r).start();
+        std::set<int> down;
+        bool pedal = false;
+        for (int i = 0; i < 4000; ++i)
+        {
+            const int what = static_cast<int>(random.next() % 40), key = 50 + static_cast<int>(random.next() % 20);
+            const bool presses = what < 38 && down.count(key) == 0;
+            if (what == 39)
+                r.set("a.voice.count", 1 + static_cast<int>(random.next() % 16));
+            else if (what == 38)
+                r.cc(64, (pedal = !pedal) ? 127 : 0);
+            else if (presses)
+                down.insert(key), r.on(key);
+            else
+                down.erase(key), r.off(key);
+            r.step();
+            const auto notes = soundingNotes(r);
+            const std::set<int> keys(notes.begin(), notes.end());
+            const auto count = static_cast<size_t>(r.layer().value(lp::voiceCount));
+            if (presses)
+                REQUIRE(notes.size() == count);
+            if (pedal)
+                continue;
+            REQUIRE(std::includes(down.begin(), down.end(), keys.begin(), keys.end()));
+            if (presses)
+                REQUIRE(keys.size() == std::min(count, down.size()));
+        }
+        CHECK(allFinite(r.left));
+        r.cc(64, 0);
+        for (const int key : down)
+            r.off(key);
+        r.step();
+        CHECK(soundingNotes(r).empty());
+    }
 }
 
 TEST_CASE("R-E15 voice count, key modes and bypass end notes as listed in the edge cases")

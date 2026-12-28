@@ -240,7 +240,7 @@ for the host; the default is shown as the interface shows it.
 | 231 | `a.voice.count` | Voices | INT(1, 16) | 8 | 0.466667 | yes | Voice |
 | 232 | `a.voice.assign` | Assignment | CHOICE(Rotate, Reassign, Reset) | Rotate | 0.000000 | yes | Voice |
 | 233 | `a.voice.damp` | Damp old notes | SW | Off | 0.000000 | yes | Voice |
-| 234 | `a.voice.mono` | Voice mode | CHOICE(Poly, Solo, Unison) | Poly | 0.000000 | yes | Voice |
+| 234 | `a.voice.mono` | Voice mode | CHOICE(Poly, Solo, Unison, Shared) | Poly | 0.000000 | yes | Voice |
 | 235 | `a.voice.priority` | Note priority | CHOICE(Last, Low, High) | Last | 0.000000 | yes | Voice |
 | 236 | `a.voice.legato` | Legato | SW | Off | 0.000000 | yes | Voice |
 | 237 | `a.voice.uniVoices` | Unison voices | INT(2, 16) | 4 | 0.142857 | yes | Voice |
@@ -633,7 +633,7 @@ for the host; the default is shown as the interface shows it.
 | 624 | `b.voice.count` | Voices | INT(1, 16) | 8 | 0.466667 | yes | Voice |
 | 625 | `b.voice.assign` | Assignment | CHOICE(Rotate, Reassign, Reset) | Rotate | 0.000000 | yes | Voice |
 | 626 | `b.voice.damp` | Damp old notes | SW | Off | 0.000000 | yes | Voice |
-| 627 | `b.voice.mono` | Voice mode | CHOICE(Poly, Solo, Unison) | Poly | 0.000000 | yes | Voice |
+| 627 | `b.voice.mono` | Voice mode | CHOICE(Poly, Solo, Unison, Shared) | Poly | 0.000000 | yes | Voice |
 | 628 | `b.voice.priority` | Note priority | CHOICE(Last, Low, High) | Last | 0.000000 | yes | Voice |
 | 629 | `b.voice.legato` | Legato | SW | Off | 0.000000 | yes | Voice |
 | 630 | `b.voice.uniVoices` | Unison voices | INT(2, 16) | 4 | 0.142857 | yes | Voice |

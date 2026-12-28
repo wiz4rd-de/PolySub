@@ -152,44 +152,54 @@ the simplest behaviour that fits the spec where the spec leaves room.
 88. **Attack target stays 1.3** (R-E11): the data sheet of the AS3310 names 7.0 V behind a peak of 5 V, which would be 1.4 and an attack of 1.4 ms to 21 s. The times of the issue are calculated with 1.3, and changing the target would change the shape of every existing attack with this style.
 89. **Shortest times are longer than in 1.1.0** (R-E11): attack 1.7 instead of 1 ms, decay and release 6 instead of 2 ms. Stored shorter times go to the new shortest one. `OB Pure` (Appendix A.4) had attacks of 1.6 and 1.2 ms and starts at 1.7 ms now; its other times are the same.
 
+## Polyphonic unison of the Jupiter-8
+
+90. **The mode is called Shared** (R-E15): one short word that fits the switch beside Poly, Solo and Unison and says what happens: the held keys share the voices. "Split" would be mixed up with the key mode. The existing Unison keeps its name and its sound.
+91. **Same level for every voice** (R-E15): `1/√voices` as in Unison, not a level per key. All voices always sound, so the sum is constant without any correction while playing, and releasing voices are part of it, because a new key takes them. After a release the other keys do not get louder; the total returns to full at the next key press.
+92. **A key that waits sounds as soon as a voice is free** (R-E15): with all voices taken, the manual says that no new note sounds "until one of the original eight is released". The waiting key therefore takes the voices of the released one, which then do not fade. This is the only sharing out at a release.
+93. **PS oscillators start with free phases in Shared** (R-E5): with the divider's phases, eight voices on one key would add up to 9 dB more than on eight keys. The existing Unison stays as it was.
+94. **"Damp old notes" has no effect in Shared** (R-E15): a new key takes all voices anyway, so there is no old note left to shorten.
+95. **Repeated and overlapping notes** (R-E15): a key pressed again under the pedal keeps its turn, otherwise it could fall silent when more keys are held than there are voices. Of the arpeggiator's notes only the latest counts, otherwise a gate of 100 % would give each step half of the voices, or none with one voice.
+96. **Automation of the voice mode** (R-P1a): a fourth choice moves the positions of Solo and Unison. Presets and states keep the mode; host automation written with 1.1.0 has to be drawn again.
+
 ## High-pass of the Juno
 
-90. **Four steps, the first one is off** (R-E18): on the chorus board of the Juno-60 (service notes p. 11) position 0 connects the voices to the next amplifier without a capacitor. What remains, two coupling capacitors of 10 µF, lies at 1 Hz. A fifth position "off" beside a flat 0 would sound the same, so 0 is both, and it is the default.
-91. **Cutoffs from the parts** (R-E18): 22, 10 and 4.7 nF into 470 kΩ parallel to 33 kΩ, taking the input of the amplifier IC6 behind R69 as ground. That is a calculation, not a measurement.
-92. **Also in the filter display** (§5.3): the sum high-pass is linear and follows the voices, so its curve can be added to the drawing. The handles still belong to the high-pass per voice.
-93. **Steps are switched softly** (R-E18): the original switches from one capacitor to the next at once. PolySub fades or glides for up to 20 ms, long enough for loud basses.
-94. **Not set by All styles, recipes and presets** (F-5, Appendix A): every existing sound stays as it is. `J6 Pure` and the button J6 leave it at 0.
-95. **Peaks** (R-E18): a high-pass turns the edges of low saw and pulse waves into spikes. A single low note peaks up to 4 dB higher with step 1 although its level falls by 6 to 8 dB. The original does the same, the calculation has no limit there, and the limiter follows behind it.
+97. **Four steps, the first one is off** (R-E18): on the chorus board of the Juno-60 (service notes p. 11) position 0 connects the voices to the next amplifier without a capacitor. What remains, two coupling capacitors of 10 µF, lies at 1 Hz. A fifth position "off" beside a flat 0 would sound the same, so 0 is both, and it is the default.
+98. **Cutoffs from the parts** (R-E18): 22, 10 and 4.7 nF into 470 kΩ parallel to 33 kΩ, taking the input of the amplifier IC6 behind R69 as ground. That is a calculation, not a measurement.
+99. **Also in the filter display** (§5.3): the sum high-pass is linear and follows the voices, so its curve can be added to the drawing. The handles still belong to the high-pass per voice.
+100. **Steps are switched softly** (R-E18): the original switches from one capacitor to the next at once. PolySub fades or glides for up to 20 ms, long enough for loud basses.
+101. **Not set by All styles, recipes and presets** (F-5, Appendix A): every existing sound stays as it is. `J6 Pure` and the button J6 leave it at 0.
+102. **Peaks** (R-E18): a high-pass turns the edges of low saw and pulse waves into spikes. A single low note peaks up to 4 dB higher with step 1 although its level falls by 6 to 8 dB. The original does the same, the calculation has no limit there, and the limiter follows behind it.
 
 ## Polysix chorus and phaser
 
-96. **Depth 1 is the original's sweep** (R-E18): the original has only a speed control for chorus and phaser and always sweeps the whole range. Of the ranges that the service manual allows, the chorus takes the outer limits (2 to 5.6 ms), as the issue asks; the clocks noted in the schematic (120 to 60 kHz) would give 2.1 to 4.3 ms. A stored depth keeps its position, so its chorus sweeps about a third as far as before and sounds calmer.
-97. **Loudness of the chorus** (R-E18): the dry signal stays at 1 and the delayed one falls to 0.5, so each side is about 2 dB quieter than in 1.1.0. The board sets this: the dry signal has the same level in chorus and phaser (R100, R99), and the service manual notes at fig. 8 that the chorus is "not as full" as the other two. A mono sum is as loud as before.
-98. **Left out on the effects board** (R-E18): the high-passes in front of the chorus mixer (C62 with R100: 48 Hz, C60 with R91: 32 Hz); that all effects are about 1.7 dB quieter there than Off (R121 12 kΩ against R122 10 kΩ); and that the sweep gets narrower and rounder as the speed goes up (C69 with R134: a low-pass at 3.4 Hz behind the LFO), for which the player has the depth.
+103. **Depth 1 is the original's sweep** (R-E18): the original has only a speed control for chorus and phaser and always sweeps the whole range. Of the ranges that the service manual allows, the chorus takes the outer limits (2 to 5.6 ms), as the issue asks; the clocks noted in the schematic (120 to 60 kHz) would give 2.1 to 4.3 ms. A stored depth keeps its position, so its chorus sweeps about a third as far as before and sounds calmer.
+104. **Loudness of the chorus** (R-E18): the dry signal stays at 1 and the delayed one falls to 0.5, so each side is about 2 dB quieter than in 1.1.0. The board sets this: the dry signal has the same level in chorus and phaser (R100, R99), and the service manual notes at fig. 8 that the chorus is "not as full" as the other two. A mono sum is as loud as before.
+105. **Left out on the effects board** (R-E18): the high-passes in front of the chorus mixer (C62 with R100: 48 Hz, C60 with R91: 32 Hz); that all effects are about 1.7 dB quieter there than Off (R121 12 kΩ against R122 10 kΩ); and that the sweep gets narrower and rounder as the speed goes up (C69 with R134: a low-pass at 3.4 Hz behind the LFO), for which the player has the depth.
 
 ## Phase modes of the Matrix-12
 
-99. **Whole numbers as weights** (R-E9): the resistors give 1, −3.01, 6.06, −4.02. As in the other modes the weights are the numbers they stand for, 1, −3, 6, −4. The difference is within the 1 % of the parts and would only leave the lowest bass at −30 dB instead of silencing it.
-100. **Only the M12 style mixes in the dry signal** (R-E9): in the other styles Phase and Phase+LP1 are extensions without an original to follow, so they stay pure all-passes and existing sounds with them stay as they are.
-101. **The name "Phaser (all-pass)" stays for all styles** (§4.5): the service manual calls the mode "3P AP" too, although its mix is not a pure all-pass.
+106. **Whole numbers as weights** (R-E9): the resistors give 1, −3.01, 6.06, −4.02. As in the other modes the weights are the numbers they stand for, 1, −3, 6, −4. The difference is within the 1 % of the parts and would only leave the lowest bass at −30 dB instead of silencing it.
+107. **Only the M12 style mixes in the dry signal** (R-E9): in the other styles Phase and Phase+LP1 are extensions without an original to follow, so they stay pure all-passes and existing sounds with them stay as they are.
+108. **The name "Phaser (all-pass)" stays for all styles** (§4.5): the service manual calls the mode "3P AP" too, although its mix is not a pure all-pass.
 
 ## Filter of the Jupiter-8 and the Juno
 
-102. **Bass compensation changed too** (R-E9): the check asked for in the issue confirms 0.31 for the Juno and 0.13 for the Jupiter-8 from the resistors, so both replace the common 0.23. At full resonance the Juno's bass is 1.4 dB louder and the Jupiter-8's 2 dB quieter than before. Not taken over: in the original the compensation goes through the saturating amplifier together with the feedback; here it stays linear, as in all styles.
-103. **Tuning of the self-oscillation stays** (R-E9): it depends on k and on Vs/Vf, not on the size of the two. That ratio moves from 1.81 to 1.88 for the Juno, and the tone stays in tune.
-104. **No make-up gain** (R-E2): peaks before the limiter move by −5.7 to +3.2 dB with three sawtooths at full level. The Juno with high resonance gets louder, because its peak is no longer flattened; the Jupiter-8 gets quieter, because the feedback and the smaller compensation now really take the bass away. The loudest case with a sawtooth, eight notes at full resonance, reaches +1.6 dBFS, no more than without resonance.
+109. **Bass compensation changed too** (R-E9): the check asked for in the issue confirms 0.31 for the Juno and 0.13 for the Jupiter-8 from the resistors, so both replace the common 0.23. At full resonance the Juno's bass is 1.4 dB louder and the Jupiter-8's 2 dB quieter than before. Not taken over: in the original the compensation goes through the saturating amplifier together with the feedback; here it stays linear, as in all styles.
+110. **Tuning of the self-oscillation stays** (R-E9): it depends on k and on Vs/Vf, not on the size of the two. That ratio moves from 1.81 to 1.88 for the Juno, and the tone stays in tune.
+111. **No make-up gain** (R-E2): peaks before the limiter move by −5.7 to +3.2 dB with three sawtooths at full level. The Juno with high resonance gets louder, because its peak is no longer flattened; the Jupiter-8 gets quieter, because the feedback and the smaller compensation now really take the bass away. The loudest case with a sawtooth, eight notes at full resonance, reaches +1.6 dBFS, no more than without resonance.
 
 ## Wider ranges
 
-105. **Jumps of the LFO between control steps** (R-E12): with a rate of 200 Hz a cycle has only 15 control steps, and a jump that waits for the next one makes sawtooth and square audibly uneven. Spreading jumps and corners over the neighbouring steps lowers these errors by 9 to 14 dB in the LFO itself and by 40 dB in the pitch, at every rate and in every style, without a faster control rate. An edge takes at most 0.7 instead of 0.4 ms.
-106. **Low-frequency switch of the styles without one** (R-E3): the 7 octaves of the Jupiter-8 stay for J6, OB, M12, CS, P6 and PS.
-107. **Low-frequency switch of the Memorymoog** (R-E3): 5 octaves, as the service manual says. Its two capacitors give a factor of 34, which would be 5.09 octaves; their tolerance is larger than the difference.
-108. **Frequency knob of the Prophet-5 with the switch on** (R-E3): on the original it then covers twice its range. Left out, because range and semitones already reach further than the knob.
-109. **Fastest arpeggio stays at 50 steps per second** (§4.3): the Polysix ends at 40; stored sounds may use more.
+112. **Jumps of the LFO between control steps** (R-E12): with a rate of 200 Hz a cycle has only 15 control steps, and a jump that waits for the next one makes sawtooth and square audibly uneven. Spreading jumps and corners over the neighbouring steps lowers these errors by 9 to 14 dB in the LFO itself and by 40 dB in the pitch, at every rate and in every style, without a faster control rate. An edge takes at most 0.7 instead of 0.4 ms.
+113. **Low-frequency switch of the styles without one** (R-E3): the 7 octaves of the Jupiter-8 stay for J6, OB, M12, CS, P6 and PS.
+114. **Low-frequency switch of the Memorymoog** (R-E3): 5 octaves, as the service manual says. Its two capacitors give a factor of 34, which would be 5.09 octaves; their tolerance is larger than the difference.
+115. **Frequency knob of the Prophet-5 with the switch on** (R-E3): on the original it then covers twice its range. Left out, because range and semitones already reach further than the knob.
+116. **Fastest arpeggio stays at 50 steps per second** (§4.3): the Polysix ends at 40; stored sounds may use more.
 
 ## Pulse and noise of the OB-Xa
 
-110. **Pulse of the OB style** (R-E5): 0.77 (−2.3 dB) is the divider with 13.7 V from the chip and the load of the mixer resistors, which takes 0.2 dB. The 13.7 V are an estimate from the usual output of the CEM3340 (its supply less one diode drop); with 13.4 V it would be 0.2 dB less.
-111. **Sawtooth and pulse together with the OB style** (R-E5): the original switches between the two. PolySub adds them as in every style, with the pulse at its lower level.
-112. **Noise colour stays a setting of its own** (R-E6): neither the OB style nor All styles switches it to pink, so stored sounds keep their colour and choosing a character does not change a control the player has set. `OB Pure` has no noise, so its recipe stays as it is.
-113. **`Three makers`** (Appendix A) keeps its recipe: its third oscillator is an OB pulse, so the preset is about 1 dB quieter. `OB Pure` has sawtooths only and `Juno into OB` takes just the filter of the OB, so both sound the same as before.
+117. **Pulse of the OB style** (R-E5): 0.77 (−2.3 dB) is the divider with 13.7 V from the chip and the load of the mixer resistors, which takes 0.2 dB. The 13.7 V are an estimate from the usual output of the CEM3340 (its supply less one diode drop); with 13.4 V it would be 0.2 dB less.
+118. **Sawtooth and pulse together with the OB style** (R-E5): the original switches between the two. PolySub adds them as in every style, with the pulse at its lower level.
+119. **Noise colour stays a setting of its own** (R-E6): neither the OB style nor All styles switches it to pink, so stored sounds keep their colour and choosing a character does not change a control the player has set. `OB Pure` has no noise, so its recipe stays as it is.
+120. **`Three makers`** (Appendix A) keeps its recipe: its third oscillator is an OB pulse, so the preset is about 1 dB quieter. `OB Pure` has sawtooths only and `Juno into OB` takes just the filter of the OB, so both sound the same as before.

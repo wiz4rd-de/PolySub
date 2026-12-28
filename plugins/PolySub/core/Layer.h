@@ -211,6 +211,7 @@ private:
     std::uint64_t orderCounter = 0;
     int lastVoice = -1; ///< voice that started last
     int monoMode = 0;
+    static constexpr int sharedMode = 3; ///< the unison that shares its voices among the held keys
     int voiceLimit = 8;
 
     KernelParams kernel;
@@ -226,6 +227,7 @@ private:
     void releaseKey(int key, double releaseVelocity);
     int pickKey() const;
     void startMono(int key, double velocity, bool detached, bool legatoMove);
+    void shareVoices(int pressed, bool detached);
     int allocate(int note);
     void startVoice(int index, int key, int note, double velocity, bool detached, double unisonCents, double gain);
     void moveVoice(Voice& v, int key, int note, bool glides);

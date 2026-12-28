@@ -488,6 +488,19 @@ TEST_CASE("AC-U3.2 a control without effect is dimmed and still works")
     instance.set("a.voice.mono", 2);
     CHECK(isDimmed("a.voice.assign"));
     CHECK_FALSE(isDimmed("a.voice.uniDetune"));
+    for (const auto* id : { "a.voice.priority", "a.voice.uniVoices", "a.voice.legato", "a.voice.damp", "a.voice.chord" })
+        CHECK_FALSE(isDimmed(id));
+    instance.set("a.voice.mono", 3);
+    CHECK_FALSE(isDimmed("a.voice.uniDetune"));
+    CHECK_FALSE(isDimmed("a.voice.count"));
+    for (const auto* id : { "a.voice.assign", "a.voice.priority", "a.voice.uniVoices", "a.voice.legato", "a.voice.damp",
+                            "a.voice.chord" })
+        CHECK(isDimmed(id));
+    auto& mode = s.control<MultiSwitch>("a.voice.mono");
+    s.click(s.areaOf(mode).toFloat().getTopLeft().translated(6, 6));
+    CHECK(instance.value("a.voice.mono") == 0);
+    s.click(s.areaOf(mode).toFloat().getBottomRight().translated(-6, -6));
+    CHECK(instance.value("a.voice.mono") == 3);
 }
 
 TEST_CASE("AC-U3.3 the header knobs that come and go, and Routing")
