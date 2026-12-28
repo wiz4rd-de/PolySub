@@ -32,6 +32,25 @@ TEST_CASE("AC-E2.1 level of one note of Init on each side")
     }
 }
 
+TEST_CASE("AC-E2.2 headroom of one oscillator with three waveforms")
+{
+    for (int style = 0; style < numStyles; ++style)
+    {
+        Rig r;
+        r.set("a.osc1.style", style).set("a.osc1.pulse", 1).set("a.osc1.tri", 1).set("a.osc1.pw", 0.4);
+        r.set("a.flt.style", style).set("a.flt.cutoff", 20000).set("a.flt.reso", 0).start();
+        CAPTURE(style);
+        r.on(48);
+        r.run(1);
+        CHECK(decibels(std::max(peak(r.left), peak(r.right))) < -9);
+        for (const int key : { 55, 60, 64 })
+            r.on(key);
+        r.run(1);
+        CHECK(allFinite(r.left));
+        CHECK(r.engine->takeLimiterGain() == 1.0f);
+    }
+}
+
 TEST_CASE("AC-E3.1 every pitch term is within 0.2 cents")
 {
     struct Term
@@ -185,24 +204,51 @@ TEST_CASE("AC-E4.4 pulse-width modulation and the sum of two waveforms")
         CHECK(low == Approx(0.5).margin(0.005));
         CHECK(high == Approx(oscStyle(0).pwMax).margin(0.005));
     }
+    // Waveforms add up at full level: together they are exactly the sum of what each one gives alone.
+    const std::array<std::string, 4> names { "saw", "pulse", "tri", "sine" };
+    const auto oscillator = [&](int style, unsigned waveforms)
     {
-        Rig one, two;
-        one.start();
-        two.set("a.osc1.tri", 1).start();
-        one.on(45);
-        two.on(45);
-        auto& a = one.tap();
-        auto& b = two.tap();
-        one.run(1.0);
-        two.run(1.0);
-        const double f0 = noteHz(45), pi = std::numbers::pi;
-        // At harmonic 2 the triangle has nothing, so the sawtooth shows the factor alone.
-        const double factor = toneLevel(b.osc[0], 2 * f0, two.fo()) / toneLevel(a.osc[0], 2 * f0, one.fo());
-        CHECK(decibels(factor * std::sqrt(2.0)) == Approx(0).margin(0.1));
-        // Sawtooth -2/pi sin(wt), triangle -8/pi^2 cos(wt): the fundamentals are in quadrature.
-        const double sum = std::hypot(2 / pi, 8 / (pi * pi)) / std::sqrt(2.0);
-        CHECK(decibels(toneLevel(b.osc[0], f0, two.fo()) / sum) == Approx(0).margin(0.1));
+        Rig r;
+        r.set("a.osc1.style", style).set("a.osc1.pw", 0.3);
+        for (size_t w = 0; w < names.size(); ++w)
+            r.set("a.osc1." + names[w], (waveforms >> w) & 1u);
+        r.start();
+        r.on(57);
+        auto& t = r.tap();
+        r.run(0.1);
+        return t.osc[0];
+    };
+    for (int style = 0; style < numStyles; ++style)
+    {
+        std::array<std::vector<float>, 4> alone;
+        for (size_t w = 0; w < names.size(); ++w)
+            alone[w] = oscillator(style, 1u << w);
+        for (unsigned waveforms = 1; waveforms < 16; ++waveforms)
+        {
+            const auto together = oscillator(style, waveforms);
+            float error = 0;
+            for (size_t i = 0; i < together.size(); ++i)
+            {
+                float sum = 0;
+                for (size_t w = 0; w < names.size(); ++w)
+                    sum += ((waveforms >> w) & 1u) != 0 ? alone[w][i] : 0.0f;
+                error = std::max(error, std::abs(together[i] - sum));
+            }
+            CAPTURE(style, waveforms);
+            CHECK(peak(together) > 0.9);
+            CHECK(error < 1.0e-4f);
+        }
     }
+    // The same at the output: a triangle has the power of a sawtooth and is in quadrature with it.
+    const auto output = [](int triangle)
+    {
+        Rig r;
+        r.set("a.osc1.tri", triangle).set("a.osc1.level", 0.05).set("a.flt.cutoff", 20000).start();
+        r.on(45);
+        r.run(1);
+        return decibels(rms(r.left, 9600));
+    };
+    CHECK(output(1) - output(0) == Approx(3.0).margin(0.2));
 }
 
 TEST_CASE("AC-E5.1 spread and drift follow the style and the generator")

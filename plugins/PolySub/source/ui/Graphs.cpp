@@ -212,6 +212,7 @@ juce::Path oscillatorWave(const PositionSource& v, int layer, int oscillator, fl
                     double sum = 0;
                     for (const auto w : on)
                         sum += oscillatorShape(w, fraction(2 * u), d);
+                    // The sound adds them up at full level (R-E4); the drawing is scaled so that it fits.
                     return on.empty() ? 0.0 : sum / static_cast<double>(on.size());
                 });
 }
