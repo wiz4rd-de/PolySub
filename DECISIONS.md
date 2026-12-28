@@ -110,35 +110,36 @@ the simplest behaviour that fits the spec where the spec leaves room.
 
 65. **High-pass at every intensity** (R-E18): on the original's board (PS-3100/3300 Schematics, PDF p.2) both ends of the INTENSITY pot are taken behind the high-pass, so with the resonators on the sound loses its low bass even at `res.mix` 0. PolySub does the same. That board shows no bypass; `res.on` off takes the high-pass out too.
 66. **Left out on the resonator board** (R-E18): the load of the band-passes on the divider in front of them (27 Ω against 82 nF or less, noticeable only above some kHz) and the output coupling capacitors.
+
 ## Direction of J6 Chorus I+II
 
-65. **Switched while it sounds** (R-E18): the right delay line glides to its new course within 50 ms, because a jump of up to 0.8 ms would click.
-66. **"Opposite" and "Together" change nothing with the other effects** (R-U3): the switch stays visible and dimmed there, and All styles (F-5) leaves it as it is, like the knobs of the slot.
+67. **Switched while it sounds** (R-E18): the right delay line glides to its new course within 50 ms, because a jump of up to 0.8 ms would click.
+68. **"Opposite" and "Together" change nothing with the other effects** (R-U3): the switch stays visible and dimmed there, and All styles (F-5) leaves it as it is, like the knobs of the slot.
 
 ## LFO waveforms that only push upwards
 
-67. **Sizes** (R-E12): Memorymoog 0 to +2 with the triangle at ±1 (written in the schematic). Prophet-5 0 to +2 as well: the sawtooth follows from the drawing, the square would come out up to 10 % higher, which is left out because it depends on the output voltage of the chip. OB-Xa 0 to +1: the square is higher than the triangle in volts, but the amplifier behind both limits them to about the same height.
-68. **Sawtooth of the OB style** (R-E12): the program LFO of the OB-Xa has none, but the LFO of the modulation lever has one that starts at zero, so it follows that.
-69. **Tremolo stays as it was** (R-E10): the three synths have no LFO on the amplifier, so there is nothing to copy. A square of 0 to +2 would have raised the level by up to 3.5 dB above the set one. The tremolo therefore uses the whole shape between the set level and the depth in every style.
-70. **Values above 1** (R-E12, R-M1): kept for pitch, cutoff, pulse width, matrix and lag, because that is what makes the interval as large as on the original. Tracking generators and the Sample waveform have a fixed range and get the shape scaled into it; cutting it off at 1 would flatten half of a sawtooth.
-71. **Drawing** (§5.3): waveforms that reach +2 are drawn from −1 to +2 with a lower zero line. The others keep their scale.
+69. **Sizes** (R-E12): Memorymoog 0 to +2 with the triangle at ±1 (written in the schematic). Prophet-5 0 to +2 as well: the sawtooth follows from the drawing, the square would come out up to 10 % higher, which is left out because it depends on the output voltage of the chip. OB-Xa 0 to +1: the square is higher than the triangle in volts, but the amplifier behind both limits them to about the same height.
+70. **Sawtooth of the OB style** (R-E12): the program LFO of the OB-Xa has none, but the LFO of the modulation lever has one that starts at zero, so it follows that.
+71. **Tremolo stays as it was** (R-E10): the three synths have no LFO on the amplifier, so there is nothing to copy. A square of 0 to +2 would have raised the level by up to 3.5 dB above the set one. The tremolo therefore uses the whole shape between the set level and the depth in every style.
+72. **Values above 1** (R-E12, R-M1): kept for pitch, cutoff, pulse width, matrix and lag, because that is what makes the interval as large as on the original. Tracking generators and the Sample waveform have a fixed range and get the shape scaled into it; cutting it off at 1 would flatten half of a sawtooth.
+73. **Drawing** (§5.3): waveforms that reach +2 are drawn from −1 to +2 with a lower zero line. The others keep their scale.
 
 ## Matrix-12 filter with three sections
 
-72. **Only the M12 style uses the three-section loop** (R-E9): in the other styles LP1, LP3, HP1, HP2, HP3, Notch and Phase are extensions their references do not have, so there is nothing to follow, and existing sounds stay as they are.
-73. **The first section is taken out completely** (R-E9): in the original 100 pF remain, a low-pass at 330 × cutoff. It would only darken the high-pass modes at cutoffs below about 60 Hz (at 20 Hz from 6.6 kHz), and it does not move the resonance.
-74. **Resonance law and bass compensation of the M12 stay** (R-E9): the feedback path is the same for all modes, so k is not raised to bring the seven modes to self-oscillation. At full resonance their peaks are 5 dB (LP1) and 8 dB (HP1) above the input gain.
+74. **Only the M12 style uses the three-section loop** (R-E9): in the other styles LP1, LP3, HP1, HP2, HP3, Notch and Phase are extensions their references do not have, so there is nothing to follow, and existing sounds stay as they are.
+75. **The first section is taken out completely** (R-E9): in the original 100 pF remain, a low-pass at 330 × cutoff. It would only darken the high-pass modes at cutoffs below about 60 Hz (at 20 Hz from 6.6 kHz), and it does not move the resonance.
+76. **Resonance law and bass compensation of the M12 stay** (R-E9): the feedback path is the same for all modes, so k is not raised to bring the seven modes to self-oscillation. At full resonance their peaks are 5 dB (LP1) and 8 dB (HP1) above the input gain.
 
 ## Levels of the waveforms
 
-75. **Matrix-12 levels read again** (R-E5): the resistors give 36 mV for the sawtooth, 19 mV for the pulse and 56 mV for the triangle, not 37, 21 and 57 mV: the 47 kΩ to ground behind the sawtooth's switch and the diode of the pulse had been left out. The voltage of the pulse is an estimate. With both waveforms on, triangle and sawtooth load each other a little (0.3 dB); one fixed level per waveform is close enough.
-76. **The sawtooth is the reference** (R-E5): a sound with sawtooths only is as loud as before in every style. The sine, which the original does not have, keeps the level 1, so existing sounds with it do not change.
-77. **Cross-modulation without the levels** (R-E7): the FM of the original takes the triangle in front of the level resistors, so the full scales and the FM depth of existing sounds stay as they are. The source is computed twice only while its style has a level other than 1 for a waveform that is on.
-78. **Drawing of the oscillator** (§5.3): also divided by the loudest level of the style, so the triangle of the M12 fits, and switching between waveforms shows how loud they are.
-79. **`M12 Pure`** (Appendix A.5) keeps its recipe: the pulse of Oscillator 2 is 5.7 dB lower beside the sawtooth, as in the original, and the preset is about 3 to 4 dB quieter.
+77. **Matrix-12 levels read again** (R-E5): the resistors give 36 mV for the sawtooth, 19 mV for the pulse and 56 mV for the triangle, not 37, 21 and 57 mV: the 47 kΩ to ground behind the sawtooth's switch and the diode of the pulse had been left out. The voltage of the pulse is an estimate. With both waveforms on, triangle and sawtooth load each other a little (0.3 dB); one fixed level per waveform is close enough.
+78. **The sawtooth is the reference** (R-E5): a sound with sawtooths only is as loud as before in every style. The sine, which the original does not have, keeps the level 1, so existing sounds with it do not change.
+79. **Cross-modulation without the levels** (R-E7): the FM of the original takes the triangle in front of the level resistors, so the full scales and the FM depth of existing sounds stay as they are. The source is computed twice only while its style has a level other than 1 for a waveform that is on.
+80. **Drawing of the oscillator** (§5.3): also divided by the loudest level of the style, so the triangle of the M12 fits, and switching between waveforms shows how loud they are.
+81. **`M12 Pure`** (Appendix A.5) keeps its recipe: the pulse of Oscillator 2 is 5.7 dB lower beside the sawtooth, as in the original, and the preset is about 3 to 4 dB quieter.
 
 ## Envelope times of the OB-Xa
 
-80. **Calculated times, rounded** (R-E11): the parts give 1.13 ms to 16.6 s for the time constant, so an attack of 1.65 ms to 24.3 s and a release of 5.6 to 83 s. The table uses 1.7 ms to 25 s and 6 ms to 85 s, the values of the issue; the difference is far below the part tolerances. The spacing in between is even in octaves, as in the chip, if the knob moves the control voltage evenly.
-81. **Attack target stays 1.3** (R-E11): the data sheet of the AS3310 names 7.0 V behind a peak of 5 V, which would be 1.4 and an attack of 1.4 ms to 21 s. The times of the issue are calculated with 1.3, and changing the target would change the shape of every existing attack with this style.
-82. **Shortest times are longer than in 1.1.0** (R-E11): attack 1.7 instead of 1 ms, decay and release 6 instead of 2 ms. Stored shorter times go to the new shortest one. `OB Pure` (Appendix A.4) had attacks of 1.6 and 1.2 ms and starts at 1.7 ms now; its other times are the same.
+82. **Calculated times, rounded** (R-E11): the parts give 1.13 ms to 16.6 s for the time constant, so an attack of 1.65 ms to 24.3 s and a release of 5.6 to 83 s. The table uses 1.7 ms to 25 s and 6 ms to 85 s, the values of the issue; the difference is far below the part tolerances. The spacing in between is even in octaves, as in the chip, if the knob moves the control voltage evenly.
+83. **Attack target stays 1.3** (R-E11): the data sheet of the AS3310 names 7.0 V behind a peak of 5 V, which would be 1.4 and an attack of 1.4 ms to 21 s. The times of the issue are calculated with 1.3, and changing the target would change the shape of every existing attack with this style.
+84. **Shortest times are longer than in 1.1.0** (R-E11): attack 1.7 instead of 1 ms, decay and release 6 instead of 2 ms. Stored shorter times go to the new shortest one. `OB Pure` (Appendix A.4) had attacks of 1.6 and 1.2 ms and starts at 1.7 ms now; its other times are the same.
