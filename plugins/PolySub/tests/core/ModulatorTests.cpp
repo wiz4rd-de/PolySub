@@ -1,5 +1,6 @@
 // AC-E10 to AC-E14: amplifier, envelopes, LFOs, ramps, tracking generators, lag; AC-M: the matrix.
 
+#include "Patch.h"
 #include "Rig.h"
 
 using namespace polysub;
@@ -195,6 +196,122 @@ TEST_CASE("AC-E10.4 start below the base line, delayed notes, free voices")
     r.clearAudio();
     r.run(0.1);
     CHECK(peak(r.left) == 0);
+}
+
+TEST_CASE("AC-E10.5 the filter of the Memorymoog overdrives the amplifier")
+{
+    struct Harmonics
+    {
+        double third, highest, level;
+    };
+    const auto analyse = [](const std::vector<float>& x, double f, double rate)
+    {
+        const double first = toneLevel(x, f, rate);
+        Harmonics h { decibels(toneLevel(x, 3 * f, rate) / first), -200, decibels(first) };
+        for (int n = 2; n <= 15; ++n)
+            h.highest = std::max(h.highest, decibels(toneLevel(x, n * f, rate) / first));
+        return h;
+    };
+    const auto triangles = [&](int count, double amplitude, double sustain, bool atFilter)
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::MM)).set("a.flt.cutoff", 20000).set("a.flt.keyTrack", 0);
+        r.set("a.env2.sustain", sustain).set("a.env2.decay", 0.01);
+        for (int o = 1; o <= 3; ++o)
+        {
+            const auto osc = "a.osc" + std::to_string(o);
+            r.set(osc + ".saw", 0).set(osc + ".tri", 1).set(osc + ".level", o <= count ? amplitude : 0);
+        }
+        r.start();
+        r.on(48);
+        r.step();
+        for (int o = 1; o < 3; ++o)
+            r.voice().dsp.u[VoiceDsp::UsPhase1 + o] = r.voice().dsp.u[VoiceDsp::UsPhase1];
+        auto& t = r.tap();
+        r.run(0.5);
+        r.clearAudio();
+        r.run(1);
+        return analyse(atFilter ? t.filter : t.voice, 440.0 * std::exp2((48 - 69) / 12.0), r.fo());
+    };
+    const auto sine = triangles(1, 0.6, 1, false);
+    CHECK(sine.highest < -35);
+    CHECK(triangles(1, 0.6, 1, true).third == Approx(-19).margin(1));
+    CHECK(triangles(1, 1, 1, false).third > -22);
+    CHECK(triangles(3, 1, 1, false).third > -13);
+
+    // The overdrive does not depend on the envelope.
+    const auto quiet = triangles(1, 1, 0.1, false), loud = triangles(1, 1, 1, false);
+    CHECK(quiet.level < loud.level - 15);
+    CHECK(quiet.third == Approx(loud.third).margin(0.5));
+
+    // The resonance does not pass through it.
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::MM)).set("a.flt.cutoff", 500).set("a.flt.reso", 1);
+        r.set("a.flt.keyTrack", 0).set("a.osc1.level", 0).start();
+        r.on(60);
+        auto& t = r.tap();
+        r.run(2);
+        r.clearAudio();
+        r.run(1.5);
+        CHECK(analyse(t.filter, strongest(t.filter, r.fo(), 0, 262144), r.fo()).highest < -30);
+    }
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::MM)).set("a.flt.cutoff", 20).set("a.osc1.level", 0);
+        r.set("a.amp.sine", 1).start();
+        r.on(69);
+        auto& t = r.tap();
+        r.run(0.5);
+        r.clearAudio();
+        r.run(1);
+        CHECK(analyse(t.voice, 440, r.fo()).highest < -60);
+    }
+}
+
+TEST_CASE("AC-E10.6 mixer clipping and overdrive of the Memorymoog alias little")
+{
+    for (const int waves : { +WaveSaw, +WavePulse, WaveSaw | WavePulse | WaveTri })
+        for (const int note : { 60, 84, 96, 108 })
+            for (const int os : { 2, 4 })
+            {
+                Rig r(48000, os);
+                r.set("a.flt.style", static_cast<double>(Style::MM)).set("a.flt.cutoff", 12000).set("a.flt.reso", 0.65);
+                r.set("a.flt.keyTrack", 0);
+                for (int o = 1; o <= 3; ++o)
+                {
+                    const auto osc = "a.osc" + std::to_string(o);
+                    r.set(osc + ".saw", (waves & WaveSaw) != 0).set(osc + ".pulse", (waves & WavePulse) != 0);
+                    r.set(osc + ".tri", (waves & WaveTri) != 0).set(osc + ".pw", 0.4).set(osc + ".level", 1);
+                }
+                r.start();
+                r.on(note);
+                auto& t = r.tap();
+                r.run(1.7);
+                CAPTURE(waves, note, os);
+                CHECK(aliasLevel(decimate(t.voice, os), 440.0 * std::exp2((note - 69) / 12.0), r.fs, 20000, 12000)
+                      < (os == 2 ? -50 : -80));
+            }
+}
+
+TEST_CASE("AC-E10.7 the presets with the filter of the Memorymoog kept their loudness")
+{
+    // RMS before the overdrive was added, chord of four notes at velocity 127
+    const std::pair<const char*, double> before[] = { { "MM Pure", -21.3 }, { "Three makers", -22.2 }, { "Moog ensemble", -18.5 } };
+    for (const auto& [name, level] : before)
+    {
+        const auto& bank = factoryBank();
+        const auto found = std::find_if(bank.begin(), bank.end(), [&](const Patch& p) { return p.name == name; });
+        REQUIRE(found != bank.end());
+        Rig r;
+        r.patch = found->sound;
+        r.start();
+        for (const int key : { 48, 55, 60, 64 })
+            r.on(key, 127);
+        r.run(1.5);
+        CAPTURE(name);
+        CHECK(decibels(rms(r.left)) == Approx(level).margin(1));
+    }
 }
 
 // ================================ Envelopes ================================
