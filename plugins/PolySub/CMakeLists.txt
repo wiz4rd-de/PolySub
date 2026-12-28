@@ -24,6 +24,8 @@ add_library(polysub_core STATIC
     core/Simd.h
     core/Styles.cpp
     core/Styles.h
+    core/Upgrade.cpp
+    core/Upgrade.h
     core/VoiceKernel.cpp
     core/VoiceKernel.h)
 target_include_directories(polysub_core PUBLIC core)

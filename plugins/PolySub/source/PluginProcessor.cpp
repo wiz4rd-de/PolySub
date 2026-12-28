@@ -273,11 +273,44 @@ void PolySubAudioProcessor::getStateInformation(juce::MemoryBlock& destination)
     tmpl::saveVersionedState(apvts, stateVersion, destination);
 }
 
+namespace
+{
+/** Version 1 has other ranges for some times and rates (Upgrade.h). The tree holds the position of a
+    continuous parameter and the index of a discrete one. */
+void migrateState(juce::ValueTree& state, int fromVersion)
+{
+    if (fromVersion != 1)
+        return;
+    const auto stored = [&state](int index)
+    { return state.getChildWithProperty("id", juce::String(polysub::paramInfo(index).id)); };
+    for (int i = 0; i < polysub::numFirstParams; ++i)
+    {
+        const auto& info = polysub::paramInfo(i);
+        if (info.isDiscrete())
+            continue;
+        auto parameter = stored(i);
+        if (!parameter.isValid())
+            continue;
+        int choice = 0;
+        if (const int law = polysub::lawParam(i); law >= 0)
+        {
+            const auto& decides = polysub::paramInfo(law);
+            const auto chosen = stored(law);
+            choice = chosen.isValid() ? juce::jlimit(0, decides.numSteps() - 1, juce::roundToInt(static_cast<double>(chosen["value"])))
+                                      : decides.indexAt(decides.defaultPosition);
+        }
+        const double before = parameter["value"];
+        if (const double after = polysub::positionFromVersion1(i, before, choice); !juce::exactlyEqual(after, before))
+            parameter.setProperty("value", after, nullptr);
+    }
+}
+} // namespace
+
 void PolySubAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
     {
         const ParameterStore::ScopedLoad load;
-        if (tmpl::loadVersionedState(apvts, data, sizeInBytes, stateVersion) == tmpl::StateLoadResult::invalidData)
+        if (tmpl::loadVersionedState(apvts, data, sizeInBytes, stateVersion, migrateState) == tmpl::StateLoadResult::invalidData)
             return;
     }
     sessionPart->readFromState(apvts);

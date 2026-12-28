@@ -955,8 +955,8 @@ TEST_CASE("AC-E21.1 the eight macros")
             r.run(0.1);
             r.on(60);
             const double value = read(r);
-            for (int i = 0; i < 2 * lp::count; ++i)
-                if (r.engine->position(i) != paramInfo(i).hosted(before[static_cast<size_t>(i)]))
+            for (int i = 0; i < numParams; ++i)
+                if (isLayerParam(i) && r.engine->position(i) != paramInfo(i).hosted(before[static_cast<size_t>(i)]))
                     FAIL("a macro moved " << paramInfo(i).id);
             return value;
         };

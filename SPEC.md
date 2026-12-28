@@ -349,8 +349,8 @@ Stored in the patch, not automatable:
 
 ### 4.5 Presets
 
-- A preset file has the extension `.polysub` and holds one patch as UTF-8 JSON: `{"format": "polysub-patch", "version": 1, "meta": {name, category, author, comment}, "params": {"<id>": <value>, …}, "chord": {"a": […], "b": […]}}`. Parameter values are stored as the values of §4.1: numbers in the unit of §4.2 with nine significant digits (a position where §4.1 says so), choices as their label text (for `flt.mode` the short label, such as "LP4"), switches as `true`/`false`. A preset written and read again gives every position within 10⁻⁶.
-- Loading: an unknown parameter ID is ignored; a missing ID takes its default; a number outside its range is clamped; an unknown choice label takes the default. A file that is not valid JSON, has another `format`, or a `version` above 1 is rejected with the message of §5.9 and the current patch stays.
+- A preset file has the extension `.polysub` and holds one patch as UTF-8 JSON: `{"format": "polysub-patch", "version": 2, "meta": {name, category, author, comment}, "params": {"<id>": <value>, …}, "chord": {"a": […], "b": […]}}`. Parameter values are stored as the values of §4.1: numbers in the unit of §4.2 with nine significant digits (a position where §4.1 says so), choices as their label text (for `flt.mode` the short label, such as "LP4"), switches as `true`/`false`. A preset written and read again gives every position within 10⁻⁶.
+- Loading: an unknown parameter ID is ignored; a missing ID takes its default; a number outside its range is clamped; an unknown choice label takes the default. A file that is not valid JSON, has another `format`, or a `version` above 2 is rejected with the message of §5.9 and the current patch stays.
 - **Factory bank**: 16 read-only presets compiled into the plugin: `Init`, the nine pure recipes of Appendix A, and the six hybrids of Appendix A.10.
 - **User presets** are files in the user preset folder: `~/Library/Audio/Presets/Marco Funk/PolySub/` (macOS), `%APPDATA%\Marco Funk\PolySub\Presets\` (Windows), `~/.config/Marco Funk/PolySub/Presets/` (Linux). Sub-folders are not scanned. At most 2,000 files are listed; further files are ignored and the browser shows "Showing the first 2,000 presets".
 - A user preset's identity is its file name, which is the patch name with the characters `\ / : * ? " < > |` replaced by `_`, trailing dots and spaces removed, a `_` put in front of a name that Windows reserves (CON, PRN, AUX, NUL, COM1–9, LPT1–9), plus `.polysub`. These rules hold on all systems. Saving under an existing file name asks before overwriting (F-3).
@@ -373,7 +373,7 @@ Not part of a patch. Stored in the plugin state (so a DAW project restores them)
 
 ### 4.7 Plugin state
 
-The host state is the template's versioned parameter tree (`tmpl::saveVersionedState`, root `PolySub`, `stateVersion` 1). It holds every continuous parameter as its position and every discrete one as its index, each with enough digits to be restored exactly, and as further properties of the same tree the patch data of §4.4, the settings of §4.6, the selected layer and view, the name of the preset the patch came from, and the modified mark. Loading follows R-P1. Parameter IDs, ranges, laws and their order never change after the first release (the template's `docs/FIXED_DECISIONS.md`); every parameter has version hint 1.
+The host state is the template's versioned parameter tree (`tmpl::saveVersionedState`, root `PolySub`, `stateVersion` 2). It holds every continuous parameter as its position and every discrete one as its index, each with enough digits to be restored exactly, and as further properties of the same tree the patch data of §4.4, the settings of §4.6, the selected layer and view, the name of the preset the patch came from, and the modified mark. Loading follows R-P1. Parameter IDs, laws and their order never change after the first release (the template's `docs/FIXED_DECISIONS.md`), and a range only together with a conversion of older sounds (R-P1a); parameters added later stand behind all older ones, first those of layer A, then those of layer B. The 820 parameters of the first release have version hint 1, those of the second round (after 1.1.0) hint 2.
 
 ## 5. Screens
 
@@ -1109,6 +1109,8 @@ The 47 destinations of the Matrix-12 (OM p.143–146) are all present; Pitch, Su
 
 **R-P1 Loading** follows §4.5 for preset files, factory presets and the plugin state alike: unknown IDs are ignored, missing ones take their default, values are clamped, unknown choice labels take the default.
 
+**R-P1a Format version 1.** Presets and states of PolySub 1.1.0 and older have version 1. Some ranges were changed after it: the envelope times of the styles OB and M12, the LFO rates of M12, CS and PS, the speed of the P6 Ensemble, `ring.speed` and `p.arp.rate`. When a file or state of version 1 is loaded, a stored position of these parameters is converted to the position that gives the same time, rate or speed today (`core/Upgrade.cpp` keeps the old ranges); one outside today's range goes to its end. Preset files hold `ring.speed` and `p.arp.rate` as values, which need no conversion. Host automation holds positions and cannot be converted.
+
 **R-P2 Round trip.** Saving the plugin state and loading it into a new instance restores every parameter position exactly, the patch data of §4.4, the settings of §4.6, the selected layer and view, and the modified mark. A render of the same MIDI input after the round trip equals the render before it, sample for sample.
 
 **R-P3 Factory presets** cannot be overwritten, renamed or deleted. Saving a patch under a factory name creates a user preset.
@@ -1408,7 +1410,8 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 
 | ID | Criterion |
 | --- | --- |
-| AC-P1.1 | Given a preset file with an unknown ID, a missing ID, a value out of range and an unknown choice label, then it loads with ignore, default, clamp and default; given invalid JSON, another `format`, `version` 2, 0 bytes or more than 1 MB, the message of §5.9 appears and the patch is unchanged |
+| AC-P1.1 | Given a preset file with an unknown ID, a missing ID, a value out of range and an unknown choice label, then it loads with ignore, default, clamp and default; given invalid JSON, another `format`, `version` 3, 0 bytes or more than 1 MB, the message of §5.9 appears and the patch is unchanged |
+| AC-P1.2 | Given a preset file and a plugin state of version 1 with one of the ranges named in R-P1a at positions 0.3, 0.5 and 0.8, when it is loaded, then the time, rate or speed is that of version 1.1.0 within 0.01 %; a file or state of version 2 is taken as it is |
 | AC-P2.1 | Given a modified patch with chord, CC map and settings, when the state is saved and loaded into a new instance, then all positions and data are equal and a 5 s render is identical sample for sample |
 | AC-P3.1 | Given the factory bank, then it holds the 16 presets of §4.5 with the values of Appendix A; saving as "Init" creates a user file and leaves the factory preset unchanged |
 | AC-P4.1 | Given a changed setting, then `settings.json` holds it within 1 s; a new instance starts with it; a damaged file gives defaults without a message |

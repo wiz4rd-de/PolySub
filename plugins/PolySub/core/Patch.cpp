@@ -1,6 +1,7 @@
 #include "Patch.h"
 
 #include "Json.h"
+#include "Upgrade.h"
 
 #include <algorithm>
 #include <cassert>
@@ -108,7 +109,7 @@ Chord makeChord(std::vector<int> offsets)
 
 std::string writePreset(const Patch& patch)
 {
-    std::string s = "{\n  \"format\": \"polysub-patch\",\n  \"version\": 1,\n  \"meta\": {";
+    std::string s = "{\n  \"format\": \"polysub-patch\",\n  \"version\": " + std::to_string(formatVersion) + ",\n  \"meta\": {";
     s += "\"name\": " + jsonString(patch.name) + ", \"category\": " + jsonString(patch.category)
          + ", \"author\": " + jsonString(patch.author) + ", \"comment\": " + jsonString(patch.comment)
          + "},\n  \"params\": {";
@@ -152,7 +153,7 @@ PresetResult readPreset(std::string_view text, Patch& patch)
     const auto* version = root->find("version");
     if (version == nullptr || !version->is(Type::Number))
         return PresetResult::NotAPreset;
-    if (version->number > 1)
+    if (version->number > formatVersion)
         return PresetResult::Newer;
 
     Patch p;
@@ -167,6 +168,8 @@ PresetResult readPreset(std::string_view text, Patch& patch)
         p.comment = cleanText(meta->textOf("comment"), maxCommentLength);
     }
     if (const auto* params = root->find("params"))
+    {
+        std::vector<int> numbers; // continuous parameters found in the file
         for (size_t n = 0; n < params->keys.size(); ++n)
         {
             const auto& value = params->items[n];
@@ -188,8 +191,20 @@ PresetResult readPreset(std::string_view text, Patch& patch)
                     x = value.boolean ? 1 : 0;
             }
             else if (value.is(Type::Number))
+            {
                 x = info.positionOf(std::clamp(value.number, -1.0e6, 1.0e6));
+                numbers.push_back(i);
+            }
         }
+        // Files of version 1 hold positions of ranges that have changed since. The other numbers are values.
+        if (version->number < 2)
+            for (const int i : numbers)
+                if (const int law = lawParam(i); law >= 0)
+                {
+                    auto& x = p.sound.positions[static_cast<size_t>(i)];
+                    x = positionFromVersion1(i, x, p.choice(law));
+                }
+    }
     if (const auto* chords = root->find("chord"))
         for (size_t l = 0; l < 2; ++l)
             if (const auto* c = chords->find(l == 0 ? "a" : "b"))
