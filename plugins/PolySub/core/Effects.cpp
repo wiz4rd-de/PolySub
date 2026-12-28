@@ -552,7 +552,7 @@ void LayerEffects::processResonators(float* audio, int n, const EffectParams& p)
         g += gStep;
         const F4 h = one / (one + g * (damp + g));
         fade += fadeStep;
-        const float m = mix.next() * fade;
+        const float m = mix.next();
         for (int ch = 0; ch < 2; ++ch)
         {
             const float in = audio[2 * i + ch];
@@ -569,7 +569,9 @@ void LayerEffects::processResonators(float* audio, int n, const EffectParams& p)
             s2[ch] = v2 + v2 + s2[ch];
             float lane[4];
             (damp * bp).store(lane);
-            audio[2 * i + ch] = (1.0f - m) * in + resonatorGain * m * (lane[0] + lane[1] + lane[2]);
+            // Both sides of the intensity control are taken behind the high-pass.
+            const float out = (1.0f - m) * high + resonatorGain * m * (lane[0] + lane[1] + lane[2]);
+            audio[2 * i + ch] = in + fade * (out - in);
         }
     }
     for (int ch = 0; ch < 2; ++ch)

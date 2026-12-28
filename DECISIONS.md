@@ -108,5 +108,5 @@ the simplest behaviour that fits the spec where the spec leaves room.
 
 ## Resonators of the PS-3300
 
-65. **High-pass in front of the resonators only** (R-E18): on the original's board (PS-3100/3300 Schematics, PDF p.2) the untouched side of the INTENSITY pot (RES OUT 2) is taken behind the high-pass, so there the whole signal loses its bass. In PolySub the untouched part keeps it, so switching the resonators on does not thin out the sound at a low `res.mix`.
+65. **High-pass at every intensity** (R-E18): on the original's board (PS-3100/3300 Schematics, PDF p.2) both ends of the INTENSITY pot are taken behind the high-pass, so with the resonators on the sound loses its low bass even at `res.mix` 0. PolySub does the same. That board shows no bypass; `res.on` off takes the high-pass out too.
 66. **Left out on the resonator board** (R-E18): the load of the band-passes on the divider in front of them (27 Ω against 82 nF or less, noticeable only above some kHz) and the output coupling capacitors.

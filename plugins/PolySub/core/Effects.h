@@ -185,7 +185,7 @@ private:
     float resG[3] {};
     bool resPrimed = false;
     float resState[2][2][3] {}; ///< [integrator][channel][filter]
-    /** Two-pole high-pass in front of the resonators (R-E18). */
+    /** Two-pole high-pass in front of the resonators and their intensity control (R-E18). */
     float highG = 0, highDamp = 0, highH = 1;
     float highState[2][2] {}; ///< [integrator][channel]
     bool idle = true;

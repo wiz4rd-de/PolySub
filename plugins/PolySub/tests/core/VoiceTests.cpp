@@ -582,9 +582,9 @@ TEST_CASE("AC-E18.2 resonators")
             INFO(sampleRate << " Hz, tone " << f << " Hz");
             const double expected = decibels(std::abs(highPass * bandPass) * 3 * 1.3145);
             CHECK(level(sampleRate, f, 1, 60) == Approx(expected).margin(0.3));
+            // It is in front of the other end of the intensity control too.
+            CHECK(level(sampleRate, f, 0, 60) == Approx(decibels(std::abs(highPass))).margin(0.3));
         }
-    // The untouched part keeps its bass.
-    CHECK(level(48000, 30, 0.5, 12000) == Approx(decibels(0.5)).margin(0.1));
 
     // Off and on again: no jump, and the filters start empty as they do the first time.
     const auto pass = [](Chain& c)
@@ -605,23 +605,31 @@ TEST_CASE("AC-E18.2 resonators")
         const auto first = pass(c), second = pass(c);
         CHECK(std::ranges::equal(first, second));
         CHECK(allFinite(first));
-
-        Chain tone;
-        tone.p = c.p;
-        const auto f = tone.sine(100);
-        tone.p.resOn = false;
-        tone.run(0.1025, f);
-        for (int k = 0; k < 4; ++k)
-        {
-            tone.p.resOn = !tone.p.resOn;
-            tone.run(0.0525, f);
-        }
-        float jump = 0;
-        for (size_t i = 1; i < tone.left.size(); ++i)
-            jump = std::max(jump, std::abs(tone.left[i] - tone.left[i - 1]));
-        // The steepest slope of the tone at three times 1.31, and a little for the crossfade.
-        CHECK(jump < 0.5 * 3 * 1.32 * 2 * std::numbers::pi * 100 / 48000 * 1.3);
+        CHECK(std::equal(first.end() - 4000, first.end(), c.in.end() - 4000)); // off: the input
     }
+    for (const double mix : { 0.0, 0.5, 1.0 })
+        for (const double f : { 30.0, 100.0 })
+        {
+            Chain tone;
+            tone.p.resMix = mix;
+            tone.p.resDepth = 0;
+            tone.p.resF[0] = tone.p.resF[1] = tone.p.resF[2] = 100;
+            const auto x = tone.sine(f);
+            tone.p.resOn = false;
+            tone.run(0.1025, x);
+            for (int k = 0; k < 8; ++k)
+            {
+                tone.p.resOn = !tone.p.resOn;
+                tone.run(0.0525, x);
+            }
+            float jump = 0;
+            for (size_t i = 1; i < tone.left.size(); ++i)
+                jump = std::max(jump, std::abs(tone.left[i] - tone.left[i - 1]));
+            // The steepest slope of the tone at the largest gain, and what the crossfade of 5 ms adds at most.
+            const double gain = std::max(1.0, 1 - mix + 3 * 1.32 * mix);
+            INFO("mix " << mix << ", tone " << f << " Hz");
+            CHECK(jump < 0.5 * gain * 2 * std::numbers::pi * f / 48000 + 0.5 * (1 + gain) / (0.005 * 48000));
+        }
 
     Rig r;
     r.set("a.res.on", 1).set("a.res.depth", 1).set("a.res.rate", 1).set("a.res.mix", 1).start();
