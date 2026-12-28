@@ -343,7 +343,8 @@ Patch m12()
     a.styles(Style::M12).set("osc1.level", 0.7).set("osc2.saw", 0).set("osc2.pulse", 1).set("osc2.pw", 0.3);
     a.set("osc2.fine", 4).set("osc2.level", 0.7);
     a.set("flt.mode", ModeLP4).set("flt.cutoff", 900).set("flt.reso", 0.2).set("flt.envAmt", 3);
-    a.x("env1.attack", 0.35).x("env1.decay", 0.6).x("env1.release", 0.5).x("env2.attack", 0.3).x("env2.release", 0.5);
+    a.x("env1.attack", 0.3581).x("env1.decay", 0.5209).x("env1.release", 0.4341);
+    a.x("env2.attack", 0.3069).x("env2.release", 0.4341).x("lfo1.rate", 0.8186).x("lfo2.rate", 0.8186);
     a.set("voice.count", 12);
     a.slot(1, SrcVelocity, DstCutoff, 0.3).slot(2, SrcPressure, DstCutoff, 0.2).slot(3, SrcLfo2, DstOsc2Pw, 0.3);
     a.slot(4, SrcWheel, DstLfo1Rate + 1, 1.0).set("lfo1.amp", 0).x("osc.lfoDepth", 0.4);

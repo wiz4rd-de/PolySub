@@ -186,7 +186,8 @@ private:
         bool follows[3] {};
         double oscLfoCents = 0, fltLfoOctaves = 0, ampLfoDepth = 0;
         double vibDepth = 0, vibWheel = 0, vibPress = 0;
-        double envBase[numEnvs][3] {}; ///< attack, decay, release times of the position
+        double envBase[numEnvs][3] {};  ///< attack, decay, release times of the position
+        double envLimit[numEnvs][3] {}; ///< longest times after all factors
         LfoSettings lfo[numLfos];
         double lfoRate[numLfos] {};
         double logCutoff = 0, logHighpass = 0;

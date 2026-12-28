@@ -362,6 +362,54 @@ TEST_CASE("AC-U10.5 the points of a tracking drawing")
     CHECK(s.menuHas("Learn MIDI CC"));
 }
 
+TEST_CASE("AC-U10.6 an envelope with the longest times of M12")
+{
+    Folders folders;
+    Instance instance;
+    Screen s(instance);
+    instance.set("a.env1.style", static_cast<double>(Style::M12));
+    showPage(s, "Envelopes", 0);
+    Handles<EnvelopeView> view(s, *s.all<EnvelopeView>().front());
+    const auto width = view.view.getWidth();
+
+    // A short attack and decay beside the longest release: every handle can still be grabbed on its own.
+    instance.set("a.env1.attack", envAttackPosition(4, 0.01));
+    instance.set("a.env1.decay", envDecayPosition(4, 0.1));
+    instance.setPos("a.env1.release", 1);
+    s.settle();
+    for (const int h : { Shape::Peak, Shape::Corner, Shape::End })
+    {
+        view.press(h);
+        CHECK(view.view.draggedHandle() == h);
+        s.release();
+        CHECK(view.view.handlePosition(h).x <= width);
+    }
+    s.moveTo(view.at(Shape::End));
+    INFO(s.right());
+    CHECK(s.right().contains("Release 90.0 s"));
+
+    // From the default release the limit stands inside the drawing, and the handle can be dragged there.
+    instance.setPos("a.env1.release", 0.3);
+    s.settle();
+    view.press(Shape::End);
+    s.dragBy(15, 0);
+    CHECK(view.view.limitText() == "M12 limit");
+    REQUIRE(view.view.limitLine().has_value());
+    s.dragTo({ s.areaOf(view.view).toFloat().getX() + static_cast<float>(*view.view.limitLine()) + 12, s.pointer.y });
+    CHECK(instance.pos("a.env1.release") == 1.0);
+    s.release();
+
+    // All times at their ends
+    for (const auto* name : { "attack", "decay", "release" })
+        instance.setPos(std::string("a.env1.") + name, 1);
+    s.settle();
+    CHECK(view.view.handlePosition(Shape::End).x <= width);
+    s.moveTo(view.at(Shape::Peak));
+    CHECK(s.right().contains("Attack 16.0 s"));
+    s.moveTo(view.at(Shape::Corner));
+    CHECK(s.right().contains("Decay 90.0 s"));
+}
+
 TEST_CASE("AC-F15.1 shaping a sound in the filter display")
 {
     Folders folders;
