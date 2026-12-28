@@ -27,6 +27,16 @@ double moveFade(double fade, bool on, double seconds, double dt)
 }
 constexpr double switchFade = 0.005;
 constexpr float silence = 1.0e-6f; // -120 dBFS
+
+/** P6 Ensemble: rate of the fast LFO against the slow one. Each is a ring of three inverters, every stage a
+    low-pass of the R and C in its feedback: 10 MOhm with 0.15 uF and 3.3 MOhm with 0.022 uF (KLM-368: R206-208,
+    C88-90; R200/202/204, C85-87). They swing where a stage turns by 60 degrees: sqrt(3)/(2*pi*R*C). */
+constexpr double ensembleRatio = (10.0e6 * 0.15e-6) / (3.3e6 * 0.022e-6);
+/** Its depth in ms against the 1.5 ms of the slow one: they reach the clock through 1.2 MOhm (R221-223) and
+    100 kOhm (R218-220). */
+constexpr double ensembleFastDepth = 1.5 * 100.0e3 / 1.2e6;
+/** Level of the three lines without the dry signal, as loud as with it in 1.1.0 (D). */
+constexpr float ensembleGain = 1.14f;
 } // namespace
 
 // ---- Low-pass ---------------------------------------------------------------------------------------------
@@ -187,6 +197,20 @@ float EffectSlot::read(int line, float delaySamples) const
     return b + t * (c1 + t * (c2 + t * c3));
 }
 
+float EffectSlot::readFine(int line, float delaySamples) const
+{
+    // Six-point Lagrange interpolation, for an output that has no dry signal beside its lines.
+    const float position = static_cast<float>(writeAt + length) - delaySamples;
+    const auto whole = static_cast<int>(position);
+    const float t = position - static_cast<float>(whole);
+    const auto& l = lines[line];
+    const auto at = [&](int i) { return l[static_cast<size_t>((whole + i) & (length - 1))]; };
+    const float a = t + 2, b = t + 1, d = t - 1, e = t - 2, f = t - 3;
+    const float ab = a * b, de = d * e, abt = ab * t, def = de * f;
+    return t * def * (b * at(-2) * (-1.0f / 120) + a * at(-1) * (1.0f / 24)) - ab * def * at(0) * (1.0f / 12)
+           + abt * (e * f * at(1) * (1.0f / 12) - d * f * at(2) * (1.0f / 24) + de * at(3) * (1.0f / 120));
+}
+
 void EffectSlot::process(float* audio, int n, int type, double speed, double depth, double mix, bool moveTogether)
 {
     const double dt = n / fs;
@@ -205,7 +229,7 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
     const double rate = fxRateHz(active, speed);
     currentRate = rate;
     phase = advancePhase(phase, rate * dt);
-    fastPhase = advancePhase(fastPhase, rate * 10.0 * dt); // P6 Ensemble: 6 Hz against 0.6 Hz
+    fastPhase = advancePhase(fastPhase, rate * ensembleRatio * dt);
     const double tri = triangle(phase), sin = sine(phase);
     double ms[3] {};
     int taps = 2;
@@ -238,7 +262,8 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
             for (int i = 0; i < 3; ++i)
                 ms[i] = 5.0
                         + 2.0 * depth
-                              * (1.5 * sine(advancePhase(phase, i / 3.0)) + 0.25 * sine(advancePhase(fastPhase, i / 3.0)));
+                              * (1.5 * sine(advancePhase(phase, i / 3.0))
+                                 + ensembleFastDepth * sine(advancePhase(fastPhase, i / 3.0)));
             taps = 3;
             break;
         case FxCsChorus:
@@ -286,7 +311,9 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
         for (int k = 0; k < taps; ++k)
         {
             delays[k] += steps[k];
-            w[k] = after.process(read(ownChannel ? k : 0, delays[k]), afterTap[k]);
+            const float tap =
+                active == FxP6Ensemble ? readFine(0, delays[k]) : read(ownChannel ? k : 0, delays[k]);
+            w[k] = after.process(tap, afterTap[k]);
         }
         writeAt = (writeAt + 1) & (length - 1);
 
@@ -303,8 +330,9 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
                 yr += w[0];
                 break;
             case FxP6Ensemble:
-                yl += 0.7f * (w[0] + 0.5f * w[1]);
-                yr += 0.7f * (w[2] + 0.5f * w[1]);
+                // No dry signal. The three lines have equal parts in (yl + yr) / 2, as in the mono original.
+                yl = ensembleGain * (w[0] + 0.5f * w[1]);
+                yr = ensembleGain * (w[2] + 0.5f * w[1]);
                 break;
             case FxCsChorus:
             case FxCsTremolo:
@@ -633,6 +661,7 @@ void LayerEffects::process(float* audio, int n, const EffectParams& p, bool inpu
         quiet += n;
     else
         quiet = 0;
+    // Both slots together delay by up to 17 ms without a dry signal (two P6 Ensembles).
     const double longest = 0.02 + (delay.isActive(p.dlyOn) ? 0.06 + std::max(p.dlySeconds, delay.delaySamples() / fs) : 0.0);
     if (static_cast<double>(quiet) > longest * fs)
     {

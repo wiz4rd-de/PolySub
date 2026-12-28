@@ -106,6 +106,7 @@ public:
 private:
     static constexpr int length = 4096;
     float read(int line, float delaySamples) const;
+    float readFine(int line, float delaySamples) const;
 
     double fs = 48000;
     std::vector<float> lines[2];

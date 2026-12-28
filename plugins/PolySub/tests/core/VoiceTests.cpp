@@ -3,6 +3,9 @@
 #include "Rig.h"
 #include "Scenarios.h"
 
+#include <complex>
+#include <numeric>
+
 using namespace polysub;
 using namespace polysub::test;
 
@@ -650,7 +653,8 @@ TEST_CASE("AC-E18.2 resonators")
 TEST_CASE("AC-E18.3 rates and delays of the slot effects")
 {
     for (const auto& [type, rates] : { std::pair { static_cast<int>(FxCsChorus), std::array { 0.15, 0.6708, 3.0 } },
-                                       std::pair { static_cast<int>(FxCsTremolo), std::array { 0.75, 4.743, 30.0 } } })
+                                       std::pair { static_cast<int>(FxCsTremolo), std::array { 0.75, 4.743, 30.0 } },
+                                       std::pair { static_cast<int>(FxP6Ensemble), std::array { 0.028, 0.1833, 1.2 } } })
         for (size_t i = 0; i < 3; ++i)
         {
             Rig r;
@@ -658,21 +662,23 @@ TEST_CASE("AC-E18.3 rates and delays of the slot effects")
             r.on(60);
             r.run(0.05);
             CHECK(r.layer().effects.slots[0].currentRate == Approx(rates[i]).epsilon(0.01));
-            CHECK(fxRateHz(type, fxRatePosition(type, 2)) == Approx(2));
+            CHECK(fxRateHz(type, fxRatePosition(type, 1)) == Approx(1));
+            if (type != FxP6Ensemble)
+                CHECK(fxRateHz(type, fxRatePosition(type, 2)) == Approx(2));
         }
 
     struct Expected
     {
         double rate, low, high;
     };
-    const double fast = 0.25 * std::sqrt(1.0);
+    const double fast = 1.5 / 12;
     const Expected table[numFxTypes] = { {},
                                          { 0.513, 3.3 - 1.9, 3.3 + 1.9 },
                                          { 0.863, 3.3 - 1.9, 3.3 + 1.9 },
                                          { 9.5, 3.1, 3.5 },
                                          { std::sqrt(0.2 * 8), 3, 9 },
                                          { 1.0, 0.2, 1.8 },
-                                         { 0.6, 5 - 1.5 - fast, 5 + 1.5 + fast },
+                                         { 0.1833, 5 - 1.5 - fast, 5 + 1.5 + fast },
                                          { std::sqrt(0.15 * 3), 2, 6 },
                                          { std::sqrt(0.75 * 30), 1.5, 2.5 } };
     for (int type = 1; type < numFxTypes; ++type)
@@ -718,7 +724,7 @@ TEST_CASE("AC-E18.3 rates and delays of the slot effects")
 
 TEST_CASE("AC-E18.4 chorus makes a mono source wide")
 {
-    for (const int type : { FxOff, FxJ6Chorus1 })
+    for (const int type : { FxOff, FxJ6Chorus1, FxP6Ensemble })
     {
         Rig r;
         r.set("a.fx1.type", type).start();
@@ -911,6 +917,154 @@ TEST_CASE("AC-E18.9 filters of the slot effects")
         }
 
     CHECK(level(96000, FxP6Chorus, 9000) == Approx(-3).margin(0.2));
+}
+
+TEST_CASE("AC-E18.11 P6 Ensemble: three delayed lines, no dry signal")
+{
+    const auto ensemble = [](double depth, double rate = 48000)
+    {
+        Chain c(rate);
+        c.p.fxType[0] = FxP6Ensemble;
+        c.p.fxSpeed[0] = 0.5;
+        c.p.fxDepth[0] = depth;
+        c.p.fxMix[0] = 1;
+        return c;
+    };
+    // One click every `period` samples from the second one on; the first period lets the effect fade in.
+    const auto clicks = [](int period) { return [period, i = 0]() mutable { return i++ % period == 0 && i > period; }; };
+
+    // 0.3 s apart the lines have moved on. Their clicks are about 0.1 ms wide.
+    int apart = 0;
+    for (const double mix : { 1.0, 0.5 })
+    {
+        auto c = ensemble(1);
+        c.p.fxMix[0] = mix;
+        c.run(12, clicks(14400));
+        for (size_t start = 14400; start + 960 < c.in.size(); start += 14400)
+        {
+            CAPTURE(mix, start);
+            REQUIRE(c.in[start] == 1);
+            CHECK(c.left[start] == Approx(1 - mix).margin(1e-6));
+            CHECK(c.right[start] == Approx(1 - mix).margin(1e-6));
+            float early = 0;
+            for (size_t i = 1; i < 60; ++i) // the shortest delay is 1.5 ms
+                early = std::max({ early, std::abs(c.left[start + i]), std::abs(c.right[start + i]) });
+            CHECK(early < 1e-5);
+
+            // Every click has an area of its own in the mono sum, unless two of them overlap.
+            std::vector<double> areas;
+            double area = 0;
+            int gap = 1000;
+            for (size_t i = 60; i < 480; ++i)
+            {
+                const double x = 0.5 * (c.left[start + i] + c.right[start + i]);
+                if (std::abs(x) > 1e-4 * mix)
+                {
+                    if (gap > 8)
+                        areas.push_back(0);
+                    gap = 0;
+                }
+                else
+                    ++gap;
+                area += x;
+                if (!areas.empty())
+                    areas.back() += x;
+            }
+            CHECK(area == Approx(1.5 * 1.14 * mix).epsilon(0.03));
+            if (areas.size() == 3)
+            {
+                ++apart;
+                for (const double a : areas)
+                    CHECK(a == Approx(0.5 * 1.14 * mix).epsilon(0.02));
+            }
+        }
+    }
+    CHECK(apart > 20);
+
+    // The rates, from the arrival of the stronger click on the left, 50 times per second.
+    {
+        auto c = ensemble(0.5);
+        c.run(60, clicks(960));
+        std::vector<double> delays;
+        for (size_t start = 960; start + 960 < c.in.size(); start += 960)
+        {
+            const auto from = c.left.begin() + static_cast<std::ptrdiff_t>(start);
+            delays.push_back(static_cast<double>(std::max_element(from, from + 960) - from) / 48.0);
+        }
+        const double mean = std::accumulate(delays.begin(), delays.end(), 0.0) / static_cast<double>(delays.size());
+        const auto strongest = [&](double from, double to)
+        {
+            double best = 0, at = 0;
+            for (double f = from; f < to; f += 0.001)
+            {
+                std::complex<double> sum;
+                for (size_t i = 0; i < delays.size(); ++i)
+                {
+                    const double t = static_cast<double>(i) / static_cast<double>(delays.size());
+                    sum += (delays[i] - mean) * (1 - std::cos(2 * std::numbers::pi * t))
+                           * std::polar(1.0, -2 * std::numbers::pi * f * static_cast<double>(i) * 0.02);
+                }
+                if (std::abs(sum) > best)
+                {
+                    best = std::abs(sum);
+                    at = f;
+                }
+            }
+            return std::pair { at, best };
+        };
+        const auto slow = strongest(0.05, 1), fast = strongest(2, 8);
+        CHECK(mean == Approx(5).epsilon(0.05));
+        CHECK(slow.first == Approx(0.184).epsilon(0.03));
+        CHECK(fast.first == Approx(3.8).epsilon(0.03));
+        CHECK(slow.second / fast.second == Approx(12).epsilon(0.1));
+    }
+
+    // Loudness: x + 0.7·(w1 + 0.5·w2) had 2.1 dB more power than x.
+    {
+        auto c = ensemble(0.5);
+        std::vector<std::function<double()>> sines;
+        for (int i = 0; i < 12; ++i)
+            sines.push_back(c.sine(200 * std::pow(2, i / 6.0) + i, 0.05));
+        c.run(22, [&] { return std::accumulate(sines.begin(), sines.end(), 0.0, [](double x, auto& f) { return x + f(); }); });
+        CHECK(decibels(rms(c.left) / rms(c.in)) == Approx(2.1).margin(1));
+        CHECK(decibels(rms(c.right) / rms(c.in)) == Approx(2.1).margin(1));
+    }
+
+    // The chain falls asleep only when the click has gone through both slots.
+    for (int moment = 1; moment <= 12; ++moment)
+    {
+        auto c = ensemble(1);
+        c.p.fxType[1] = FxP6Ensemble;
+        c.p.fxSpeed[1] = 0.5;
+        c.p.fxDepth[1] = c.p.fxMix[1] = 1;
+        c.run(moment * 0.5, [] { return 1e-7; }); // not silent, so the chain stays awake and the LFOs move on
+        const size_t start = c.in.size();
+        c.run(16 / c.fs, [i = 0]() mutable { return i++ == 15 ? 1.0 : 0.0; });
+        c.run(0.1, silence);
+        double sum = 0;
+        for (size_t i = start; i < c.left.size(); ++i)
+            sum += 0.5 * (c.left[i] + c.right[i]);
+        CAPTURE(moment);
+        CHECK(sum == Approx(1.5 * 1.14 * 1.5 * 1.14).epsilon(0.05));
+    }
+
+    // Images of the interpolation: all that lies outside the sweep of the tone.
+    for (const double rate : { 44100.0, 48000.0 })
+        for (const double f : { 3000.0, 6000.0, 10000.0, 14000.0, 17000.0 })
+        {
+            auto c = ensemble(1, rate);
+            c.run(2, c.sine(f));
+            constexpr size_t size = 65536;
+            const auto m = spectrum(c.left, static_cast<size_t>(0.1 * rate), size);
+            const double sweep = 2 * std::numbers::pi * (3e-3 * 0.183 + 0.25e-3 * 3.79) * f + 50;
+            double outside = 0;
+            for (size_t i = 1; i < m.size(); ++i)
+                if (std::abs(static_cast<double>(i) * rate / size - f) > sweep)
+                    outside += m[i] * m[i];
+            CAPTURE(rate, f);
+            // The window spreads a sine over bins with 1.5 times its power.
+            CHECK(10 * std::log10(outside / 1.5 / 0.25) < -35);
+        }
 }
 
 TEST_CASE("AC-E18.10 J6 Chorus I+II moves both channels apart or together")

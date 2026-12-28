@@ -92,6 +92,8 @@ TEST_CASE("AC-P3.1 the factory bank holds the sixteen presets")
     CHECK(value(9, "a.res.depth") == Approx(0.3));
     CHECK(value(10, "a.env1.style") == 5);
     CHECK(value(13, "a.fx1.type") == static_cast<double>(FxP6Ensemble));
+    for (const int preset : { 8, 13 }) // at the speed of the original
+        CHECK(fxRateHz(FxP6Ensemble, value(preset, "a.fx1.speed")) == Approx(0.184).epsilon(0.01));
     CHECK(value(14, "a.xmod.envAmt") == Approx(0.4));
     CHECK(value(15, "a.env2.release") == Approx(0.55));
 }
