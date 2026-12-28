@@ -36,21 +36,25 @@ TEST_CASE("AC-E10.1 velocity, tremolo, keyboard and pressure act on the level")
         r.run(0.1);
         CHECK(gainOf(r.voice()) / level == Approx(0.752).margin(0.002));
     }
-    {
-        Rig r;
-        r.pos("a.amp.lfoDepth", std::sqrt(0.5)).pos("a.lfo1.rate", 0.9).start();
-        r.on(60);
-        r.run(0.1);
-        double low = 9, high = 0;
-        r.run(0.5,
-              [&]
-              {
-                  low = std::min(low, gainOf(r.voice()) / level);
-                  high = std::max(high, gainOf(r.voice()) / level);
-              });
-        CHECK(low == Approx(0.5).margin(0.01));
-        CHECK(high == Approx(1.0).margin(0.01));
-    }
+    for (int style = 0; style < numStyles; ++style)
+        for (int wave = 0; wave < 5; ++wave)
+        {
+            CAPTURE(style, wave);
+            Rig r;
+            r.pos("a.amp.lfoDepth", std::sqrt(0.5)).set("a.lfo1.style", style).set("a.lfo1.wave", wave);
+            r.pos("a.lfo1.rate", lfoRatePosition(style, 10)).start();
+            r.on(60);
+            r.run(0.1);
+            double low = 9, high = 0;
+            r.run(0.5,
+                  [&]
+                  {
+                      low = std::min(low, gainOf(r.voice()) / level);
+                      high = std::max(high, gainOf(r.voice()) / level);
+                  });
+            CHECK(low == Approx(0.5).margin(0.01));
+            CHECK(high == Approx(1.0).margin(0.01));
+        }
     {
         Rig r;
         r.set("a.kbd.levelHigh", 1).start();
@@ -464,6 +468,9 @@ static constexpr LfoRange lfoTable[numStyles] = { { 0.03362, 30, 4, 1, 1 }, { 0.
                                                   { 0.1, 20, 5 },           { 1.0 / 30, 25, 5 },    { 0.7, 60, 5 },
                                                   { 0.1, 100, 5 },          { 0.033, 50, 8, 1, 0 }, { 0.1, 100, 5 } };
 
+/** Top of the sawtooths and the square that start at 0 (P5, OB, MM); 0: they swing between -1 and +1. */
+static constexpr double highestOfRising[numStyles] = { 0, 0, 2, 1, 0, 0, 2, 0, 0 };
+
 TEST_CASE("AC-E12.1 rate and delay of every LFO style")
 {
     for (int style = 0; style < numStyles; ++style)
@@ -501,21 +508,26 @@ TEST_CASE("AC-E12.1 rate and delay of every LFO style")
 
 TEST_CASE("AC-E12.2 waveforms, random values, sampling and lag")
 {
-    for (int wave = 0; wave < 5; ++wave)
-    {
-        Rig r;
-        r.set("a.lfo1.wave", wave).pos("a.flt.lfoDepth", 0.5).pos("a.lfo1.rate", 0.6).start();
-        r.run(2,
-              [&]
-              {
-                  const auto& l = r.layer().layerLfo[0];
-                  const double p = l.phase;
-                  const double ideal[5] = { p < 0.25 ? 4 * p : (p < 0.75 ? 2 - 4 * p : 4 * p - 4),
-                                            std::sin(2 * std::numbers::pi * p), 2 * p - 1, 1 - 2 * p, p < 0.5 ? 1.0 : -1.0 };
-                  if (std::abs(l.wave - ideal[wave]) > 0.02)
-                      FAIL_CHECK("wave " << wave << " at " << p);
-              });
-    }
+    for (int style = 0; style < numStyles; ++style)
+        for (int wave = 0; wave < 5; ++wave)
+        {
+            const double highest = wave < 2 ? 0 : highestOfRising[style];
+            Rig r;
+            r.set("a.lfo1.style", style).set("a.lfo1.wave", wave).pos("a.flt.lfoDepth", 0.5);
+            r.pos("a.lfo1.rate", lfoRatePosition(style, 2)).start();
+            r.run(2,
+                  [&]
+                  {
+                      const auto& l = r.layer().layerLfo[0];
+                      const double p = l.phase;
+                      const double ideal[5] = { p < 0.25 ? 4 * p : (p < 0.75 ? 2 - 4 * p : 4 * p - 4),
+                                                std::sin(2 * std::numbers::pi * p), 2 * p - 1, 1 - 2 * p,
+                                                p < 0.5 ? 1.0 : -1.0 };
+                      const double expected = highest > 0 ? highest * (ideal[wave] + 1) / 2 : ideal[wave];
+                      if (std::abs(l.wave - expected) > 0.02)
+                          FAIL_CHECK("style " << style << " wave " << wave << " at " << p);
+                  });
+        }
     {
         Rig r;
         r.set("a.lfo1.wave", 5).pos("a.flt.lfoDepth", 0.5).start();
@@ -684,6 +696,89 @@ TEST_CASE("AC-E12.6 the longest LFO delay is heard as silence and fade-in")
     }
 }
 
+TEST_CASE("AC-E12.7 the pitch only goes up with the sawtooths and the square of P5, OB and MM")
+{
+    const double played = 440 * std::exp2(-9 / 12.0);
+    const auto setUp = [](Rig& r, int style, int wave)
+    {
+        r.set("a.lfo1.style", style).set("a.lfo1.wave", wave).pos("a.lfo1.rate", lfoRatePosition(style, 2));
+        r.pos("a.osc.lfoDepth", std::cbrt(100.0 / 1200)).set("a.lfo1.retrig", 2);
+    };
+    struct Reach
+    {
+        double low = 1e9, high = -1e9;
+    };
+    const auto reach = [&](Rig& r, double seconds)
+    {
+        Reach found;
+        r.run(seconds,
+              [&]
+              {
+                  const double c = cents(r.voice().frequency[0], played);
+                  found = { std::min(found.low, c), std::max(found.high, c) };
+              });
+        return found;
+    };
+    for (int style = 0; style < numStyles; ++style)
+        for (int wave = 0; wave < 5; ++wave)
+        {
+            CAPTURE(style, wave);
+            const double top = wave < 2 ? 0 : highestOfRising[style];
+            {
+                Rig r;
+                setUp(r, style, wave);
+                r.start();
+                r.on(60);
+                r.run(0.01);
+                const auto swing = reach(r, 1);
+                CHECK(swing.low == Approx(top > 0 ? 0 : -100).margin(3));
+                CHECK(swing.high == Approx(top > 0 ? 100 * top : 100).margin(3));
+            }
+            if (wave == 4) // the oscillator itself, in the two halves of the square
+            {
+                Rig r;
+                setUp(r, style, wave);
+                r.start();
+                r.on(60);
+                r.run(0.05);
+                CHECK(cents(r.measureFrequency(0, 0.1), played)
+                      == Approx(top > 0 ? 100 * top : 100).margin(1));
+                r.run(0.15);
+                CHECK(cents(r.measureFrequency(0, 0.1), played) == Approx(top > 0 ? 0 : -100).margin(1));
+            }
+            if (top == 0)
+                continue;
+            {
+                Rig r;
+                setUp(r, style, wave);
+                r.set("a.lfo1.amp", 0.5).set("a.lfo1.lag", 1).start();
+                r.on(60);
+                const auto swing = reach(r, 2);
+                CHECK(swing.low >= -0.01);
+                CHECK(swing.high <= 50 * top + 0.01);
+                CHECK(swing.high > 25 * top);
+            }
+            {
+                Rig r;
+                setUp(r, style, wave);
+                r.pos("a.lfo1.delay", 1).start();
+                r.on(60);
+                const auto silent = reach(r, 0.24 * lfoDelaySeconds(style, 1));
+                CHECK(std::abs(silent.low) < 0.01);
+                CHECK(std::abs(silent.high) < 0.01);
+            }
+            if (wave == 2)
+            {
+                Rig r;
+                setUp(r, style, wave);
+                r.start();
+                r.on(60);
+                r.run(0.002);
+                CHECK(cents(r.voice().frequency[0], played) == Approx(0).margin(2));
+            }
+        }
+}
+
 // ================================ Ramps, tracking, lag ================================
 
 TEST_CASE("AC-E13.1 ramps")
@@ -726,6 +821,34 @@ TEST_CASE("AC-E13.2 tracking generators")
     }
     CHECK(track(SrcBend, 0) == Approx(0).margin(1e-9));
     CHECK(track(SrcEnv3, 0.5) == Approx(0).margin(1e-9));
+
+    // The whole range of a sawtooth reaches the generator in every LFO style: directly, lagged and sampled.
+    for (int style = 0; style < numStyles; ++style)
+        for (int path = 0; path < 3; ++path)
+        {
+            CAPTURE(style, path);
+            Rig r;
+            for (int p = 1; p <= 5; ++p)
+                r.set("a.trk1.p" + std::to_string(p), (p - 1) / 4.0);
+            r.set("a.lfo2.style", style).set("a.lfo2.wave", 2).pos("a.lfo2.rate", lfoRatePosition(style, 1));
+            r.set("a.lfo3.style", style).set("a.lfo3.wave", 7).set("a.lfo3.sampleSrc", SrcLfo2).pos("a.lfo3.rate", 1);
+            r.set("a.lag.src", SrcLfo2).set("a.lag.rate", 0);
+            r.set("a.trk1.src", path == 0 ? SrcLfo2 : (path == 1 ? SrcLag : SrcLfo3));
+            r.set("a.mx01.src", SrcTrack1).set("a.mx01.dst", DstPan).set("a.mx01.amt", 0.1).start();
+            r.on(60);
+            r.run(0.1);
+            double worst = 0;
+            r.run(0.85, // before the sawtooth falls
+                  [&]
+                  {
+                      // The sample keeps -1 to +1; a rising sawtooth fills the upper half of that.
+                      const double phase = r.layer().layerLfo[1].phase;
+                      const double ideal =
+                          path == 2 && highestOfRising[style] > 0 ? 0.5 + 0.5 * phase : phase;
+                      worst = std::max(worst, std::abs(r.source(SrcTrack1) - ideal));
+                  });
+            CHECK(worst < (path == 2 ? 0.06 : 0.01));
+        }
 }
 
 TEST_CASE("AC-E13.3 lag modes")

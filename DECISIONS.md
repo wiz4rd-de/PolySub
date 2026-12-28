@@ -105,3 +105,11 @@ the simplest behaviour that fits the spec where the spec leaves room.
 62. **Output factor stays at 0.25** (R-E2, R-E4): waveforms add up at full level now, so an oscillator with several of them is 3 dB (two), 5 dB (three) or 6 dB (four) louder than in 1.1.0 as long as the filter does not saturate. Lowering the output factor instead would have made every other sound quieter. The limiter takes the peaks of large chords; the table in R-E2 says how much that is.
 63. **Factory presets with sawtooth and pulse** ("J6 Pure", "CS Pure", "Juno into OB") keep their recipes and are 1 to 3 dB louder, as the owner decided for existing presets. With four notes at velocity 127 they stay below the limiter. With more notes it takes up to about 1 dB in the first two and up to about 3 dB in "Juno into OB".
 64. **Drawing of the oscillator** (§5.3) stays divided by the number of waveforms: it shows the shape, and four waveforms at full level would not fit.
+
+## LFO waveforms that only push upwards
+
+65. **Sizes** (R-E12): Memorymoog 0 to +2 with the triangle at ±1 (written in the schematic). Prophet-5 0 to +2 as well: the sawtooth follows from the drawing, the square would come out up to 10 % higher, which is left out because it depends on the output voltage of the chip. OB-Xa 0 to +1: the square is higher than the triangle in volts, but the amplifier behind both limits them to about the same height.
+66. **Sawtooth of the OB style** (R-E12): the program LFO of the OB-Xa has none, but the LFO of the modulation lever has one that starts at zero, so it follows that.
+67. **Tremolo stays as it was** (R-E10): the three synths have no LFO on the amplifier, so there is nothing to copy. A square of 0 to +2 would have raised the level by up to 3.5 dB above the set one. The tremolo therefore uses the whole shape between the set level and the depth in every style.
+68. **Values above 1** (R-E12, R-M1): kept for pitch, cutoff, pulse width, matrix and lag, because that is what makes the interval as large as on the original. Tracking generators and the Sample waveform have a fixed range and get the shape scaled into it; cutting it off at 1 would flatten half of a sawtooth.
+69. **Drawing** (§5.3): waveforms that reach +2 are drawn from −1 to +2 with a lower zero line. The others keep their scale.

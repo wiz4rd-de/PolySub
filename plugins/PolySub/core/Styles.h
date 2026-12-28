@@ -125,8 +125,11 @@ bool lfoDelayIsSilence(int style);
 /** Gain of the LFO `t` seconds after the start of the delay; 1 without a delay and for t < 0. */
 double lfoDelayGain(int style, double delaySeconds, double t);
 
-/** Waveforms of R-E12 that depend on the phase only (Triangle, Sine, Saw up, Saw down, Square). */
-double lfoShape(int wave, double phase);
+/** Top of a waveform that runs from 0 upwards in this style; 0 if it swings around zero. */
+double lfoPeak(int style, int wave);
+/** Waveforms of R-E12 that depend on the phase only (Triangle, Sine, Saw up, Saw down, Square): between -1 and +1,
+    or between 0 and `peak` if that is above 0. */
+double lfoShape(int wave, double phase, double peak = 0);
 
 // ---- Effects (R-E18) -----------------------------------------------------------------------------------------
 enum FxTypeId : std::uint8_t

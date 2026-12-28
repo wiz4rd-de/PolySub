@@ -278,6 +278,7 @@ void Layer::refreshDerived()
         d.lfo[n].style = style;
         d.lfo[n].delaySeconds = lfoDelaySeconds(style, value(lp::lfo(n, lp::LfoDelay)));
         d.lfo[n].wave = choice(lp::lfo(n, lp::LfoWave));
+        d.lfo[n].peak = lfoPeak(style, d.lfo[n].wave);
         d.lfo[n].lag = on(lp::lfo(n, lp::LfoLag));
     }
     d.logCutoff = std::log2(value(lp::fltCutoff));
@@ -796,8 +797,7 @@ void Layer::advanceLayerModulators(const StepClock& clock)
     {
         if (!derived.srcNeeded[SrcLfo1 + n] || choice(lp::lfo(n, lp::LfoScope)) != 1)
             continue;
-        const double sampled =
-            latest != nullptr ? latest->sources[static_cast<size_t>(choice(lp::lfo(n, lp::LfoSampleSrc)))] : 0.0;
+        const double sampled = latest != nullptr ? sampledValue(n, latest->sources) : 0.0;
         layerLfo[static_cast<size_t>(n)].advance(dt, lfoHz(n, latest, clock), lockedPhase(n, clock), derived.lfo[n],
                                                  sampled);
     }
@@ -869,8 +869,10 @@ void Layer::refreshSources(Voice& v) const
         const auto& sums = ofLayer && lastVoice >= 0 ? voices[static_cast<size_t>(lastVoice)].sums : v.sums;
         const double level =
             clamp01(value(lp::lfo(n, lp::LfoAmp)) + sums[static_cast<size_t>(DstLfo1Rate + 2 * n + 1)]);
-        s[static_cast<size_t>(SrcLfo1 + n)] =
-            (ofLayer ? layerLfo[static_cast<size_t>(n)] : v.lfo[n]).output(level);
+        const auto& l = ofLayer ? layerLfo[static_cast<size_t>(n)] : v.lfo[n];
+        s[static_cast<size_t>(SrcLfo1 + n)] = l.output(level);
+        if (n == 0)
+            v.tremolo = l.centred(level);
     }
     s[SrcVibrato] = vibratoValue;
     s[SrcBend] = bend;
@@ -883,7 +885,7 @@ void Layer::refreshSources(Voice& v) const
         if (!need[SrcTrack1 + n])
             continue;
         int input = choice(lp::trkSrc(n));
-        const double x = s[static_cast<size_t>(input)];
+        const double x = s[static_cast<size_t>(input)], peak = lfoPeakOf(input);
         if (input == SrcLag)
             input = choice(lp::lagSrc);
         const bool envelope = input >= SrcEnv1 && input <= SrcEnv5;
@@ -891,10 +893,25 @@ void Layer::refreshSources(Voice& v) const
         double points[5];
         for (int p = 0; p < 5; ++p)
             points[p] = value(lp::trkPoint(n, p));
-        s[static_cast<size_t>(SrcTrack1 + n)] =
-            trackingValue(points, envelope ? clamp01(x) : (bipolar ? 0.5 * (x + 1.0) : x));
+        s[static_cast<size_t>(SrcTrack1 + n)] = trackingValue(
+            points, peak > 0 ? x / peak : (envelope ? clamp01(x) : (bipolar ? 0.5 * (x + 1.0) : x)));
     }
     applyForcedSources(v);
+}
+
+/** lfoPeak behind a source, also through the lag; 0 for everything else. */
+double Layer::lfoPeakOf(int source) const
+{
+    if (source == SrcLag)
+        source = choice(lp::lagSrc);
+    return source >= SrcLfo1 && source <= SrcLfo5 ? derived.lfo[source - SrcLfo1].peak : 0.0;
+}
+
+/** Input of the Sample waveform; an LFO that reaches above 1 is scaled down so that its whole shape fits. */
+double Layer::sampledValue(int n, const std::array<double, numSources>& sources) const
+{
+    const int source = choice(lp::lfo(n, lp::LfoSampleSrc));
+    return sources[static_cast<size_t>(source)] / std::max(1.0, lfoPeakOf(source));
 }
 
 /** Test interface. */
@@ -904,6 +921,8 @@ void Layer::applyForcedSources(Voice& v) const
         for (size_t i = 0; i < forced.size(); ++i)
             if (!std::isnan(forced[i]))
                 v.sources[i] = forced[i];
+    if (forceSources && !std::isnan(forced[SrcLfo1]))
+        v.tremolo = forced[SrcLfo1];
 }
 
 void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
@@ -912,6 +931,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
     const auto& sum = v.sums;
     const auto sumOf = [&](int destination) { return sum[static_cast<size_t>(destination)]; };
     const auto now = v.sources; // of the previous control step (R-E14)
+    const double tremolo = v.tremolo;
     const double lfo1 = now[SrcLfo1], lfo2 = now[SrcLfo2], e1 = now[SrcEnv1], pressureNow = now[SrcPressure];
     const double macro3 = patch(pp::macro(2)), macro4 = patch(pp::macro(3));
 
@@ -947,8 +967,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
             continue;
         if (choice(lp::lfo(n, lp::LfoScope)) == 0)
         {
-            v.lfo[n].advance(dt, lfoHz(n, &v, clock), lockedPhase(n, clock), d.lfo[n],
-                             now[static_cast<size_t>(choice(lp::lfo(n, lp::LfoSampleSrc)))]);
+            v.lfo[n].advance(dt, lfoHz(n, &v, clock), lockedPhase(n, clock), d.lfo[n], sampledValue(n, now));
             wrapped[n] = v.lfo[n].wrapped;
         }
         else
@@ -1139,7 +1158,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
 
         double gain = contour * value(lp::ampLevel) * v.unisonGain;
         gain *= 1.0 - value(lp::ampVelAmt) * (1.0 - now[SrcVelocity]);
-        gain *= 1.0 - d.ampLfoDepth * (1.0 - lfo1) / 2.0;
+        gain *= 1.0 - d.ampLfoDepth * (1.0 - tremolo) / 2.0;
         const double keyLevel = value(lp::kbdLevelLow) * low + value(lp::kbdLevelHigh) * high;
         if (keyLevel != 0)
             gain *= std::pow(10.0, 12.0 * keyLevel / 20.0);

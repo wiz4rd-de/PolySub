@@ -23,18 +23,28 @@ juce::Path through(const std::vector<juce::Point<float>>& points)
 
 juce::Point<float> point(double x, double y) { return { static_cast<float>(x), static_cast<float>(y) }; }
 
-/** Samples f(0..1) -> -1..1 over the width. */
+/** Scale of a waveform drawing that shows -1 to `highest`. */
+struct WaveScale
+{
+    double zero, reach; ///< zero line from the top, and height of 1
+    WaveScale(float height, double highest)
+        : zero((0.08 + 0.84 * highest / (1 + highest)) * static_cast<double>(height)), reach(0.84 / (1 + highest) * static_cast<double>(height))
+    {
+    }
+};
+
+/** Samples f(0..1) -> -1..highest over the width. */
 template <typename F>
-juce::Path wave(float width, float height, F&& f)
+juce::Path wave(float width, float height, F&& f, double highest = 1)
 {
     const int n = juce::jmax(2, static_cast<int>(2 * width));
-    const double middle = 0.5 * static_cast<double>(height), reach = 0.42 * static_cast<double>(height);
+    const WaveScale scale(height, highest);
     std::vector<juce::Point<float>> points;
     points.reserve(static_cast<size_t>(n) + 1);
     for (int i = 0; i <= n; ++i)
     {
         const double u = static_cast<double>(i) / n;
-        points.push_back(point(u * static_cast<double>(width), middle - reach * f(u)));
+        points.push_back(point(u * static_cast<double>(width), scale.zero - scale.reach * f(u)));
     }
     return through(points);
 }
@@ -184,9 +194,10 @@ juce::Path response(const PositionSource& v, int layer, int style, float width, 
 // LFO, oscillator, cross-modulation
 // ================================================================================================
 
-juce::Path lfoWave(int kind, double cycles, double level, double startPhase, float width, float height)
+juce::Path lfoWave(int style, int kind, double cycles, double level, double startPhase, float width, float height)
 {
     constexpr int random = 5, noise = 6;
+    const double peak = lfoPeak(style, kind);
     return wave(width, height,
                 [=](double u)
                 {
@@ -195,8 +206,14 @@ juce::Path lfoWave(int kind, double cycles, double level, double startPhase, flo
                         return level * pictureValue(static_cast<int>(12 * t));
                     if (kind >= random)
                         return level * pictureValue(static_cast<int>(t) + (kind == random ? 0 : 5));
-                    return level * lfoShape(kind, fraction(t));
-                });
+                    return level * lfoShape(kind, fraction(t), peak);
+                },
+                juce::jmax(1.0, peak));
+}
+
+float lfoZeroLine(int style, int kind, float height)
+{
+    return static_cast<float>(WaveScale(height, juce::jmax(1.0, lfoPeak(style, kind))).zero);
 }
 
 juce::Path oscillatorWave(const PositionSource& v, int layer, int oscillator, float width, float height)
