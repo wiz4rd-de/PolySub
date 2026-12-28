@@ -852,10 +852,12 @@ TEST_CASE("AC-E19.2 the limiter only delays below its ceiling and does not cut p
     CHECK(isDelayed(render(0.96, 0.1), 2 * delay));
     CHECK(limiter.takeLowestGain() == 1.0f);
 
-    // 8 dB too loud, from one sample to the next
-    const auto loud = render(2.5, 1.0).second;
+    // 8 and 16 dB too loud, from one sample to the next
+    const double level = GENERATE(2.5, 6.1);
+    CAPTURE(level);
+    const auto loud = render(level, 1.0).second;
     CHECK(peak(loud) <= Approx(0.966).epsilon(1e-6));
-    CHECK(limiter.takeLowestGain() == Approx(0.966 / 2.5).epsilon(0.001));
+    CHECK(limiter.takeLowestGain() == Approx(0.966 / level).epsilon(0.001));
     std::vector<float> left(loud.size() / 2);
     bool together = true;
     for (size_t i = 0; i < left.size(); ++i)

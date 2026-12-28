@@ -454,7 +454,7 @@ Shows the selected layer. From top to bottom: the Set all row, the top area, the
 **Top area**, three panels left to right, all controls visible without scrolling:
 
 - **Oscillators.** Three columns titled "Osc 1", "Osc 2", "Osc 3" and a fourth column.
-  - Each oscillator column, top to bottom: the title with the character selector (§5.5); a drawing of two cycles of the summed waveform at the current pulse width (in the secondary text colour when the oscillator's level is 0); four waveform buttons with icons for sawtooth, pulse, triangle and sine; "Range" (`osc{n}.feet`); the knobs Semi, Fine, Width (`pw`), PWM (`pwmDepth`) and Level; "PWM from" (`pwmSrc`). Width, PWM and PWM from are dimmed while the pulse is off, PWM also while PWM from is Off.
+  - Each oscillator column, top to bottom: the title with the character selector (§5.5); a drawing of two cycles of the summed waveform at the current pulse width, divided by the number of waveforms so that it always fits (in the secondary text colour when the oscillator's level is 0); four waveform buttons with icons for sawtooth, pulse, triangle and sine; "Range" (`osc{n}.feet`); the knobs Semi, Fine, Width (`pw`), PWM (`pwmDepth`) and Level; "PWM from" (`pwmSrc`). Width, PWM and PWM from are dimmed while the pulse is off, PWM also while PWM from is Off.
   - The fourth column: the button **Routing** (tooltip "Which modulation each oscillator follows"); the switch Sync 2 to 1; the knobs Sub and Noise with the selectors for the sub octave and the noise colour; the knobs "LFO pitch" (`osc.lfoDepth`) and "Env pitch" (`osc.envDepth`); below LFO pitch the curve button "Curve: <name>" (§5.12).
   - While Routing is lit, the waveform drawing of each oscillator column is replaced by that oscillator's routing switches: LFO (`lfoSw`), Env (`envSw`), Bend (`bendSw`), and for Oscillators 2 and 3 also Keys (`kbd`) and Low (`low`). Pressing Routing again brings the drawings back. Routing is a display state of the instance, not a parameter.
 - **Filter.** The title with the character selector; the mode selector (`flt.mode`, 240 px wide); the response display; one row with the knobs Cutoff, Resonance, Envelope (`flt.envAmt`), LFO 1 (`flt.lfoDepth`), Keys (`flt.keyTrack`) and Velocity (`flt.velAmt`); below it at the left the high-pass block, at the right the caption "Envelope from" with the two-way switch Env 1, Env 2 (`flt.envSrc`) and the curve button "LFO curve: <name>".
@@ -615,6 +615,17 @@ Symbols used throughout: `fs` host sample rate; `OS` oversampling factor (2 or 4
 
 **R-E2 Levels.** Every oscillator waveform spans ±1.0. The voice output factor is 0.25 (R-E10). With the Init patch, one note at velocity 127 has a nominal peak of −18.9 dBFS on each side (0.64 × 0.25 × 0.707 = 0.113; the last factor is the centre position of the pan law) and an RMS of −23.8 dBFS ± 0.2 dB. The band limit of R-E9 makes the corner of a bright sawtooth overshoot: note 60 peaks at −18.2 dBFS ± 0.5 dB, other notes up to 2 dB above the nominal peak. The loudness does not change. Peaks above −0.3 dBFS are turned down by the limiter (R-E19); a lower patch volume keeps the limiter out of the sound.
 
+*Headroom with several waveforms.* Because waveforms add up at full level (R-E4), a sound with several of them is louder. Highest peaks in front of the limiter, in dBFS, measured over the nine filter styles (cutoff 1 and 20 kHz, `flt.reso` 0 and 0.8, `pw` 0.4, one layer, velocity 127, volume 0 dB); another chord can differ by about 2 dB:
+
+| Waveforms of each oscillator | 1 oscillator: 1 / 4 / 8 notes | 3 oscillators: 1 / 4 / 8 notes |
+| --- | --- | --- |
+| Sawtooth | −12 / −2 / 0 | −7 / +2 / +8 |
+| Sawtooth, pulse | −12 / −3 / +2 | −7 / +3 / +6 |
+| Sawtooth, pulse, triangle | −11 / −1 / +3 | −4 / +5 / +10 |
+| All four | −7 / +2 / +6 | +1 / +10 / +15 |
+
+The output factor stays at 0.25: one oscillator with sawtooth, pulse and triangle leaves the limiter alone up to about four notes, and eight notes make it take about 4 dB. With three such oscillators it takes up to about 6 dB for four notes and 10 dB for eight, with all four waveforms up to about 16 dB (D). The limiter does that without cutting peaks off (AC-E19.2).
+
 **R-E3 Pitch.** For oscillator n of a voice, in semitones:
 
 ```
@@ -640,7 +651,7 @@ f_n  = fi / (1 + v·τh·fi)        clamped to 0.01 Hz … 0.45·fo
 | Triangle | `1 − 4·abs(p − 0.5)` |
 | Sine | `−cos(2πp)` |
 
-- The oscillator's signal `w_n` is the sum of its enabled waveforms divided by √m, m the number of enabled waveforms (D). With none enabled it is silent.
+- The oscillator's signal `w_n` is the plain sum of its enabled waveforms: each one keeps its full level however many are on, so a further waveform drives the filter harder, and deepens the cross-modulation if the oscillator is its source (Memorymoog SM printed p.18: "all the waveforms are summable"; Prophet-5 SM drawing SD431; Juno-60 SN p.9). This holds for every style. With none enabled the oscillator is silent. A sawtooth and a pulse of 50 % together are a sawtooth of the same level, half a cycle later; at other pulse widths and with the other waveforms the sum is louder.
 - **Pulse width:** `duty = clamp(0.5 + (pwMax − 0.5)·(pw + pwmDepth·s + xpw + mpw), 1 − pwMax, pwMax)`. `s` is the PWM source: 0 for Off, the LFO output (−1…+1) for LFO 1 or LFO 2, e1 for Env 1. `xpw` is the cross-modulation term (R-E7), `mpw` the matrix term. `pwMax` comes from the style (R-E5). Pulse-width modulation depth is linear in its position in every style (D; the owner's two earlier plugins use a linear law here).
 - **Band-limiting:** every step and slope discontinuity (sawtooth reset, pulse edges, triangle corners, sync resets of all waveforms) is band-limited. With sync and cross-modulation off, the alias components below 20 kHz of a sawtooth at note 84 (1046.5 Hz) are at least 60 dB below its fundamental at `fs` = 48 kHz, OS = 2, and at least 70 dB below at `fs` = 96 kHz, OS = 2.
 - **Start phase:** oscillators behave as free-running. When a note starts on a voice that was free, each oscillator phase is drawn from the voice's start-phase generator (R-E20), in the order Oscillator 1 to 3. When a note starts on a voice that is still sounding, the phases continue. The PS style differs (R-E5).
@@ -670,7 +681,7 @@ f_n  = fi / (1 + v·τh·fi)        clamped to 0.01 Hz … 0.45·fo
 
 - **Sub-oscillator:** a square wave (±1) that toggles at every wrap of Oscillator 1's phase for `sub.oct` = −1 and at every second wrap for −2, band-limited like the pulse. It is therefore phase-locked to Oscillator 1 in every style (OM Juno-60, Polysix).
 - **Noise:** one generator per voice. White: uniform samples scaled to an RMS of 0.4, one new value per host-rate sample, held for the oversampled samples in between. Pink: the same through a filter with a slope of −3 dB ± 0.5 dB per octave between 100 Hz and 10 kHz, scaled to an RMS of 0.4 (OM Memorymoog: pink noise; others white).
-- **Mixer:** `x = Σ g_n·w_n + g_sub·sub + g_noise·noise`, each g the `GAIN` value of its level plus the matrix term of R-M2, clamped to 0…1. Then a one-pole DC blocker at 5 Hz. The mixer does not limit: three oscillators at full level reach ±3 and drive the filter into saturation (OM Memorymoog: mixer levels above about 5 overdrive the filter).
+- **Mixer:** `x = Σ g_n·w_n + g_sub·sub + g_noise·noise`, each g the `GAIN` value of its level plus the matrix term of R-M2, clamped to 0…1. Then a one-pole DC blocker at 5 Hz. The mixer does not limit: three oscillators at full level reach ±3 with one waveform each, more with several, and drive the filter into saturation (OM Memorymoog: mixer levels above about 5 overdrive the filter).
 
 **R-E7 Sync and cross-modulation.**
 
@@ -720,7 +731,7 @@ Resonance position: `r = clamp(flt.reso + matrix Resonance + 0.5·m2, 0, 1)`, m2
 - **Core B, two-pole state-variable:** `hp = x − bp/Q − (bp − Vs·tanh(bp/Vs)) − lp`, `bp' = ω·hp`, `lp' = ω·bp`. The bracket is 0 for small signals and adds damping above Vs, so the resonance peak is limited for loud inputs. (A saturated damping term in its place would take the damping away when it is needed: the filter would grow without limit.) Outputs: LP2 = lp, HP2 = hp, BP2 = bp/Q, Notch = lp + hp. It does not self-oscillate.
 - **Core C, Sallen-Key low-pass:** `y1' = ω·(x + K·Vs·tanh((y1 − y2)/Vs) − y1)`, `y2' = ω·(y1 − y2)`, output y2. Small-signal: `H = 1/(s² + (2 − K)·s + 1)`.
 - White noise with an RMS of 10⁻⁵ from the voice's own generator (R-E20) is added to x in every core, so that a self-oscillating filter starts without an input signal.
-- **Aliasing of Core A** (LP4, 48 kHz): for one sawtooth at notes 60, 84 and 96 with the cutoff at 2 and 20 kHz and r = 0.3, every alias component below 20 kHz is at least 60 dB below the fundamental at OS = 2 and at least 85 dB at OS = 4. For three sawtooths at full level with fc = 12 kHz and r = 0.65 the limits are 45 and 75 dB.
+- **Aliasing of Core A** (LP4, 48 kHz): for one sawtooth at notes 60, 84 and 96 with the cutoff at 2 and 20 kHz and r = 0.3, every alias component below 20 kHz is at least 60 dB below the fundamental at OS = 2 and at least 85 dB at OS = 4. For three oscillators at full level with fc = 12 kHz and r = 0.65 the limits are 45 and 75 dB, both with the sawtooth alone and with sawtooth, pulse and triangle.
 - All cores are solved as zero-delay-feedback systems at `fo` (§14 gives the latitude for the solver). The stated small-signal responses hold for inputs of 0.01 peak within ±0.5 dB from 20 Hz to `fo`/24 and within ±1.5 dB up to `fo`/12 (4 and 8 kHz at `fo` = 96 kHz); above that the frequency warping of the discrete filter is accepted. Where the formula gives less than −50 dB, the result only has to be below −45 dB.
 
 *Modes of Core A* (derived from the pole-mixing network of the Matrix-12, SM Xpander p.26–27: the output is a weighted sum of the input node and the four section outputs, which gives fifteen responses from one four-pole filter; the weights are D, computed from the transfer functions):
@@ -1277,13 +1288,14 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E1.3 | Given oversampling 2× and 4×, when the latency is read, then it equals the decimator's group delay plus the 1 ms of the limiter, and a change of the setting frees all voices |
 | AC-E1.4 | Given `flt.cutoff` jumping from 200 Hz to 5 kHz, when fc is read per control step, then it reaches 63 % of the way after 5 ms ± 1 ms |
 | AC-E2.1 | Given the Init patch, when one note is held, at note 60, then each output channel has an RMS of −23.8 dBFS ± 0.2 dB and a peak of −18.2 dBFS ± 0.5 dB |
+| AC-E2.2 | Given one oscillator with sawtooth, pulse and triangle at full level, `pw` 0.4, fc = 20 kHz and `flt.reso` 0 in each filter style, then one note peaks below −9 dBFS and a chord of four notes does not reach the limiter |
 | AC-E3.1 | Given notes 21, 60 and 108, each `feet`, `semi` −12/0/+12, `fine` ±100 cents, `layer.transpose` ±24, `layer.detune` ±100 cents, master tune ±100 cents and `p.scale` of the note's pitch class ±100 cents, one at a time, then the measured frequency is within ±0.2 cents of R-E3 |
 | AC-E3.2 | Given `bend.up` 7 and `bend.down` 12, when bend is +1 and −1, then the pitch moves +7 and −12 semitones ± 1 cent; with `osc2.bendSw` off Oscillator 2 does not move |
 | AC-E3.3 | Given `osc2.kbd` off and `osc2.low` on at 8′, then Oscillator 2 runs at 2.04 Hz ± 1 % for every key |
 | AC-E4.1 | Given each waveform alone at 110 Hz, then harmonics 1–10 have the levels of the ideal waveform within ±0.5 dB (sawtooth 1/n; square 1/n odd; triangle 1/n² odd) and the sine has all other components below −60 dB |
 | AC-E4.2 | Given a sawtooth at note 84, then every alias component below 20 kHz is at least 60 dB below the fundamental at 48 kHz and at least 70 dB below at 96 kHz |
 | AC-E4.3 | Given each oscillator style, when `pw` is 0, 0.5 and 1, then the measured duty cycle is 0.5, (0.5 + pwMax)/2 and pwMax within ±0.005; for MM and P6 at `pw` = 1 the output is below −80 dBFS after 1 s |
-| AC-E4.4 | Given `pwmSrc` LFO 1, `pw` 0.5 and `pwmDepth` 0.5, then the duty cycle swings between 0.5 and pwMax; given two enabled waveforms, the oscillator signal is their sum divided by √2 within 0.1 dB |
+| AC-E4.4 | Given `pwmSrc` LFO 1, `pw` 0.5 and `pwmDepth` 0.5, then the duty cycle swings between 0.5 and pwMax; given each style and each combination of enabled waveforms, the oscillator signal is the sum of the signals that the waveforms give alone, within 0.0001; given a triangle added to a sawtooth at a low level, the output gets 3.0 dB ± 0.2 dB louder |
 | AC-E5.1 | Given v = 1, then each oscillator's fixed deviation read through the test interface equals σ·g of R-E5 and R-E20 for its style within 0.01 cent, and its drift stays within ± the style's drift; for J6 both are exactly 0 |
 | AC-E5.2 | Given Oscillator 1 in style PS, v = 1, notes 48 and 60 held for 10 s, then the phase relation between the two voices' oscillators changes by less than 0.001 cycles; in style J8 it changes by more than 0.01 cycles |
 | AC-E5.3 | Given `osc1.style` J6, `osc2.style` OB, `osc3.style` PS and v = 1, then Oscillator 1 has zero deviation, Oscillator 2 has its own per-voice deviation and Oscillator 3 the pitch-class deviation; with sync on, Oscillator 2's waveform repeats with Oscillator 1's period |
@@ -1340,7 +1352,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E18.7 | Given a sounding repeat, when `dly.time` changes from 250 to 300 ms, then the pitch of the repeats does not change (the measured frequency of a sine in the line stays within 1 cent) and the change completes in 50 ms ± one control step |
 | AC-E18.8 | Given All styles set to each of the nine styles, then `ring.on`, `res.on`, `fx1.type`, `fx2.type` and `dly.on` have the values of the table in R-E18 and every `osc`, `flt`, `env` and `lfo` style of the layer is that style; no other parameter changed |
 | AC-E19.1 | Given 32 loud voices, then no output sample exceeds 0.966; `p.volume` −6 dB halves the output; a mono bus carries (L + R)/2 |
-| AC-E19.2 | Given a 997 Hz sine at the limiter at 44.1, 48 and 192 kHz, then below the ceiling the output is the input delayed by 1 ms, sample for sample; 8 dB above it no sample exceeds 0.966, both channels keep their ratio and harmonics 2, 3, 5 and 7 are at least 60 dB below the tone; once the peaks are over it is a pure delay again |
+| AC-E19.2 | Given a 997 Hz sine at the limiter at 44.1, 48 and 192 kHz, then below the ceiling the output is the input delayed by 1 ms, sample for sample; 8 and 16 dB above it no sample exceeds 0.966, both channels keep their ratio and harmonics 2, 3, 5 and 7 are at least 60 dB below the tone; once the peaks are over it is a pure delay again |
 | AC-E20.1 | Given v = 0 and two voices playing the same note with forced equal phases and noise off, then their outputs are identical; given v = 1, the drawn deviations equal those of a reference implementation of R-E20's generator in the test |
 | AC-E21.1 | Given each macro at +1 and −1, then the affected quantity changes as in R-E21 (for example macro 1: fc × 8 and ÷ 8; macro 3: T_A of Envelopes 1 and 2 × 8 and ÷ 8) and no parameter position changes |
 
