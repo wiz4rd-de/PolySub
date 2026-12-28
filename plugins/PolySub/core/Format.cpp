@@ -130,6 +130,14 @@ std::string slotAmountText(int destination, double amount, int curve)
     return percent(c, true);
 }
 
+std::string depthText(int index, double x, const PositionSource& all, double factor)
+{
+    const auto& info = paramInfo(index);
+    const double d = factor * curveValue(info, x, all);
+    return info.unit == Unit::Cents ? centsText(d)
+                                    : (info.unit == Unit::Octaves ? number3(d) + " oct" : percent(d, false));
+}
+
 std::string valueText(int index, double x, const PositionSource& all)
 {
     const auto& info = paramInfo(index);
@@ -139,10 +147,7 @@ std::string valueText(int index, double x, const PositionSource& all)
     if (info.law == Law::Switch)
         return v != 0 ? "On" : "Off";
     if (info.law == Law::Depth)
-    {
-        const double d = curveValue(info, x, all);
-        return info.unit == Unit::Cents ? centsText(d) : (info.unit == Unit::Octaves ? number3(d) + " oct" : percent(d, false));
-    }
+        return depthText(index, x, all);
     const bool bipolar = info.law == Law::Bip;
     switch (info.unit)
     {

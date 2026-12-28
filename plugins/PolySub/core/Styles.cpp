@@ -39,11 +39,11 @@ struct TimeLaw
     double longest() const { return kind == '5' ? 30.0 : b; }
 };
 
-constexpr TimeLaw attackLaws[numStyles] = { { 'e', 0.001, 6 },  { 'p', 0.001, 3 }, { '5', 0, 0 },
-                                            { 'e', 0.001, 10 }, { 'e', 0.001, 16 }, { 'e', 0.001, 1 },
-                                            { 'e', 0.001, 10 }, { 'e', 0.001, 15 }, { 'e', 0.001, 5 } };
+constexpr TimeLaw attackLaws[numStyles] = { { 'e', 0.001, 6 },   { 'p', 0.001, 3 },  { '5', 0, 0 },
+                                            { 'e', 0.0017, 25 }, { 'e', 0.001, 16 }, { 'e', 0.001, 1 },
+                                            { 'e', 0.001, 10 },  { 'e', 0.001, 15 }, { 'e', 0.001, 5 } };
 constexpr TimeLaw decayLaws[numStyles] = { { 'e', 0.001, 12 }, { 'p', 0.002, 12 }, { '5', 0, 0 },
-                                           { 'e', 0.002, 15 }, { 'e', 0.001, 90 }, { 'e', 0.01, 10 },
+                                           { 'e', 0.006, 85 }, { 'e', 0.001, 90 }, { 'e', 0.01, 10 },
                                            { 'e', 0.002, 20 }, { 'e', 0.001, 15 }, { 'e', 0.005, 10 } };
 
 /** Limit of a modulated time in seconds: every style can double its longest time. */
@@ -70,6 +70,10 @@ constexpr DelayLaw untilFull = { 0.25, 0.75, 1.0e9 };
 // speed that opens the LFO after its zero crossing (J8, J6), and a small capacitor behind a comparator (P6).
 constexpr DelayLaw lfoDelayLaws[numStyles] = { { 1, 1, 1.0e9 }, { 1, 0.5, 1.0e9 }, untilFull, untilFull,        untilFull,
                                                untilFull,       untilFull,         { 1, 1, 0.15 }, untilFull };
+
+/** Highest value of the sawtooths and the square of the LFO where they start at 0, with the triangle at -1 to +1.
+    The circuits give 0 to +10 V against +-5 V (P5), 0 to +5 V against +-2.5 V (MM), and the same peak (OB). */
+constexpr double lfoPeaks[numStyles] = { 0, 0, 2, 1, 0, 0, 2, 0, 0 };
 
 constexpr std::array<double, 5> scaled(double s, double a0, double a1, double a2, double a3, double a4)
 {
@@ -111,7 +115,7 @@ const StyleTexts& styleTexts(int style)
           "4-pole oscillates from 93 %" },
         { "M12", "Oberheim Matrix-12", "Matrix-12", "Auto-tuned VCOs, nearly perfect pitch",
           "4-pole core with all 15 modes, clean", "Computed, with a straight attack", "Computed, very even",
-          "Self-oscillates at the very top" },
+          "8 modes oscillate at the very top" },
         { "CS", "Yamaha CS-80", "CS-80", "Individually tuned voices, clearly uneven",
           "Gentle 2-pole, resonance never takes over", "Short attacks, long decays", "Fast, reaches a growl",
           "Never self-oscillates" },
@@ -131,8 +135,9 @@ const OscStyleData& oscStyle(int style)
 {
     static constexpr OscStyleData data[numStyles] = {
         { 1.5, 1.0, 0.4, 0.992 }, { 0.0, 0.0, 0.0, 0.95 }, { 3.0, 2.5, 1.0, 0.99 },
-        { 5.0, 3.0, 1.0, 0.99 },  { 0.7, 0.5, 0.2, 0.98 }, { 6.0, 3.0, 0.8, 0.90 },
-        { 4.0, 5.0, 1.5, 1.00 },  { 2.5, 2.0, 0.6, 1.00 }, { 3.0, 2.0, 0.0, 0.95 },
+        { 5.0, 3.0, 1.0, 0.99 },  { 0.7, 0.5, 0.2, 0.98, { 1.0f, 0.52f, 1.58f, 1.0f } },
+        { 6.0, 3.0, 0.8, 0.90 },  { 4.0, 5.0, 1.5, 1.00 }, { 2.5, 2.0, 0.6, 1.00 },
+        { 3.0, 2.0, 0.0, 0.95 },
     };
     return data[static_cast<size_t>(style)];
 }
@@ -182,7 +187,11 @@ ResolvedFilter resolveFilter(int style, int mode)
     if (st == Style::OB && (mode == ModeLP2 || mode == ModeHP2 || mode == ModeBP2 || mode == ModeNotch))
         return { FilterCore::Svf, mode, false };
 
-    return { st == Style::MM ? FilterCore::Ladder : FilterCore::Ota, mode, false };
+    // Matrix-12: switch S1 takes the first section out in these modes.
+    const bool threeSections = st == Style::M12
+                               && (mode == ModeLP1 || mode == ModeLP3 || mode == ModeHP1 || mode == ModeHP2
+                                   || mode == ModeHP3 || mode == ModeNotch || mode == ModePhase);
+    return { st == Style::MM ? FilterCore::Ladder : FilterCore::Ota, mode, false, threeSections };
 }
 
 FilterModes filterModes(int style)
@@ -214,9 +223,11 @@ double filterResonance(int style, FilterCore core, double r)
     return d.kMax * (d.kPow == 1.0 ? r : std::pow(r, d.kPow));
 }
 
-double filterTune(int style, double k)
+double filterTune(int style, const ResolvedFilter& filter, double k)
 {
-    if (k <= 4.0)
+    const bool oscillates =
+        (filter.core == FilterCore::Ota || filter.core == FilterCore::Ladder) && !filter.threeSections;
+    if (!oscillates || k <= 4.0)
         return 1.0;
     const auto& d = filterStyle(style);
     const double delta = k - 4.0;
@@ -251,7 +262,8 @@ double filterMagnitude(int style, int mode, double fc, double r, double f)
     const auto& a = modeWeights(filter.mode);
     const C x2 = x * x;
     const C sum = a[0] + a[1] * x + a[2] * x2 + a[3] * x2 * x + a[4] * x2 * x2;
-    return std::abs((1.0 + filterStyle(style).c * q) * sum / (1.0 + q * x2 * x2));
+    const C loop = filter.threeSections ? x2 * x : x2 * x2;
+    return std::abs((1.0 + filterStyle(style).c * q) * sum / (1.0 + q * loop));
 }
 
 double highpassMagnitude(bool slope12, double fh, double r, double f)
@@ -289,8 +301,16 @@ double lfoDelayGain(int style, double delaySeconds, double t)
     return std::clamp((t / delaySeconds - law.silent) / fade, 0.0, 1.0);
 }
 
-double lfoShape(int wave, double phase)
+double lfoPeak(int style, int wave)
 {
+    const bool isSawOrSquare = wave >= 2 && wave <= 4;
+    return isSawOrSquare ? lfoPeaks[style] : 0.0;
+}
+
+double lfoShape(int wave, double phase, double peak)
+{
+    if (peak > 0)
+        return 0.5 * peak * (1.0 + lfoShape(wave, phase));
     switch (wave)
     {
         case 0: return phase < 0.25 ? 4 * phase : (phase < 0.75 ? 2 - 4 * phase : 4 * phase - 4);

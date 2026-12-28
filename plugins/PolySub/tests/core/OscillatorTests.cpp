@@ -9,13 +9,13 @@ namespace
 {
 double noteHz(double note) { return 440.0 * std::exp2((note - 69.0) / 12.0); }
 
-/** Share of time that the band-limited pulse is above zero. */
-double dutyOf(const std::vector<float>& x, size_t from = 0)
+/** Share of time that the band-limited pulse of the given level is above zero. */
+double dutyOf(const std::vector<float>& x, size_t from, double level)
 {
     double high = 0;
     for (size_t i = from; i < x.size(); ++i)
         high += static_cast<double>(x[i]);
-    return 0.5 * (high / static_cast<double>(x.size() - from) + 1.0);
+    return 0.5 * (high / (level * static_cast<double>(x.size() - from)) + 1.0);
 }
 } // namespace
 
@@ -180,7 +180,8 @@ TEST_CASE("AC-E4.3 pulse width reaches the limit of each style")
             const double max = oscStyle(style).pwMax;
             CAPTURE(style, pw);
             // Whole cycles only: 110 of them in the last second.
-            CHECK(dutyOf(t.osc[0], t.osc[0].size() - static_cast<size_t>(r.fo())) == Approx(0.5 + (max - 0.5) * pw).margin(0.005));
+            const auto from = t.osc[0].size() - static_cast<size_t>(r.fo());
+            CHECK(dutyOf(t.osc[0], from, static_cast<double>(oscStyle(style).levels.pulse)) == Approx(0.5 + (max - 0.5) * pw).margin(0.005));
             if (max == 1.0 && pw == 1.0)
                 CHECK(decibels(peak(r.left, static_cast<size_t>(1.0 * r.fs))) < -80);
         }
@@ -204,7 +205,7 @@ TEST_CASE("AC-E4.4 pulse-width modulation and the sum of two waveforms")
         CHECK(low == Approx(0.5).margin(0.005));
         CHECK(high == Approx(oscStyle(0).pwMax).margin(0.005));
     }
-    // Waveforms add up at full level: together they are exactly the sum of what each one gives alone.
+    // Waveforms add up, each at its own level: together they are exactly the sum of what each one gives alone.
     const std::array<std::string, 4> names { "saw", "pulse", "tri", "sine" };
     const auto oscillator = [&](int style, unsigned waveforms)
     {
@@ -235,7 +236,7 @@ TEST_CASE("AC-E4.4 pulse-width modulation and the sum of two waveforms")
                 error = std::max(error, std::abs(together[i] - sum));
             }
             CAPTURE(style, waveforms);
-            CHECK(peak(together) > 0.9);
+            CHECK(peak(together) > 0.9 * static_cast<double>(std::min(1.0f, oscStyle(style).levels.pulse)));
             CHECK(error < 1.0e-4f);
         }
     }
@@ -379,6 +380,81 @@ TEST_CASE("AC-E5.4 a style change leaves the phase alone")
               style = (style + 1) % numStyles;
               r.set("a.osc1.style", style);
           });
+}
+
+TEST_CASE("AC-E5.5 levels of the waveforms")
+{
+    static const std::array<std::string, 4> names { "saw", "pulse", "tri", "sine" };
+    const int m12 = static_cast<int>(Style::M12);
+    const auto patch = [&](Rig& r, int oscillator, int style, unsigned waveforms)
+    {
+        const auto id = "a.osc" + std::to_string(oscillator) + ".";
+        r.set(id + "style", style).set(id + "level", 1);
+        for (size_t w = 0; w < names.size(); ++w)
+            r.set(id + names[w], (waveforms >> w) & 1u);
+    };
+
+    // Matrix-12: about 36, 19 and 56 mV peak to peak of sawtooth, pulse and triangle at the filter.
+    const std::array<double, 4> millivolts { 35.7, 18.6, 56.3, 35.7 };
+    for (size_t w = 0; w < names.size(); ++w)
+    {
+        double first = 0;
+        for (int style = 0; style < numStyles; ++style)
+        {
+            Rig r;
+            patch(r, 1, style, 1u << w);
+            r.set("a.osc1.level", 0.05).set("a.flt.cutoff", 20000).start();
+            r.on(45);
+            r.run(1);
+            const double output = decibels(rms(r.left, 9600));
+            first = style == 0 ? output : first;
+            const double expected = style == m12 ? decibels(millivolts[w] / millivolts[0]) : 0.0;
+            CAPTURE(names[w], style);
+            CHECK(output - first == Approx(expected).margin(0.1));
+        }
+    }
+
+    // The band-limiting corrections have the same levels, also at the resets of hard sync and with moving edges.
+    const auto oscillator = [&](int style, unsigned waveforms)
+    {
+        Rig r;
+        patch(r, 2, style, waveforms);
+        r.set("a.osc.sync", 1).set("a.osc2.semi", 7).set("a.osc2.pw", 0).set("a.osc2.pwmSrc", 0).start();
+        r.on(84);
+        auto& t = r.tap();
+        r.run(0.2);
+        return t.osc[1];
+    };
+    for (size_t w = 0; w < names.size(); ++w)
+    {
+        const auto full = oscillator(0, 1u << w), scaled = oscillator(m12, 1u << w);
+        const auto level = static_cast<float>(millivolts[w] / millivolts[0]);
+        float error = 0;
+        for (size_t i = 0; i < full.size(); ++i)
+            error = std::max(error, std::abs(scaled[i] - level * full[i]));
+        CAPTURE(names[w]);
+        CHECK(peak(full) > 0.9);
+        CHECK(error < 0.01f);
+    }
+
+    // Cross-modulation takes the waveforms in front of the levels: the modulated oscillator stays the same.
+    const auto modulated = [&](int style, unsigned waveforms, int linear)
+    {
+        Rig r;
+        patch(r, 2, style, waveforms);
+        r.set("a.osc2.semi", 5).set("a.osc2.pw", 0).set("a.osc.sync", linear);
+        r.set("a.xmod.oscAmt", 0.5).set("a.xmod.toOsc1", 1).set("a.xmod.lin", linear).start();
+        r.on(60);
+        auto& t = r.tap();
+        r.run(0.2);
+        return t.osc[0];
+    };
+    for (const int linear : { 0, 1 })
+        for (unsigned waveforms = 1; waveforms < 16; ++waveforms)
+        {
+            CAPTURE(waveforms, linear);
+            CHECK(modulated(m12, waveforms, linear) == modulated(0, waveforms, linear));
+        }
 }
 
 TEST_CASE("AC-E6.1 the sub-oscillator is divided from oscillator 1")
