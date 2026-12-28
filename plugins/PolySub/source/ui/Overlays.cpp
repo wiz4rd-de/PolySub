@@ -354,7 +354,7 @@ juce::Path CharacterChooser::Card::drawing(juce::Rectangle<float> size) const
         case Kind::Lfo:
         {
             const double hz = lfoRateHz(style, s.position(ui.at(lp::lfo(stageNumber, lp::LfoRate))));
-            p = graphs::lfoWave(s.choice(ui.at(lp::lfo(stageNumber, lp::LfoWave))), juce::jlimit(0.4, 14.0, 1.6 * std::sqrt(hz)), 1, 0, w, h);
+            p = graphs::lfoWave(style, s.choice(ui.at(lp::lfo(stageNumber, lp::LfoWave))), juce::jlimit(0.4, 14.0, 1.6 * std::sqrt(hz)), 1, 0, w, h);
             break;
         }
         case Kind::Oscillator: break;
@@ -384,6 +384,13 @@ void CharacterChooser::Card::draw(juce::Graphics& g)
         look().inset(g, picture);
         const juce::Graphics::ScopedSaveState saved(g);
         g.reduceClipRegion(picture.getSmallestIntegerContainer());
+        if (stageKind == Kind::Lfo)
+        {
+            const int wave = ui.session.choice(ui.at(lp::lfo(stageNumber, lp::LfoWave)));
+            const float zero = picture.getY() + graphs::lfoZeroLine(style, wave, picture.getHeight());
+            g.setColour(t.line);
+            g.drawLine(picture.getX(), zero, picture.getRight(), zero, t.hairline);
+        }
         const auto source = stageKind == Kind::Envelope ? SrcEnv1 + stageNumber : SrcLfo1 + stageNumber;
         g.setColour(stageKind == Kind::Filter ? t.accentHighlight : t.source[static_cast<size_t>(source)]);
         g.strokePath(drawing(picture), juce::PathStrokeType(t.iconLine));

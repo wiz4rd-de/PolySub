@@ -71,6 +71,10 @@ constexpr DelayLaw untilFull = { 0.25, 0.75, 1.0e9 };
 constexpr DelayLaw lfoDelayLaws[numStyles] = { { 1, 1, 1.0e9 }, { 1, 0.5, 1.0e9 }, untilFull, untilFull,        untilFull,
                                                untilFull,       untilFull,         { 1, 1, 0.15 }, untilFull };
 
+/** Highest value of the sawtooths and the square of the LFO where they start at 0, with the triangle at -1 to +1.
+    The circuits give 0 to +10 V against +-5 V (P5), 0 to +5 V against +-2.5 V (MM), and the same peak (OB). */
+constexpr double lfoPeaks[numStyles] = { 0, 0, 2, 1, 0, 0, 2, 0, 0 };
+
 constexpr std::array<double, 5> scaled(double s, double a0, double a1, double a2, double a3, double a4)
 {
     return { s * a0, s * a1, s * a2, s * a3, s * a4 };
@@ -297,8 +301,16 @@ double lfoDelayGain(int style, double delaySeconds, double t)
     return std::clamp((t / delaySeconds - law.silent) / fade, 0.0, 1.0);
 }
 
-double lfoShape(int wave, double phase)
+double lfoPeak(int style, int wave)
 {
+    const bool isSawOrSquare = wave >= 2 && wave <= 4;
+    return isSawOrSquare ? lfoPeaks[style] : 0.0;
+}
+
+double lfoShape(int wave, double phase, double peak)
+{
+    if (peak > 0)
+        return 0.5 * peak * (1.0 + lfoShape(wave, phase));
     switch (wave)
     {
         case 0: return phase < 0.25 ? 4 * phase : (phase < 0.75 ? 2 - 4 * phase : 4 * phase - 4);

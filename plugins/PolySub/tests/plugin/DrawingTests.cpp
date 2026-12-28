@@ -673,6 +673,72 @@ TEST_CASE("AC-U11.5 the modulation strip")
     CHECK(s.all<SourceChip>().size() == 10 + 17);
 }
 
+TEST_CASE("AC-U11.9 LFO waveforms that only push upwards")
+{
+    Folders folders;
+    Instance instance;
+    Screen s(instance);
+    instance.set("a.lfo1.wave", 4);
+    showPage(s, "LFOs", 0);
+    auto& view = *s.all<LfoView>().front();
+    const auto picture = [&](Style style)
+    {
+        instance.set("a.lfo1.style", static_cast<int>(style));
+        s.settle();
+        return view.createComponentSnapshot(view.getLocalBounds());
+    };
+    const auto isSame = [](const juce::Image& a, const juce::Image& b)
+    {
+        for (int y = 0; y < a.getHeight(); ++y)
+            for (int x = 0; x < a.getWidth(); ++x)
+                if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                    return false;
+        return true;
+    };
+    const auto around = picture(Style::J8);
+    CHECK(isSame(around, picture(Style::CS)));
+    CHECK_FALSE(isSame(around, picture(Style::OB)));
+    CHECK_FALSE(isSame(picture(Style::OB), picture(Style::MM)));
+    CHECK(isSame(picture(Style::P5), picture(Style::MM)));
+
+    s.click(s.component("a.lfo1.style"));
+    const juce::Rectangle<float> size(0, 0, 230, 64);
+    for (int style = 0; style < numStyles; ++style)
+    {
+        INFO(styleTexts(style).label);
+        const auto area = s.dialog<CharacterChooser>().cardList()[static_cast<size_t>(style)]->drawing(size).getBounds();
+        const float zero = graphs::lfoZeroLine(style, 4, size.getHeight());
+        CHECK(size.contains(area));
+        CHECK(area.getY() < zero - 20);
+        if (lfoPeak(style, 4) > 0)
+            CHECK(std::abs(area.getBottom() - zero) < 0.01f);
+        else
+            CHECK(area.getBottom() > zero + 20);
+    }
+    s.key(juce::KeyPress::escapeKey);
+
+    instance.setPos("a.osc.lfoDepth", std::cbrt(0.25));
+    instance.setPos("a.flt.lfoDepth", std::sqrt(0.2));
+    s->showView(View::Matrix);
+    const auto entries = [&](Style style, int wave)
+    {
+        instance.set("a.lfo1.style", static_cast<int>(style));
+        instance.set("a.lfo1.wave", wave);
+        s.settle();
+        juce::String all;
+        for (const auto& e : s.all<MatrixView>().front()->panelEntries())
+            all << e.text << "; ";
+        return all;
+    };
+    CHECK(entries(Style::MM, 4).contains("0 to +6.00 st (Cubic)"));
+    CHECK(entries(Style::MM, 4).contains("0 to +2.00 oct"));
+    for (const auto& text : { entries(Style::J8, 4), entries(Style::MM, 0) })
+    {
+        CHECK(text.contains(toJuce(plusMinus) + "3.00 st (Cubic)"));
+        CHECK(text.contains(toJuce(plusMinus) + "1.00 oct"));
+    }
+}
+
 TEST_CASE("AC-U11.6 the use of an envelope")
 {
     Folders folders;

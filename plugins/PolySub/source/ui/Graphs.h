@@ -67,7 +67,10 @@ double responseDb(const polysub::PositionSource& values, int layer, int style, d
 juce::Path response(const polysub::PositionSource& values, int layer, int style, float width, float height);
 
 // ---- LFO, oscillator, cross-modulation ------------------------------------------------------------------------------
-juce::Path lfoWave(int wave, double cycles, double level, double startPhase, float width, float height);
+/** `style` decides whether the waveform swings around the zero line or stands on it (R-E12). */
+juce::Path lfoWave(int style, int wave, double cycles, double level, double startPhase, float width, float height);
+/** Height of the zero line in that drawing, from the top. */
+float lfoZeroLine(int style, int wave, float height);
 juce::Path oscillatorWave(const polysub::PositionSource& values, int layer, int oscillator, float width, float height);
 juce::Path crossModulatedWave(const polysub::PositionSource& values, int layer, float width, float height);
 
