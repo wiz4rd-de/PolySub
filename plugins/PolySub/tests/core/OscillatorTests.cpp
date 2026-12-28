@@ -560,6 +560,24 @@ TEST_CASE("AC-E6.2 noise level and colour")
     }
 }
 
+TEST_CASE("AC-E6.4 only the Juno as Oscillator 1 has louder noise")
+{
+    const int pink = GENERATE(0, 1);
+    for (int style = 0; style < numStyles; ++style)
+        for (const int oscillator : { 1, 2 })
+        {
+            Rig r;
+            r.set("a.osc" + std::to_string(oscillator) + ".style", style);
+            r.set("a.osc1.level", 0).set("a.noise.level", 1).set("a.noise.color", pink).start();
+            r.on(60);
+            auto& t = r.tap();
+            r.run(sanitized ? 3 : 6);
+            CAPTURE(pink, style, oscillator);
+            const bool louder = oscillator == 1 && static_cast<Style>(style) == Style::J6;
+            CHECK(decibels(rms(t.mixer) / 0.4) == Approx(louder ? 4.8 : 0).margin(0.5));
+        }
+}
+
 TEST_CASE("AC-E6.3 the mixer adds without a limit")
 {
     Rig r;
@@ -672,4 +690,38 @@ TEST_CASE("AC-E7.3 linear modulation and modulation of the filter")
         r.run(0.1);
         CHECK(r.voice().fc / 2000 == Approx(1).epsilon(0.001));
     }
+}
+
+TEST_CASE("AC-E7.4 depth of the exponential modulation in every style")
+{
+    // The source stands still at +1 or -1, as the slow square wave of the calibration does for half a cycle.
+    const auto semitones = [](int destination, int style, double position, bool invert, float source)
+    {
+        Rig r;
+        const auto id = "a.osc" + std::to_string(destination) + ".";
+        r.set(id + "style", style).set(id + "saw", 0).set(id + "sine", 1).set(id + "level", 1);
+        r.set("a.xmod.src", 1).set("a.xmod.toOsc" + std::to_string(destination), 1);
+        r.pos("a.xmod.oscAmt", position).set("a.xmod.invert", invert).start();
+        const int key = source < 0 || invert ? 96 : 36;
+        r.on(key);
+        r.step();
+        auto& t = r.tap();
+        t.probe.forceSource = true;
+        t.probe.forcedSource = source;
+        r.run(0.1);
+        r.clearAudio();
+        r.run(1.5);
+        const auto& x = t.osc[destination - 1];
+        return 12 * std::log2(strongest(x, r.fo(), 0, 1u << 17) / noteHz(key));
+    };
+    for (int style = 0; style < numStyles; ++style)
+        for (const int destination : { 1, 2 })
+        {
+            CAPTURE(style, destination);
+            const bool j8 = static_cast<Style>(style) == Style::J8;
+            CHECK(semitones(destination, style, 0.5, false, 1) == Approx(j8 ? 36 : 12).margin(0.1));
+            CHECK(semitones(destination, style, 1, false, 1) == Approx(j8 ? 72 : 48).margin(0.1));
+            CHECK(semitones(destination, style, 0.5, false, -1) == Approx(j8 ? -36 : -12).margin(0.1));
+            CHECK(semitones(destination, style, 0.5, true, 1) == Approx(j8 ? -36 : -12).margin(0.1));
+        }
 }

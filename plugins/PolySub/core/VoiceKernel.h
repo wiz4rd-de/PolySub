@@ -30,6 +30,8 @@ enum Channel
     ChSub,
     ChNoise,
     ChXmod,   ///< a_o of R-E7
+    ChXmodPitch1, ///< the same in octaves for the exponential modulation of Oscillators 1 and 2
+    ChXmodPitch2,
     ChG,      ///< tan(pi fc / fo) of the main filter
     ChLogFc,  ///< log2(fc / fo)
     ChHpfG,   ///< the same for the high-pass

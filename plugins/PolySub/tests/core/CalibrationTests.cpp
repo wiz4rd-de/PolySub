@@ -222,3 +222,29 @@ TEST_CASE("AC-E18.16 ring modulator at the settings of the CS-80")
           });
     CHECK(at == Approx(0.031).margin(0.05 * 0.031 + r.dt()));
 }
+
+TEST_CASE("AC-E6.5 the noise of the Juno fills the height of its pulse")
+{
+    // At the filter: the height that the noise keeps to for 99 % of the time and its peak to peak value; the
+    // height of the flat parts of the pulse, without the overshoot of the band limit at its edges
+    const auto heights = [](bool noise)
+    {
+        Rig r;
+        r.set("a.osc1.style", index(Style::J6)).set("a.flt.style", index(Style::J6)).set("a.flt.cutoff", 20000);
+        r.set("a.flt.keyTrack", 0).set("a.osc1.saw", 0).set("a.osc1.pulse", 1).set("a.osc1.pw", 0);
+        r.set("a.osc1.level", noise ? 0 : 1).set("a.noise.level", noise ? 1 : 0).start();
+        r.on(60);
+        auto& t = r.tap();
+        r.run(1);
+        r.clearAudio();
+        r.run(4);
+        auto x = t.filter;
+        std::sort(x.begin(), x.end());
+        const auto at = [&](double share) { return static_cast<double>(x[static_cast<size_t>(share * static_cast<double>(x.size() - 1))]); };
+        return noise ? std::pair { at(0.995) - at(0.005), at(1) - at(0) } : std::pair { at(0.75) - at(0.25), at(1) - at(0) };
+    };
+    const auto noise = heights(true), pulse = heights(false);
+    CAPTURE(noise.first, noise.second, pulse.first, pulse.second);
+    CHECK(decibels(noise.first / pulse.first) == Approx(0).margin(0.5));
+    CHECK(noise.second > pulse.second); // single peaks go beyond the mark
+}

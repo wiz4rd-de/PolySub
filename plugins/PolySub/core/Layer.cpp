@@ -1134,8 +1134,9 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
 
     // ---- Cross-modulation ----
     const double sign = on(lp::xmodInvert) ? -1.0 : 1.0;
-    const double xmodOsc =
-        sign * clamp01(value(lp::xmodOscAmt) + sumOf(DstXmod)) * (on(lp::xmodContour) ? e1 : 1.0);
+    const double xmodAmount = clamp01(value(lp::xmodOscAmt) + sumOf(DstXmod));
+    const double xmodShape = sign * (on(lp::xmodContour) ? e1 : 1.0);
+    const double xmodOsc = xmodAmount * xmodShape;
     const double xmodEnv = sign * value(lp::xmodEnvAmt) * e1;
     out[ChXmod] = static_cast<float>(xmodOsc);
 
@@ -1174,6 +1175,9 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
             st += envSemitones;
         if (o < 2 && on(pitchSwitches[o]))
             st += 48.0 * xmodEnv;
+        if (o < 2)
+            out[static_cast<size_t>(ChXmodPitch1 + o)] =
+                static_cast<float>(crossModOctaves(style, xmodAmount) * xmodShape);
         st += 60.0 * (sumOf(DstPitch) + sumOf(DstOsc1Pitch + o)) + cents / 100.0;
 
         const double logPitch = (st - 69.0) / 12.0;
@@ -1195,7 +1199,9 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
             static_cast<float>(clamp01(value(lp::osc(o, lp::OscLevel)) + sumOf(DstOsc1Level + o)));
     }
     out[ChSub] = static_cast<float>(clamp01(value(lp::subLevel) + sumOf(DstSubLevel)));
-    out[ChNoise] = noiseOff ? 0.0f : static_cast<float>(clamp01(value(lp::noiseLevel) + sumOf(DstNoiseLevel)));
+    out[ChNoise] = noiseOff ? 0.0f
+                            : static_cast<float>(clamp01(value(lp::noiseLevel) + sumOf(DstNoiseLevel))
+                                                 * oscStyle(choice(lp::osc(0, lp::OscStyle))).noise);
 
     // ---- Filters ----
     {

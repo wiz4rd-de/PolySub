@@ -246,14 +246,16 @@ juce::Path crossModulatedWave(const PositionSource& v, int layer, float width, f
     for (const auto w : { lp::OscSaw, lp::OscSine, lp::OscTri, lp::OscPulse }) // the last one that is on counts
         if (v.on(at(lp::osc(0, w))))
             shape = w;
-    const double amount = v.value(at(lp::xmodOscAmt)) * (v.on(at(lp::xmodInvert)) ? -1 : 1);
+    const double sign = v.on(at(lp::xmodInvert)) ? -1 : 1, amount = v.value(at(lp::xmodOscAmt)) * sign;
+    // Four octaves are drawn as one and a half, so that the cycles stay visible.
+    const double octaves = 0.375 * crossModOctaves(v.choice(at(lp::osc(0, lp::OscStyle))), std::abs(amount)) * sign;
     const bool pitch = v.on(at(lp::xmodToOsc1)), width1 = v.on(at(lp::xmodToPw1));
     double phase = 0, last = 0;
     return wave(width, height,
                 [&](double u)
                 {
-                    const double s = amount * std::sin(juce::MathConstants<double>::twoPi * 2 * u);
-                    phase += 5 * (u - last) * (pitch ? std::exp2(1.5 * s) : 1.0);
+                    const double sine = std::sin(juce::MathConstants<double>::twoPi * 2 * u), s = amount * sine;
+                    phase += 5 * (u - last) * (pitch ? std::exp2(octaves * sine) : 1.0);
                     last = u;
                     return oscillatorShape(shape, fraction(phase), duty(v, layer, 0, width1 ? s : 0));
                 });
