@@ -275,6 +275,7 @@ void Layer::refreshDerived()
     {
         const int style = choice(lp::lfo(n, lp::LfoStyle));
         d.lfoRate[n] = lfoRateHz(style, value(lp::lfo(n, lp::LfoRate)));
+        d.lfo[n].style = style;
         d.lfo[n].delaySeconds = lfoDelaySeconds(style, value(lp::lfo(n, lp::LfoDelay)));
         d.lfo[n].wave = choice(lp::lfo(n, lp::LfoWave));
         d.lfo[n].lag = on(lp::lfo(n, lp::LfoLag));

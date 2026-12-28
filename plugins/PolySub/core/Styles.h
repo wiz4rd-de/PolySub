@@ -120,6 +120,10 @@ double lfoRateHz(int style, double x);
 double lfoRatePosition(int style, double hz);
 double lfoDelaySeconds(int style, double x);
 double lfoDelayPosition(int style, double seconds);
+/** What the delay time means: true for the silent part before the fade-in, false for the time until full depth. */
+bool lfoDelayIsSilence(int style);
+/** Gain of the LFO `t` seconds after the start of the delay; 1 without a delay and for t < 0. */
+double lfoDelayGain(int style, double delaySeconds, double t);
 
 /** Waveforms of R-E12 that depend on the phase only (Triangle, Sine, Saw up, Saw down, Square). */
 double lfoShape(int wave, double phase);

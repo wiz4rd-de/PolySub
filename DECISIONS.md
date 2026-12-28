@@ -84,17 +84,24 @@ the simplest behaviour that fits the spec where the spec leaves room.
 53. **Peak of a bright sawtooth** (R-E2): without the part above 20 kHz the corner of the waveform overshoots, so that a single note with an open filter peaks up to 1.4 dB higher than before. RMS and the peaks of the factory presets stay the same. AC-E2.1 therefore checks the RMS as well, and its peak moved from −18.9 to −18.2 dBFS.
 54. **Not covered by the band limit:** the aliasing of a self-oscillating filter comes from its own loop. Below 4 kHz it is at least 64 dB down; higher it can be stronger at 2×.
 
+## LFO
+
+55. **Fade-in after the LFO delay** (R-E12): the manuals give the silent part only, so the fade-ins of J8 (as long as the silence), J6 (half of it) and P6 (0.15 s) are estimates from the delay circuits. For the Juno-60 the schematic notes the ramp behind it: 2 s to the threshold, 3 s to the end. In P6 the fade-in is never longer than the silence, so that turning the delay up from 0 does not jump.
+56. **Meaning of the delay time in the value text** (R-U4): "silent" or "to full" behind the time, because the same number stands for different things in different styles.
+
 ## Ranges after the manuals
 
-55. **"Until silent" is five time constants** (R-E11): the Xpander manual gives about 90 s until the release reaches zero. The time of a decay or release has always been five time constants here, 43 dB down, so the M12 shows 90 s at the top and has fallen by that much then. The voice stays busy until its contour is below 0.0005, 137 s after a key-up at full level.
-56. **Limit of modulated envelope times** (R-E11): twice the longest time of the style, but at least 60 s, instead of 60 s for all. The matrix can ask for 16 times the time, which would be 24 minutes for the M12. Styles whose ranges end at 30 s or less keep the limit of 60 s, so that no existing sound with one of them changes.
-57. **`M12 Pure` names its LFO rates** (Appendix A.5): it used the default position before, which gives another rate in the new range.
+57. **"Until silent" is five time constants** (R-E11): the Xpander manual gives about 90 s until the release reaches zero. The time of a decay or release has always been five time constants here, 43 dB down, so the M12 shows 90 s at the top and has fallen by that much then. The voice stays busy until its contour is below 0.0005, 137 s after a key-up at full level.
+58. **Limit of modulated envelope times** (R-E11): twice the longest time of the style, but at least 60 s, instead of 60 s for all. The matrix can ask for 16 times the time, which would be 24 minutes for the M12. Styles whose ranges end at 30 s or less keep the limit of 60 s, so that no existing sound with one of them changes.
+59. **`M12 Pure` names its LFO rates** (Appendix A.5): it used the default position before, which gives another rate in the new range.
+
 ## Effect filters
 
-58. **Filters of the Juno chorus at 44.1 and 48 kHz** (R-E18): a plain digital filter falls far too fast below half the sample rate (at 44.1 kHz about 27 dB too much at 15 kHz). These filters keep the analog poles and place their zeros so that the curve stays within 2 dB up to 15 kHz.
-59. **Left out on the chorus board** (R-E18): the RC behind the delay chip (1.65 kΩ, 2.2 nF: 44 kHz, 0.5 dB at 15 kHz) and the hold of its clocked output, because the interpolation of the line loses about as much at 44.1 and 48 kHz.
+60. **Filters of the Juno chorus at 44.1 and 48 kHz** (R-E18): a plain digital filter falls far too fast below half the sample rate (at 44.1 kHz about 27 dB too much at 15 kHz). These filters keep the analog poles and place their zeros so that the curve stays within 2 dB up to 15 kHz.
+61. **Left out on the chorus board** (R-E18): the RC behind the delay chip (1.65 kΩ, 2.2 nF: 44 kHz, 0.5 dB at 15 kHz) and the hold of its clocked output, because the interpolation of the line loses about as much at 44.1 and 48 kHz.
+
 ## Several waveforms of one oscillator
 
-60. **Output factor stays at 0.25** (R-E2, R-E4): waveforms add up at full level now, so an oscillator with several of them is 3 dB (two), 5 dB (three) or 6 dB (four) louder than in 1.1.0 as long as the filter does not saturate. Lowering the output factor instead would have made every other sound quieter. The limiter takes the peaks of large chords; the table in R-E2 says how much that is.
-61. **Factory presets with sawtooth and pulse** ("J6 Pure", "CS Pure", "Juno into OB") keep their recipes and are 1 to 3 dB louder, as the owner decided for existing presets. With four notes at velocity 127 they stay below the limiter. With more notes it takes up to about 1 dB in the first two and up to about 3 dB in "Juno into OB".
-62. **Drawing of the oscillator** (§5.3) stays divided by the number of waveforms: it shows the shape, and four waveforms at full level would not fit.
+62. **Output factor stays at 0.25** (R-E2, R-E4): waveforms add up at full level now, so an oscillator with several of them is 3 dB (two), 5 dB (three) or 6 dB (four) louder than in 1.1.0 as long as the filter does not saturate. Lowering the output factor instead would have made every other sound quieter. The limiter takes the peaks of large chords; the table in R-E2 says how much that is.
+63. **Factory presets with sawtooth and pulse** ("J6 Pure", "CS Pure", "Juno into OB") keep their recipes and are 1 to 3 dB louder, as the owner decided for existing presets. With four notes at velocity 127 they stay below the limiter. With more notes it takes up to about 1 dB in the first two and up to about 3 dB in "Juno into OB".
+64. **Drawing of the oscillator** (§5.3) stays divided by the number of waveforms: it shows the shape, and four waveforms at full level would not fit.

@@ -242,6 +242,10 @@ TEST_CASE("R-U4 value texts and typed values")
     choose("a.fx1.type", FxCsChorus);
     CHECK(text("a.fx1.speed", 0.5) == "0.67 Hz");
     CHECK(text("a.osc1.feet", 0.5) == "8\xe2\x80\xb2");
+    CHECK(text("a.lfo1.delay", 0) == "0.00 ms");
+    CHECK(text("a.lfo1.delay", 1) == "4.00 s silent");
+    choose("a.lfo1.style", static_cast<double>(Style::OB));
+    CHECK(text("a.lfo1.delay", 1) == "5.00 s to full");
 
     const auto parse = [&](const char* id, const char* typed) { return parseValue(idOf(id), typed, all); };
     CHECK(paramInfo(idOf("a.flt.cutoff")).valueAt(*parse("a.flt.cutoff", "440 Hz")) == Approx(440));
@@ -250,6 +254,9 @@ TEST_CASE("R-U4 value texts and typed values")
     CHECK_FALSE(parse("a.flt.cutoff", "3 dB").has_value());
     CHECK(fxRateHz(FxCsChorus, *parse("a.fx1.speed", "2 Hz")) == Approx(2));
     CHECK(*parse("a.osc.lfoDepth", "3 st") == Approx(0.5));
+    CHECK(lfoDelaySeconds(static_cast<int>(Style::OB), *parse("a.lfo1.delay", "2 s")) == Approx(2));
+    CHECK(lfoDelaySeconds(static_cast<int>(Style::OB), *parse("a.lfo1.delay", "300 ms to full")) == Approx(0.3));
+    CHECK_FALSE(parse("a.env1.attack", "2 s silent").has_value());
     CHECK(paramInfo(idOf("p.split")).valueAt(*parse("p.split", "F#3")) == 54);
     CHECK(valueText(idOf("a.flt.mode"), paramInfo(idOf("a.flt.mode")).positionOfIndex(3), all) == "Low-pass 24 dB/oct");
     CHECK(paramInfo(idOf("a.flt.mode")).indexAt(*parse("a.flt.mode", "high-pass 18 + low-pass 6 dB/oct")) == 12);
