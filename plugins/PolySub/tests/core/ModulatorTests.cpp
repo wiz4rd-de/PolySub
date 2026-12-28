@@ -305,7 +305,7 @@ TEST_CASE("AC-E10.7 the presets with the filter of the Memorymoog kept their lou
         REQUIRE(found != bank.end());
         Rig r;
         r.patch = found->sound;
-        r.start();
+        r.set("p.volume", 0).start();
         for (const int key : { 48, 55, 60, 64 })
             r.on(key, 127);
         r.run(1.5);

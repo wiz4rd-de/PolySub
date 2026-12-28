@@ -48,23 +48,31 @@ double sideBySide(const Patch& p)
 }
 } // namespace
 
-TEST_CASE("AC-P3.1 the factory bank holds the seventeen presets")
+TEST_CASE("AC-P3.1 the factory bank holds the twenty-nine presets")
 {
-    const char* names[17] = { "Init",    "J8 Pure", "J6 Pure", "P5 Pure",      "OB Pure",  "M12 Pure",
+    const char* names[29] = { "Init",    "J8 Pure", "J6 Pure", "P5 Pure",      "OB Pure",  "M12 Pure",
                               "CS Pure", "MM Pure", "P6 Pure", "PS Pure",      "Juno into OB", "Twin DCO",
-                              "Three makers", "Moog ensemble", "Prophet sync delay", "PS resonator pad", "CPU stress test" };
-    const char* categories[17] = { "Other", "Brass", "Pad",   "Keys", "Brass",   "Pad",  "Strings", "Bass",
-                                   "Strings", "Organ", "Pad", "Keys", "Lead", "Strings", "Lead", "Pad", "Effect" };
-    REQUIRE(factoryBank().size() == 17);
-    for (size_t i = 0; i < 17; ++i)
+                              "Three makers", "Moog ensemble", "Prophet sync delay", "PS resonator pad", "Juno pluck",
+                              "Cross-mod bell", "Polysix arpeggio", "Ring mod drone", "Solo glide bass", "Shared unison lead",
+                              "CS brass swell", "Prophet clav", "Matrix phase pad", "Juno strings", "Juno organ",
+                              "Split bass and pad", "CPU stress test" };
+    const char* categories[29] = { "Other", "Brass", "Pad",   "Keys", "Brass",   "Pad",  "Strings", "Bass",
+                                   "Strings", "Organ", "Pad", "Keys", "Lead", "Strings", "Lead", "Pad", "Pluck",
+                                   "Bell", "Sequence", "Effect", "Bass", "Lead", "Brass", "Keys", "Pad", "Strings", "Organ", "Other",
+                                   "Effect" };
+    REQUIRE(factoryBank().size() == 29);
+    for (size_t i = 0; i < 29; ++i)
     {
         const auto& p = factoryBank()[i];
         CHECK(p.name == names[i]);
         CHECK(p.category == categories[i]);
         CHECK(p.author == "PolySub");
         CHECK(p.comment.empty() == (i < 16));
+        CHECK(cleanText(p.comment, maxCommentLength) == p.comment);
     }
     CHECK(factoryBank()[0].sound.positions == EnginePatch::init().positions);
+    for (const auto& category : categoryLabels()) // something to hear under every chip of the browser
+        CHECK(std::any_of(factoryBank().begin(), factoryBank().end() - 1, [&](const Patch& p) { return p.category == category; }));
 
     // The stress test is the benchmark apart from what makes it playable, and nothing in it is switched off.
     const auto benchmark = bench::fullLoad(Style::P6).patch;
@@ -76,11 +84,11 @@ TEST_CASE("AC-P3.1 the factory bank holds the seventeen presets")
         if (std::none_of(playable.begin(), playable.end(), [&](const std::string& p) { return id.ends_with(p); }))
         {
             CAPTURE(i, id);
-            CHECK(factoryBank()[16].sound.positions[static_cast<size_t>(i)] == Approx(benchmark.positions[static_cast<size_t>(i)]));
+            CHECK(factoryBank().back().sound.positions[static_cast<size_t>(i)] == Approx(benchmark.positions[static_cast<size_t>(i)]));
         }
     }
     Rig stress;
-    stress.patch = factoryBank()[16].sound;
+    stress.patch = factoryBank().back().sound;
     stress.start();
     for (int i = 0; i < 16; ++i)
         stress.on(36 + 3 * i);
@@ -123,6 +131,135 @@ TEST_CASE("AC-P3.1 the factory bank holds the seventeen presets")
         CHECK(fxRateHz(FxP6Ensemble, value(preset, "a.fx1.speed")) == Approx(0.184).epsilon(0.01));
     CHECK(value(14, "a.xmod.envAmt") == Approx(0.4));
     CHECK(value(15, "a.env2.release") == Approx(0.55));
+}
+
+namespace
+{
+const Patch& sound(const std::string& name)
+{
+    const auto& bank = factoryBank();
+    const auto found = std::find_if(bank.begin(), bank.end(), [&](const Patch& p) { return p.name == name; });
+    REQUIRE(found != bank.end());
+    return *found;
+}
+
+/** Loudest 0.4 s of the stereo output in LUFS (ITU-R BS.1770, momentary; the coefficients are those for 48 kHz). */
+double loudest(const Rig& r)
+{
+    const auto weigh = [](const std::vector<float>& x)
+    {
+        std::vector<double> y(x.begin(), x.end());
+        for (const auto& c : { std::array { 1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585 },
+                               std::array { 1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621 } })
+        {
+            double s1 = 0, s2 = 0;
+            for (auto& v : y)
+            {
+                const double out = c[0] * v + s1;
+                s1 = c[1] * v - c[3] * out + s2;
+                s2 = c[2] * v - c[4] * out;
+                v = out;
+            }
+        }
+        return y;
+    };
+    const auto left = weigh(r.left), right = weigh(r.right);
+    constexpr size_t hop = 4800, window = 4 * hop;
+    double most = 0;
+    for (size_t from = 0; from + window <= left.size(); from += hop)
+    {
+        double sum = 0;
+        for (size_t i = from; i < from + window; ++i)
+            sum += left[i] * left[i] + right[i] * right[i];
+        most = std::max(most, sum / static_cast<double>(window));
+    }
+    return -0.691 + 10 * std::log10(most + 1e-15);
+}
+} // namespace
+
+TEST_CASE("AC-P3.2 the factory presets are equally loud and stay below the limiter")
+{
+    const auto& bank = factoryBank();
+    for (size_t i = 1; i + 1 < bank.size(); ++i) // without Init, which is all defaults, and the stress test
+    {
+        const auto& p = bank[i];
+        CAPTURE(p.name);
+        const bool solo = valueOf(p, "a.voice.mono") == 1;
+        Rig r;
+        r.patch = p.sound;
+        r.start();
+        for (const int key : solo ? std::vector { 36 } : std::vector { 48, 55, 60, 64 })
+            r.on(key, 100);
+        r.run(5);
+        const double target = solo ? -21 : p.name == "Prophet clav" ? -20.5 : -18;
+        CHECK(loudest(r) == Approx(target).margin(0.7));
+
+        Rig full;
+        full.patch = p.sound;
+        full.start();
+        for (const int key : { 36, 43, 48, 52, 55, 60, 64, 67 })
+            full.on(key, 127);
+        full.run(5);
+        CHECK(allFinite(full.left));
+        CHECK(full.engine->takeLimiterGain() == 1);
+    }
+}
+
+TEST_CASE("AC-P3.3 the further sounds do what they are there for")
+{
+    Rig r;
+    const auto play = [&r](const char* name, std::initializer_list<int> keys, double seconds)
+    {
+        r.patch = sound(name).sound;
+        r.start();
+        for (const int key : keys)
+            r.on(key, 100);
+        r.run(seconds);
+    };
+    SECTION("the bell is in tune with its key, although cross-modulation raises the mean pitch")
+    {
+        const int key = GENERATE(48, 60, 72, 84);
+        CAPTURE(key);
+        r.patch = sound("Cross-mod bell").sound;
+        r.set("a.voice.variation", 0).start();
+        r.on(key);
+        r.run(1.5);
+        CHECK(cents(strongest(r.left, r.fs, 4800, 65536), 440 * std::exp2((key - 69) / 12.0)) == Approx(0).margin(3));
+    }
+    SECTION("the arpeggio plays one note at a time")
+    {
+        play("Polysix arpeggio", { 48, 52, 55 }, 0);
+        std::bitset<128> played;
+        size_t most = 0;
+        const auto isHeld = [](size_t key) { return key == 48 || key == 52 || key == 55; };
+        r.run(1.5,
+              [&]
+              {
+                  std::bitset<128> now; // the keys the arpeggiator adds to the held ones
+                  for (size_t key = 0; key < 128; ++key)
+                      now[key] = r.engine->pressedKeys()[key] != 0 && !isHeld(key);
+                  most = std::max(most, now.count());
+                  played |= now;
+              });
+        CHECK(most == 1);
+        CHECK(played.count() == 3); // the same three keys an octave higher
+    }
+    SECTION("the solo bass has one voice")
+    {
+        play("Solo glide bass", { 36, 43, 48 }, 0.5);
+        CHECK(r.engine->numSounding() == 1);
+    }
+    SECTION("one key gets all voices of the lead")
+    {
+        play("Shared unison lead", { 60 }, 0.5);
+        CHECK(r.engine->numSounding() == 8);
+    }
+    SECTION("the split plays the bass below C4 and the pad from C4 upwards")
+    {
+        play("Split bass and pad", { 36, 60 }, 0.5);
+        CHECK(r.engine->layer(0).numSounding() == 1);
+        CHECK(r.engine->layer(1).numSounding() == 1);
+    }
 }
 
 TEST_CASE("AC-X2.1 the recipes carry their style and pass their signature checks")
