@@ -1386,6 +1386,7 @@ void Layer::render(float* out, const StepClock& clock)
     }
 
     EffectParams p;
+    p.j6HighpassStep = choice(lp::hpfJ6Step);
     const double macro8 = patch(pp::macro(7));
     p.ringOn = on(lp::ringOn);
     p.ringDepth = value(lp::ringDepth);

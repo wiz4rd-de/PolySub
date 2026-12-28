@@ -33,6 +33,7 @@ const Labels priorityLabels { "Last", "Low", "High" };
 const Labels glideModeLabels { "Off", "On", "Legato" };
 const Labels glideCurveLabels { "Linear", "Exponential", "Equal time" };
 const Labels j6MotionLabels { "Opposite", "Together" };
+const Labels j6StepLabels { "0", "1", "2", "3" };
 const Labels dlyNoteLabels { "1/4", "1/8", "1/16" };
 const Labels dlyFeelLabels { "Straight", "Triplet", "Dotted" };
 const Labels keyModeLabels { "Single", "Layer", "Split" };
@@ -364,6 +365,9 @@ void addLayerAdditions(std::vector<ParamInfo>& out, const std::string& scope, in
     Builder t { out, scope, "Effects", base };
     for (int k = 1; k <= 2; ++k)
         t.choice("fx" + std::to_string(k) + ".j6Motion", "Effect " + std::to_string(k) + " chorus I+II motion", j6MotionLabels, 0);
+
+    t.panel = "Filter";
+    t.choice("hpf.j6Step", "Juno high-pass", j6StepLabels, 0);
 }
 
 void addPatch(std::vector<ParamInfo>& out, int base)

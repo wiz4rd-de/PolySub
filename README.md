@@ -16,7 +16,7 @@ Formats: **VST3** and **Standalone** everywhere, **AU** on macOS, **LV2** on Lin
 | [SPEC.md](SPEC.md) | what PolySub does, the source of truth |
 | [REPORT.md](REPORT.md) | the build of version 1.0.0: test results, benchmarks, known gaps |
 | [DECISIONS.md](DECISIONS.md) | decisions where the spec leaves room |
-| [docs/PARAMETERS.md](docs/PARAMETERS.md) | all 824 parameters (generated) |
+| [docs/PARAMETERS.md](docs/PARAMETERS.md) | all 826 parameters (generated) |
 | [docs/LICENSES.md](docs/LICENSES.md) | licences of everything that is shipped |
 
 ## New in 1.1.0

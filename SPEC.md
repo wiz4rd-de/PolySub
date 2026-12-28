@@ -155,6 +155,7 @@ The heading of each table, and the column **Panel** in §4.3, name the place in 
 | `hpf.cutoff` | High-pass cutoff | `EXP(10 Hz, 10 kHz)` | 10 Hz |
 | `hpf.reso` | High-pass resonance (12 dB only) | `LIN(0, 1)` (R-E8) | 0 |
 | `hpf.link` | High-pass follows all cutoff modulation of the filter | `SW` | off |
+| `hpf.j6Step` | Juno high-pass on the sum of the voices (R-E18); 0 is flat | `CHOICE(0, 1, 2, 3)` | 0 |
 | `flt.style` | Filter style | `STYLE` | J8 |
 | `flt.mode` | Filter mode | `CHOICE(LP1, LP2, LP3, LP4, HP1, HP2, HP3, BP2, BP4, Notch, Phase, HP2+LP1, HP3+LP1, Notch+LP1, Phase+LP1)` | LP4 |
 | `flt.cutoff` | Cutoff | `EXP(20 Hz, 20 kHz)` | 20 kHz |
@@ -314,7 +315,7 @@ The heading of each table, and the column **Panel** in §4.3, name the place in 
 | `layer.detune` | Detune | `BIP(2; 100 cents)` | 0 |
 | `layer.channel` | MIDI channel | `CHOICE(All, 1, …, 16)` | All |
 
-A layer has 395 parameters: oscillators 57, cross-modulation 11, filters 14, amplifier 8, envelopes 65, LFOs 60, vibrato and touch 16, voices and glide 14, modifiers 34, matrix 80, effects 31, layer output 5. Two layers make 790.
+A layer has 396 parameters: oscillators 57, cross-modulation 11, filters 15, amplifier 8, envelopes 65, LFOs 60, vibrato and touch 16, voices and glide 14, modifiers 34, matrix 80, effects 31, layer output 5. Two layers make 792.
 
 ### 4.3 Patch parameters
 
@@ -337,7 +338,7 @@ A layer has 395 parameters: oscillators 57, cross-modulation 11, filters 14, amp
 | `p.arp.latch` | Latch | `SW` | off | Play |
 | `p.arp.target` | Layers played by the arpeggiator | `CHOICE(A, B, Both)` | Both | Play |
 
-The patch has 34 parameters of its own. The plugin has 824 parameters in total. First come the 820 of the first release: all `a.` parameters in the order of §4.2, all `b.` parameters, then the `p.` parameters in the order of this table. Behind them stand the parameters added since (§4.7), first those of layer A, then those of layer B, each in this order: `fx1.j6Motion`, `fx2.j6Motion`.
+The patch has 34 parameters of its own. The plugin has 826 parameters in total. First come the 820 of the first release: all `a.` parameters in the order of §4.2, all `b.` parameters, then the `p.` parameters in the order of this table. Behind them stand the parameters added since (§4.7), first those of layer A, then those of layer B, each in this order: `fx1.j6Motion`, `fx2.j6Motion`, `hpf.j6Step`.
 
 ### 4.4 Patch data that are not parameters
 
@@ -460,8 +461,8 @@ Shows the selected layer. From top to bottom: the Set all row, the top area, the
   - While Routing is lit, the waveform drawing of each oscillator column is replaced by that oscillator's routing switches: LFO (`lfoSw`), Env (`envSw`), Bend (`bendSw`), and for Oscillators 2 and 3 also Keys (`kbd`) and Low (`low`). Pressing Routing again brings the drawings back. Routing is a display state of the instance, not a parameter.
 - **Filter.** The title with the character selector; the mode selector (`flt.mode`, 240 px wide); the response display; one row with the knobs Cutoff, Resonance, Envelope (`flt.envAmt`), LFO 1 (`flt.lfoDepth`), Keys (`flt.keyTrack`) and Velocity (`flt.velAmt`); below it at the left the high-pass block, at the right the caption "Envelope from" with the two-way switch Env 1, Env 2 (`flt.envSrc`) and the curve button "LFO curve: <name>".
   - **Mode selector.** A drop-down list and the only control for the mode. It shows the names of R-E9. The list depends on the style ("Modes per style" in R-E9): first the original modes, then a divider, then the additional modes, each group in the order of the table of modes. There is no divider when one of the groups is empty (M12, PS). Modes that the style cannot play are not listed. While the style plays a fallback, the selector shows the mode that is heard, and the status line reads "Filter mode <mode heard>, closest to <chosen mode>". The arrow keys and the mouse wheel step through the list in the order shown.
-  - **High-pass block.** An outlined block with the heading "High-pass": the knobs Cutoff (`hpf.cutoff`) and Resonance (`hpf.reso`, dimmed at 6 dB), the two-way switch for the slope with 6 dB and 12 dB (`hpf.mode`), and the switch "Moves with filter" (`hpf.link`). It works in the same way with every style.
-  - **Response display.** The magnitude response from 20 Hz to 20 kHz (logarithmic, with grid lines labelled 100, 1k and 10k) and from −48 to +24 dB (with a line at 0 dB) of the high-pass and the filter in series, computed from the small-signal formulas of R-E8 and R-E9 for the current positions without modulation, redrawn at most 30 times per second. It carries the two handles of R-U10. While the style plays a fallback mode, the display shows the text "Closest to <chosen mode>".
+  - **High-pass block.** An outlined block with the heading "High-pass": the knobs Cutoff (`hpf.cutoff`) and Resonance (`hpf.reso`, dimmed at 6 dB), the two-way switch for the slope with 6 dB and 12 dB (`hpf.mode`), the switch "Moves with filter" (`hpf.link`), and the caption "Juno" with the four-way switch 0, 1, 2, 3 (`hpf.j6Step`, the second high-pass on the sum of the voices). It works in the same way with every style.
+  - **Response display.** The magnitude response from 20 Hz to 20 kHz (logarithmic, with grid lines labelled 100, 1k and 10k) and from −48 to +24 dB (with a line at 0 dB) of the high-pass, the filter and the Juno high-pass in series, computed from the small-signal formulas of R-E8, R-E9 and R-E18 for the current positions without modulation, redrawn at most 30 times per second. It carries the two handles of R-U10. While the style plays a fallback mode, the display shows the text "Closest to <chosen mode>".
 - **Amp.** The two-way switch "Amplifier follows" (Env 2, Gate); the knobs Level, Velocity, Pan, Spread, LFO 1 (`amp.lfoDepth`) and Sine; the curve button "LFO curve: <name>".
 
 **Tab area** with seven tabs named Envelopes, LFOs, Effects, Cross-mod, Perform, Voice, Modifiers. The selected tab, the pages of Envelopes and LFOs and the Routing state are kept while the plugin instance lives, also when the editor is closed and opened again; they are not part of the saved state. A new instance starts with Envelopes, page "1 + 2" on both, and Routing off.
@@ -708,7 +709,7 @@ f_n  = fi / (1 + v·τh·fi)        clamped to 0.01 Hz … 0.45·fo
   - `toFlt`: the cutoff exponent of R-E9 gets `5·m` octaves.
   - Sources: OM Prophet-5 Poly-Mod (filter envelope and oscillator B to frequency A, pulse width A, filter); OM Memorymoog Voice Modulation (adds oscillator 2 destinations, contoured amount and invert); OM Jupiter-8 cross-modulation; OM Matrix-12 FM (linear, to VCO 1 or the filter); OM OB-Xa F-ENV (envelope to oscillator 2 pitch). Full scales are D.
 
-**R-E8 High-pass filter.** Runs before the main filter at `fo`.
+**R-E8 High-pass filter.** Runs in each voice before the main filter at `fo`. The high-pass of the Juno-6/60 behind the amplifiers is a separate one (`hpf.j6Step`, R-E18).
 
 - `fh = hpf.cutoff · 2^(Z + M_h)`, clamped to 5 Hz … 0.45·fo. Z is the complete modulation exponent of the main filter (everything in the bracket of R-E9) when `hpf.link` is on, else 0 (OM CS-80: the filter envelope and the keyboard move both filters). `M_h` is the matrix term HPF cutoff.
 - 6 dB: a one-pole high-pass, `H = s/(1 + s)`, s = jf/fh (OM Jupiter-8, Juno-60: non-resonant high-pass).
@@ -964,8 +965,16 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
 - A layer also takes a note only if `layer.channel` is All or equals the note's MIDI channel (OM Matrix-12: zones with their own channel).
 - Balance b = `p.balance`: `gA = min(1, 1 + b)`, `gB = min(1, 1 − b)`. In Single both are 1.
 
-**R-E18 Layer effects.** At `fs`, on the stereo sum of the layer's voices, in the fixed order ring modulator, resonators, effect slot 1, effect slot 2, delay. A block that is off is bypassed and costs no processing. Switching the ring modulator or the resonators on or off crossfades between input and output over 5 ms.
+**R-E18 Layer effects.** At `fs`, on the stereo sum of the layer's voices, in the fixed order Juno high-pass, ring modulator, resonators, effect slot 1, effect slot 2, delay. A block that is off is bypassed and costs no processing. Switching the ring modulator or the resonators on or off crossfades between input and output over 5 ms.
 
+- **Juno high-pass** (`hpf.j6Step`; SM Juno-60 p. 11, chorus board: one high-pass for all voices, behind their amplifiers and in front of the chorus): per channel a one-pole high-pass, `H = s/(1 + s)`, s = jf/fh. The switch IC5 puts one of three capacitors, or none, in front of R66 = 470 kΩ to ground and R69 = 33 kΩ into the next amplifier, so R = 30.8 kΩ and `fh = 1/(2πRC)`:
+
+  | Step | 0 | 1 | 2 | 3 |
+  | --- | --- | --- | --- | --- |
+  | Capacitor | none | C29, 22 nF | C28, 10 nF | C27, 4.7 nF |
+  | fh | flat | 235 Hz | 516 Hz | 1.10 kHz |
+
+  Step 0 is a plain wire in the original as well (its coupling capacitors of 10 µF reach down to 1 Hz), so it is the off position: the block is bypassed. A change while something sounds takes up to 20 ms: from and to step 0 the filter fades in and out, between the other steps its cutoff glides. All styles does not change it.
 - **Ring modulator** (`ring.on`; OM CS-80 p.17, 53: ring modulator on the summed signal with SPEED, MODULATION and an attack/decay envelope on the speed): `out = x·((1 − d) + d·sin(2π·θ))`, d = `ring.depth`, θ' = `ring.speed · 2^(ring.envDepth·ar)`. `ar` rises linearly from its current value to 1 in `ring.attack`, then falls with `ar' = −ar/(ring.decay/5)`; it starts when a note starts while no other key of the layer is held. Ranges are D.
 - **Resonators** (`res.on`; OM PS-3300: three band-pass resonators per unit, modulated by a triangle generator; circuit: PS-3100/3300 Schematics, PDF p.2 "Resonators 1/2"): per channel, a two-pole high-pass in front (`hp`: f₀ = 47.75 Hz, Q = 0.337, so real poles at 18.5 and 123 Hz: −3 dB at 126 Hz, −9.4 dB at 48 Hz; Sallen-Key with C101 = C102 = 33 nF, R102 = 150 kΩ, R103 = 68 kΩ), then three band-pass filters (state-variable, Q = 5, peak gain 1) in parallel at `f_i = res.f{i} · 2^(±res.depth·tri)`, tri a triangle LFO (−1…+1) at `res.rate`, with the sign + for resonators 1 and 3 and − for resonator 2. `out = (1 − mix)·hp(x) + 1.31·mix·(bp1 + bp2 + bp3)`, the filters fed with `hp(x)`: both ends of the original's INTENSITY pot (RES OUT 1 and 2) lie behind the high-pass, so it works at every `res.mix` while the resonators are on. Q = ½·√(C105/C108) = 5, and each band has the gain 50 (C105/(2·C108)) behind a divider of 27 Ω to 1,027 Ω: 1.31. The sign pattern is D.
 - **Effect slots 1 and 2** (`fx{k}.type`). The two slots are identical and run in series; the same effect can be chosen in both. s = `fx{k}.speed`, d = `fx{k}.depth`. Every wet path is a delay line with at least linear interpolation, between the low-passes of its effect (table of the filters below). `m` is the mono sum (L + R)/2 of the slot's input. `out = (1 − fx.mix)·x + fx.mix·y`, y as below.
@@ -1277,7 +1286,7 @@ Set through the template's variables before the first build and never changed af
 - **Base:** this repository, which is the AudioPluginsTemplate (JUCE 9, CMake, C++20, AudioPluginsCore 2.0.0, Catch2, pluginval). The plugin is created with `scripts/new-plugin.sh PolySub Psub instrument`; the two example plugins are removed afterwards. The tests that the script copies from ExampleSynth are replaced: PolySub has no auxiliary outputs, starts notes on the control grid (R-E1) instead of on the exact sample, and has its own aliasing limits (AC-E4.2, AC-E7.1, AC-E9.8) instead of the template's −90 dB. The template's tests for state, bus layouts, odd block sizes and silence without notes are kept in adapted form. No source code is taken from any other project.
 - **Engine library:** everything of §7.1 to §7.4 except host and file access lives in one static library `polysub_core` that does not include or link JUCE, so that it can later be compiled for other targets (a web version). The plugin target wraps it.
 - **Interface:** native JUCE components. No web view.
-- **One parameter table:** a single table in the code defines ID, name, law, default, discreteness and panel for all 824 parameters. The host parameter layout, the engine, the interface, the preset reader and the generated file `docs/PARAMETERS.md` all come from it.
+- **One parameter table:** a single table in the code defines ID, name, law, default, discreteness and panel for all 826 parameters. The host parameter layout, the engine, the interface, the preset reader and the generated file `docs/PARAMETERS.md` all come from it.
 - **Threads:** the engine is called only from the audio thread. The editor and the host talk to it through the parameter tree and through lock-free, allocation-free queues (the template's `tmpl::SpscQueue`). Patch data that are not parameters (the chords) are exchanged as whole immutable blocks.
 - **No audio running:** the editor, presets, undo, MIDI learn and state calls work the same when the host does not call the audio callback.
 - **Numerics:** no fast-math compiler options. With voice variation 0 and no modulation, every oscillator frequency is within ±0.2 cents of R-E3.
@@ -1344,7 +1353,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 
 | ID | Criterion |
 | --- | --- |
-| AC-D1.1 | Given the built plugin, when its parameters are listed, then the processor has exactly 824 (parameters that a format wrapper adds by itself do not count), with the IDs, order, discreteness and defaults of §4.2 and §4.3, and `docs/PARAMETERS.md` lists the same |
+| AC-D1.1 | Given the built plugin, when its parameters are listed, then the processor has exactly 826 (parameters that a format wrapper adds by itself do not count), with the IDs, order, discreteness and defaults of §4.2 and §4.3, and `docs/PARAMETERS.md` lists the same |
 | AC-D1.2 | Given every parameter with a law in §4, when its position is 0, 0.5 and 1, then its value is the law's value within 0.01 % (for example `flt.cutoff`: 20 Hz, 632.5 Hz, 20 kHz; `osc1.fine` at 0.75: +25 cents) |
 | AC-D1.3 | Given a patch with name, category, author, comment and chords at their limits (§4.4), when it is saved as a preset and loaded, then all of them are restored unchanged; a 33-character name is cut to 32 |
 
@@ -1431,6 +1440,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E18.10 | Given J6 Chorus I+II at speed 0.5 and depth 1 on a mono source, then with `fx{k}.j6Motion` Opposite the two delays always add up to 6.6 ms and the sides differ; with Together both delays are equal, each runs from 2.9 to 3.7 ms at 9.5 Hz, and left equals right sample for sample; the other effects give the same samples with both settings; a change while it sounds makes no step in the delay |
 | AC-E18.11 | Given P6 Ensemble at mix 1 and a click at its input, then nothing leaves the slot before its shortest delay, and the mono sum of the output holds three clicks of equal size within 2 %; at mix 0.5 the click also comes through at once, at half its size; at speed 0.5 the delays of the clicks swing at 0.184 and 3.80 Hz within 3 %, the fast swing being 1/12 of the slow one within 10 %; given two octaves of sines, then each side is 2.1 ± 1 dB louder than the input, as in 1.1.0; given two P6 Ensembles in series at depth 1 and silence after a click, then the click still arrives in full; at 44.1 and 48 kHz everything outside the sweep of a full-level sine of 3 to 17 kHz is at least 35 dB below it |
 | AC-E18.12 | Given P6 Chorus at mix 1 and depth 1 and clicks at its input, then each click comes through at once at full size, followed by one delayed click of half its size (± 2 %), positive on the left and negative on the right, which arrives after 2.0 to 5.6 ms (± 0.1 ms) over a sweep; given two octaves of sines, then each side is 1 ± 0.5 dB louder than the input; given P6 Phase at mix 1 and depth 0 and a click, then exactly one delayed click of the same size (± 2 %) follows after 1 ms on both sides and nothing after it, and a sine at the first notch is at least 40 dB below one at the first peak, which is 6 ± 0.2 dB above the input; at 44.1 and 48 kHz, depth 1 and speed 0.5 everything outside the sweep of a full-level sine of 3 to 17 kHz is at least 30 dB below it with either effect |
+| AC-E18.13 | Given `hpf.j6Step` 1, 2 and 3, at host rates of 44.1, 48, 96 and 192 kHz, then the layer's response from 50 Hz to 15 kHz is within 0.1 dB of R-E18; at 0 the samples are those of the input. Given a chord with staggered releases, then the output with the high-pass is the output without it, filtered afterwards, within −100 dBFS; the other layer does not change; with the ring modulator on, a 100 Hz tone loses its level before it is modulated. Given a full-level 50 Hz tone and every change between the steps, also during the last change, then no click is added (the third difference of the signal stays below 0.004, a hard switch gives more than 1) |
 | AC-E19.1 | Given 32 loud voices, then no output sample exceeds 0.966; `p.volume` −6 dB halves the output; a mono bus carries (L + R)/2 |
 | AC-E19.2 | Given a 997 Hz sine at the limiter at 44.1, 48 and 192 kHz, then below the ceiling the output is the input delayed by 1 ms, sample for sample; 8 and 16 dB above it no sample exceeds 0.966, both channels keep their ratio and harmonics 2, 3, 5 and 7 are at least 60 dB below the tone; once the peaks are over it is a pure delay again |
 | AC-E20.1 | Given v = 0 and two voices playing the same note with forced equal phases and noise off, then their outputs are identical; given v = 1, the drawn deviations equal those of a reference implementation of R-E20's generator in the test |
@@ -1477,7 +1487,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-U3.1 | Given the Sound view, when every style selector and `flt.mode` is stepped through all its values, then the number, IDs and bounds of all controls and the positions of all other parameters stay the same |
 | AC-U3.2 | Given `hpf.mode` 6 dB, then `hpf.reso` is drawn dimmed and still changes when operated; `fx{k}.j6Motion` likewise with every effect type but J6 Chorus I+II |
 | AC-U3.3 | Given the key mode Single, then the header shows neither Split nor A/B; in Layer it shows A/B; in Split it shows both; with Routing lit each oscillator column shows its routing switches in place of its waveform drawing and all other controls keep their bounds |
-| AC-U3.4 | Given the Sound view with each of the nine filter styles, then the block "High-pass" holds the controls of `hpf.cutoff`, `hpf.reso`, `hpf.mode` and `hpf.link` and no other, and its switch sets 6 dB and 12 dB |
+| AC-U3.4 | Given the Sound view with each of the nine filter styles, then the block "High-pass" holds the controls of `hpf.cutoff`, `hpf.reso`, `hpf.mode`, `hpf.link` and `hpf.j6Step` and no other, its switches set 6 dB and 12 dB and the steps 0 to 3 of the Juno high-pass and nothing else, and the response display is lowered by that high-pass |
 | AC-U4.1 | Given `env1.attack` at position 0.5, then the status line shows the time of the envelope's current style (77.5 ms for J8, 31.6 ms for CS) and changes when the style changes |
 | AC-U5.1 | Given the open editor, when the host changes a parameter, then its control shows the new value within 50 ms; with Animations off no control pulses |
 | AC-U6.1 | Given the source code, then no colour, font size or line width literal appears in interface code outside the theme table (checked by a script in CI) |
@@ -1708,7 +1718,7 @@ The PS-3300 is built differently from the other eight: three complete polyphonic
 | Reference | Not carried over | What to use |
 | --- | --- | --- |
 | Jupiter-8 | Arpeggio modes "hold lower/upper" as such; external clock and trigger jacks; the four fixed steps of amplifier LFO depth | `p.arp.target` and latch; host tempo; continuous `amp.lfoDepth` |
-| Juno-6/60/106 | The four fixed high-pass positions and the bass boost at position 0; DCO range limited to 16′–4′ | Continuous `hpf.cutoff`; five ranges |
+| Juno-6/60/106 | The bass boost of the Juno-106 at high-pass position 0; DCO range limited to 16′–4′ | `hpf.j6Step` 0 is flat, as on the Juno-6/60; five ranges |
 | Prophet-5 | A-440 tone; the release switch; wheel-mod source mix as one knob; sync direction (A slaved to B) | Release control; Mod wheel → LFO Amp in the matrix and LFO waveform Noise; here Oscillator 2 is the slave |
 | OB-Xa | One shared pulse-width control; portamento offset; program split/double memories | Two pulse-width controls; presets store key mode and both layers |
 | Matrix-12 | Zones 3–6 and multi patches; external trigger; the limit of six sources per destination | Two layers with their own MIDI channel; no limit |

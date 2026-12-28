@@ -1,7 +1,7 @@
 #pragma once
 
-// The effect chain of one layer at the host rate (R-E18): ring modulator, resonators, two effect slots,
-// delay, layer level and pan. Audio is interleaved stereo, one control step at a time.
+// The effect chain of one layer at the host rate (R-E18): Juno high-pass, ring modulator, resonators, two effect
+// slots, delay, layer level and pan. Audio is interleaved stereo, one control step at a time.
 
 #include "Styles.h"
 
@@ -13,6 +13,7 @@ namespace polysub
 /** Parameter values of one control step. */
 struct EffectParams
 {
+    int j6HighpassStep = 0;
     bool ringOn = false;
     double ringDepth = 0, ringSpeed = 100, ringEnvDepth = 0, ringAttack = 0.001, ringDecay = 0.5;
     bool resOn = false;
@@ -83,6 +84,25 @@ struct FilterChain
             x = states[i].process(x, sections[i]);
         return x;
     }
+};
+
+/** The high-pass of the Juno-60 on the sum of the voices: 6 dB per octave with three cutoffs, step 0 is flat (R-E18). */
+class J6Highpass
+{
+public:
+    void prepare(double sampleRate);
+    void reset();
+    void process(float* audio, int n, int step);
+    bool isActive(int step) const { return step > 0 || fade > 0; }
+    /** While nothing sounds, a step is taken over at once. */
+    void settle(int step);
+
+private:
+    double fs = 48000;
+    float gains[numJ6HighpassSteps] {}; ///< share of the way to the input that the low-pass state moves per sample
+    float gain = 0;
+    double fade = 0; ///< 0..1 on the way from flat to filtered
+    float state[2] {};
 };
 
 class EffectSlot
@@ -165,6 +185,7 @@ public:
     /** Nothing sounds any more: the block is skipped and the output is exactly zero. */
     bool isIdle() const { return idle; }
 
+    J6Highpass highpass;
     EffectSlot slots[2];
     StereoDelay delay;
     double ringFrequency = 0; ///< test interface
