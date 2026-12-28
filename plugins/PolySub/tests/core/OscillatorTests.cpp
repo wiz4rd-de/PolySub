@@ -725,3 +725,26 @@ TEST_CASE("AC-E7.4 depth of the exponential modulation in every style")
             CHECK(semitones(destination, style, 0.5, true, 1) == Approx(j8 ? -36 : -12).margin(0.1));
         }
 }
+
+TEST_CASE("AC-E7.5 deep modulation of the pitch is free of loud aliasing")
+{
+    const int oversampling = GENERATE(2, 4);
+    const std::string source = GENERATE("saw", "pulse"), carrier = GENERATE("saw", "sine");
+    CAPTURE(oversampling, source, carrier);
+    // Three octaves up and down. The mean of the frequency over a cycle of the source, relative to the pitch
+    const double mean = source == "saw" ? (8 - 0.125) / (6 * std::numbers::ln2) : 0.5 * (8 + 0.125);
+    // Tuned to a multiple of the source, all partials are multiples of its frequency.
+    const double semitones = 12 * std::log2(std::round(mean) / mean);
+    Rig r(48000, oversampling);
+    r.set("a.osc1.style", static_cast<double>(Style::J8)).set("a.osc1.saw", 0).set("a.osc2.saw", 0);
+    r.set("a.osc1." + carrier, 1).set("a.osc2." + source, 1).set("a.osc2.pw", 0);
+    r.set("a.osc1.semi", std::round(semitones)).set("a.osc1.fine", 100 * (semitones - std::round(semitones)));
+    r.set("a.xmod.toOsc1", 1).pos("a.xmod.oscAmt", 0.5).start();
+    r.on(60);
+    auto& t = r.tap();
+    r.run(1.6);
+    double where = 0;
+    const double level = aliasLevel(decimate(t.osc[0], oversampling), noteHz(60), r.fs, 20000, 4800, &where);
+    CAPTURE(where);
+    CHECK(level < (oversampling == 2 ? -65 : -80));
+}
