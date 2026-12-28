@@ -222,7 +222,10 @@ TEST_CASE("AC-E11.1 times of every envelope style")
     CHECK(envAttackTime(1, 0.5) == Approx(0.001 + 0.25 * 2.999));
     CHECK(envDecayTime(1, 1) == Approx(12));
     CHECK(envAttackTime(2, 0.5) == Approx(0.001 * std::pow(30000, std::pow(0.5, 0.73))));
-    CHECK(envDecayTime(3, 1) == Approx(15));
+    CHECK(envAttackTime(3, 0) == Approx(0.0017));
+    CHECK(envAttackTime(3, 1) == Approx(25));
+    CHECK(envDecayTime(3, 0) == Approx(0.006));
+    CHECK(envDecayTime(3, 1) == Approx(85));
     CHECK(envAttackTime(4, 1) == Approx(16));
     CHECK(envDecayTime(4, 1) == Approx(90));
     CHECK(envAttackTime(5, 1) == Approx(1));
@@ -389,15 +392,23 @@ TEST_CASE("AC-E11.6 a style change keeps the level and uses the new times")
     CHECK(t == Approx(tau).margin(0.02 * tau + r.dt()));
 }
 
-TEST_CASE("AC-E11.7 the longest times of M12 and the limit of modulated times")
+TEST_CASE("AC-E11.7 the longest times of M12 and OB and the limit of modulated times")
 {
+    // Position 1 of the attack and the release, measured on the voice and on the sound
+    struct Longest
     {
-        // Position 1 of the attack and the release, measured on the voice and on the sound
+        Style style;
+        double attack, release;
+    };
+    for (const auto& row : { Longest { Style::M12, 16, 90 }, Longest { Style::OB, 25, 85 } })
+    {
+        CAPTURE(styleLabels()[static_cast<size_t>(row.style)]);
+        const double tau = row.release / 5;
         Rig r;
-        r.set("a.env2.style", static_cast<double>(Style::M12)).pos("a.env2.attack", 1).pos("a.env2.release", 1);
+        r.set("a.env2.style", static_cast<double>(row.style)).pos("a.env2.attack", 1).pos("a.env2.release", 1);
         r.set("a.flt.envAmt", 0).start();
         r.on(60);
-        CHECK(secondsUntil(r, 20, [&] { return r.voice().env[1].segment == Segment::Decay; }) == Approx(16).epsilon(0.02));
+        CHECK(secondsUntil(r, 40, [&] { return r.voice().env[1].segment == Segment::Decay; }) == Approx(row.attack).epsilon(0.02));
         const auto loudness = [&]
         {
             r.clearAudio();
@@ -406,17 +417,30 @@ TEST_CASE("AC-E11.7 the longest times of M12 and the limit of modulated times")
         };
         const double full = loudness();
         r.off(60);
-        r.run(18 - 0.25);
+        r.run(tau - 0.25);
         CHECK(loudness() / full == Approx(std::exp(-1.0)).epsilon(0.02));
-        r.run(72 - 0.5);
-        CHECK(loudness() / full == Approx(std::exp(-5.0)).epsilon(0.02)); // 90 s: -43 dB
+        r.run(4 * tau - 0.5);
+        CHECK(loudness() / full == Approx(std::exp(-5.0)).epsilon(0.02)); // -43 dB
         r.clearAudio();
         const double rest = secondsUntil(r, 60, [&] { return !r.voice().active; });
-        CHECK(90.25 + rest == Approx(18 * std::log(2000.0)).epsilon(0.02));
+        CHECK(row.release + 0.25 + rest == Approx(tau * std::log(2000.0)).epsilon(0.02));
         r.run(0.01);
         r.clearAudio();
         r.run(0.1);
         CHECK(peak(r.left) == 0);
+    }
+
+    // Position 0 of OB, at the resolution of the control step
+    {
+        Rig r;
+        r.set("a.env2.style", static_cast<double>(Style::OB)).pos("a.env2.attack", 0).pos("a.env2.release", 0).start();
+        r.on(60);
+        const auto& e = r.voice().env[1];
+        CHECK(secondsUntil(r, 1, [&] { return e.segment == Segment::Decay; }) == Approx(0.0017).margin(r.dt()));
+        r.run(0.1);
+        r.off(60);
+        const double from = e.level;
+        CHECK(secondsUntil(r, 1, [&] { return e.level <= from * std::exp(-1.0); }) == Approx(0.0012).margin(r.dt()));
     }
 
     // The matrix asks for 16 times the longest time.
@@ -425,7 +449,8 @@ TEST_CASE("AC-E11.7 the longest times of M12 and the limit of modulated times")
         Style style;
         double attack, release;
     };
-    for (const auto& row : { Row { Style::M12, 60, 180 }, Row { Style::J8, 60, 60 }, Row { Style::P5, 60, 60 } })
+    for (const auto& row : { Row { Style::M12, 60, 180 }, Row { Style::OB, 60, 170 }, Row { Style::J8, 60, 60 },
+                             Row { Style::P5, 60, 60 } })
     {
         CAPTURE(styleLabels()[static_cast<size_t>(row.style)]);
         for (const bool attack : { true, false })
