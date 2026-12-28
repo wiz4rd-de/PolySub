@@ -223,7 +223,8 @@ TEST_CASE("AC-E11.1 times of every envelope style")
     CHECK(envDecayTime(1, 1) == Approx(12));
     CHECK(envAttackTime(2, 0.5) == Approx(0.001 * std::pow(30000, std::pow(0.5, 0.73))));
     CHECK(envDecayTime(3, 1) == Approx(15));
-    CHECK(envAttackTime(4, 1) == Approx(20));
+    CHECK(envAttackTime(4, 1) == Approx(16));
+    CHECK(envDecayTime(4, 1) == Approx(90));
     CHECK(envAttackTime(5, 1) == Approx(1));
     CHECK(envDecayTime(5, 0) == Approx(0.01));
     CHECK(envDecayTime(6, 1) == Approx(20));
@@ -388,6 +389,68 @@ TEST_CASE("AC-E11.6 a style change keeps the level and uses the new times")
     CHECK(t == Approx(tau).margin(0.02 * tau + r.dt()));
 }
 
+TEST_CASE("AC-E11.7 the longest times of M12 and the limit of modulated times")
+{
+    {
+        // Position 1 of the attack and the release, measured on the voice and on the sound
+        Rig r;
+        r.set("a.env2.style", static_cast<double>(Style::M12)).pos("a.env2.attack", 1).pos("a.env2.release", 1);
+        r.set("a.flt.envAmt", 0).start();
+        r.on(60);
+        CHECK(secondsUntil(r, 20, [&] { return r.voice().env[1].segment == Segment::Decay; }) == Approx(16).epsilon(0.02));
+        const auto loudness = [&]
+        {
+            r.clearAudio();
+            r.run(0.5);
+            return rms(r.left);
+        };
+        const double full = loudness();
+        r.off(60);
+        r.run(18 - 0.25);
+        CHECK(loudness() / full == Approx(std::exp(-1.0)).epsilon(0.02));
+        r.run(72 - 0.5);
+        CHECK(loudness() / full == Approx(std::exp(-5.0)).epsilon(0.02)); // 90 s: -43 dB
+        r.clearAudio();
+        const double rest = secondsUntil(r, 60, [&] { return !r.voice().active; });
+        CHECK(90.25 + rest == Approx(18 * std::log(2000.0)).epsilon(0.02));
+        r.run(0.01);
+        r.clearAudio();
+        r.run(0.1);
+        CHECK(peak(r.left) == 0);
+    }
+
+    // The matrix asks for 16 times the longest time.
+    struct Row
+    {
+        Style style;
+        double attack, release;
+    };
+    for (const auto& row : { Row { Style::M12, 60, 180 }, Row { Style::J8, 60, 60 }, Row { Style::P5, 60, 60 } })
+    {
+        CAPTURE(styleLabels()[static_cast<size_t>(row.style)]);
+        for (const bool attack : { true, false })
+        {
+            Rig r;
+            r.set("a.env1.style", static_cast<double>(row.style)).pos("a.env1.attack", attack ? 1 : 0).pos("a.env1.release", 1);
+            r.set("a.env1.sustain", 1).set("a.mx01.src", SrcVelocity).set("a.mx01.dst", DstEnv1Delay + (attack ? 1 : 3));
+            r.set("a.mx01.amt", 1).pos("a.env2.release", 1).start();
+            r.on(60);
+            const auto& e = r.voice().env[0];
+            if (attack)
+            {
+                const double target = envAttackTarget(static_cast<int>(row.style));
+                r.run(row.attack / 4);
+                CHECK(e.level == Approx(target > 0 ? target * (1 - std::pow((target - 1) / target, 0.25)) : 0.25).epsilon(0.02));
+                continue;
+            }
+            r.run(0.1);
+            r.off(60);
+            r.run(4);
+            CHECK(e.level == Approx(std::exp(-5 * 4 / row.release)).epsilon(0.005));
+        }
+    }
+}
+
 // ================================ LFOs ================================
 
 TEST_CASE("AC-E12.1 rate and delay of every LFO style")
@@ -397,7 +460,7 @@ TEST_CASE("AC-E12.1 rate and delay of every LFO style")
         double low, high, delay;
     };
     static constexpr Range table[numStyles] = { { 0.03362, 30, 4 }, { 0.3, 20, 2 }, { 0.04, 20, 5 },
-                                                { 0.1, 20, 5 },     { 0.05, 40, 5 }, { 0.7, 60, 5 },
+                                                { 0.1, 20, 5 },     { 1.0 / 30, 25, 5 }, { 0.7, 60, 5 },
                                                 { 0.1, 100, 5 },    { 0.033, 50, 8 }, { 0.1, 100, 5 } };
     for (int style = 0; style < numStyles; ++style)
     {

@@ -83,3 +83,9 @@ the simplest behaviour that fits the spec where the spec leaves room.
 52. **Band limit in front of the four-pole filters** (R-E9): most of their aliasing came from the part of the oscillator signal between 20 kHz and half the internal rate, which the saturation mixes down into the hearing range. Removing it first brings more than doubling the internal rate again (typically 28 dB instead of 7 dB for notes 84 and 96), for about one percentage point of load at 32 voices. The two-pole filters of CS, PS and OB alias far less and stay without it.
 53. **Peak of a bright sawtooth** (R-E2): without the part above 20 kHz the corner of the waveform overshoots, so that a single note with an open filter peaks up to 1.4 dB higher than before. RMS and the peaks of the factory presets stay the same. AC-E2.1 therefore checks the RMS as well, and its peak moved from −18.9 to −18.2 dBFS.
 54. **Not covered by the band limit:** the aliasing of a self-oscillating filter comes from its own loop. Below 4 kHz it is at least 64 dB down; higher it can be stronger at 2×.
+
+## Ranges after the manuals
+
+55. **"Until silent" is five time constants** (R-E11): the Xpander manual gives about 90 s until the release reaches zero. The time of a decay or release has always been five time constants here, 43 dB down, so the M12 shows 90 s at the top and has fallen by that much then. The voice stays busy until its contour is below 0.0005, 137 s after a key-up at full level.
+56. **Limit of modulated envelope times** (R-E11): twice the longest time of the style, but at least 60 s, instead of 60 s for all. The matrix can ask for 16 times the time, which would be 24 minutes for the M12. Styles whose ranges end at 30 s or less keep the limit of 60 s, so that no existing sound with one of them changes.
+57. **`M12 Pure` names its LFO rates** (Appendix A.5): it used the default position before, which gives another rate in the new range.

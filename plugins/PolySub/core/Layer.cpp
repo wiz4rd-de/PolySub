@@ -268,6 +268,8 @@ void Layer::refreshDerived()
     for (int n = 0; n < numEnvs; ++n)
     {
         const int style = choice(lp::env(n, lp::EnvStyle));
+        d.envLimit[n][0] = envAttackLimit(style);
+        d.envLimit[n][1] = d.envLimit[n][2] = envDecayLimit(style);
         d.envBase[n][0] = envAttackTime(style, value(lp::env(n, lp::EnvAttack)));
         d.envBase[n][1] = envDecayTime(style, value(lp::env(n, lp::EnvDecay)));
         d.envBase[n][2] = envDecayTime(style, value(lp::env(n, lp::EnvRelease)));
@@ -978,7 +980,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
         const auto time = [&](int which, double macro)
         {
             const double x = common + 4.0 * sumOf(destination + 1 + which) + (n < 2 ? 3.0 * macro : 0.0);
-            return std::clamp(x == 0 ? d.envBase[n][which] : d.envBase[n][which] * fastExp2(x), 0.0005, 60.0);
+            return std::clamp(x == 0 ? d.envBase[n][which] : d.envBase[n][which] * fastExp2(x), 0.0005, d.envLimit[n][which]);
         };
         using Segment = Envelope::Segment;
         EnvTimes times;

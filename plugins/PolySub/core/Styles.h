@@ -107,6 +107,9 @@ inline double highpassQ(double r) { return 0.5 * std::pow(10.0, r); }
 // ---- Envelope (R-E11) -------------------------------------------------------------------------------------
 double envAttackTime(int style, double x);
 double envDecayTime(int style, double x); ///< also the release
+/** Longest attack, and longest decay or release, that modulation and key follow can reach. */
+double envAttackLimit(int style);
+double envDecayLimit(int style);
 double envAttackPosition(int style, double seconds);
 double envDecayPosition(int style, double seconds);
 /** Target of the exponential attack; 0 for the linear attack of M12. */
