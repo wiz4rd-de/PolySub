@@ -265,6 +265,16 @@ TEST_CASE("AC-A2.2 own tempo and free rate")
     REQUIRE(rec.notes.size() >= 4);
     for (size_t i = 1; i < rec.notes.size(); ++i)
         CHECK(std::abs(rec.notes[i].start - rec.notes[i - 1].start - 6000) <= 1);
+
+    // The lowest rate, that of the Polysix: 0.4 steps per second
+    Rig slow;
+    arpeggio(slow, 0.125).pos("p.arp.rate", 0).start();
+    slow.on(60);
+    Recorder steps(slow);
+    steps.run(5.1);
+    REQUIRE(steps.notes.size() == 3);
+    for (size_t i = 1; i < 3; ++i)
+        CHECK(std::abs(steps.notes[i].start - steps.notes[i - 1].start - 120000) <= 1);
 }
 
 TEST_CASE("AC-C2.1 the default CC map and how values are mapped")

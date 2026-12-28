@@ -332,7 +332,7 @@ A layer has 395 parameters: oscillators 57, cross-modulation 11, filters 14, amp
 | `p.arp.range` | Octave range | `INT(1, 4)` | 1 | Play |
 | `p.arp.sync` | Rate follows the tempo | `SW` | on | Play |
 | `p.arp.div` | Note value when synced | `CHOICE` of the division list | 1/16 | Play |
-| `p.arp.rate` | Rate when not synced | `EXP(1, 50)` steps per second | 8 | Play |
+| `p.arp.rate` | Rate when not synced | `EXP(0.4, 50)` steps per second (SM Polysix p. 1: 0.4 to 40 Hz; the upper end is D) | 8 | Play |
 | `p.arp.gate` | Gate length | `LIN(5 %, 100 %)` | 50 % | Play |
 | `p.arp.latch` | Latch | `SW` | off | Play |
 | `p.arp.target` | Layers played by the arpeggiator | `CHOICE(A, B, Both)` | Both | Play |
@@ -636,7 +636,14 @@ fi   = 440 · 2^((st_n − 69)/12)
 f_n  = fi / (1 + v·τh·fi)        clamped to 0.01 Hz … 0.45·fo
 ```
 
-- `base_n = nk` when the oscillator follows the keyboard (Oscillator 1 always; Oscillators 2 and 3 when `kbd` is on), else 60. With `low` on, 84 is subtracted, so an 8′ oscillator that ignores the keyboard runs at 2.04 Hz (OM Jupiter-8: low-frequency range; value from SM).
+- `base_n = nk` when the oscillator follows the keyboard (Oscillator 1 always; Oscillators 2 and 3 when `kbd` is on), else 60. With `low` on, an amount that depends on the style of the oscillator is subtracted. The frequency is that of an 8′ oscillator that ignores the keyboard:
+
+  | Style | Subtracted | Frequency | Source |
+  | --- | --- | --- | --- |
+  | P5 | 90 (7.5 octaves) | 1.45 Hz | SM p. 2-8: the switch adds −7.5 V at 1 V per octave |
+  | MM | 60 (5 octaves) | 8.18 Hz | SM p. 21: C23 (0.033 µF) in parallel with C22 (0.001 µF), "approximately 32 times or about five octaves" |
+  | all others | 84 (7 octaves) | 2.04 Hz | OM Jupiter-8: low-frequency range; value from SM. The other references have no such switch (D) |
+
 - `feet`: 32′ = −24, 16′ = −12, 8′ = 0, 4′ = +12, 2′ = +24.
 - `scale[pc]` is `p.scale{k}` for the pitch class k of the voice's target note, and 0 for an oscillator that does not follow the keyboard (OM Prophet-5: scale mode; OM PS-3300: temperament adjust). `masterTune` is the setting of §4.6.
 - `bend_n` = 0 when `bendSw` is off; otherwise `bend·bend.up` for bend ≥ 0 and `bend·bend.down` for bend < 0, bend = −1…+1 (R-C4).
@@ -884,10 +891,11 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
   | CS | `EXP(0.7, 60)` Hz | `POW(2; 0, 5)` s | OM p.53: sub-oscillator 0.7–60 Hz. Delay D |
   | MM | `EXP(0.1, 100)` Hz | `POW(2; 0, 5)` s | OM: 0.1–100 Hz. Delay D |
   | P6 | `EXP(0.033, 50)` Hz | `POW(2; 0, 8)` s | OM Polysix: modulation generator range and delay up to about 8 s; SM Polysix, MG adjustment: the waveform appears 8 to 12 s after the key |
-  | PS | `EXP(0.1, 100)` Hz | `POW(2; 0, 5)` s | OM PS-3300: MG-1 reaches the audio range, MG-2 0.3–10 Hz. Range and delay D |
+  | PS | `EXP(0.1, 200)` Hz | `POW(2; 0, 5)` s | OM PS-3300, section 1-7: MG-1 runs from 0.1 Hz to 1 kHz (MG-2 0.3–10 Hz); PolySub stops at 200 Hz, the limit of every LFO (the owner's decision). The service notes of the PS-3200 only guarantee 100 Hz or more. Delay D |
 
   `f = f0 · 2^(4·matrix)`, clamped to 0.01…200 Hz. In Layer scope, matrix contributions to the rate and the sampled source of the Sample waveform take voice sources from the voice of the layer that started last (0 before the first note). With `lfo.sync` on, the LFO runs one cycle per note value of `lfo.div` at the current tempo (R-A2), and style and matrix do not affect the rate. A style change while notes sound changes rate and delay time at the next control step; the phase continues.
 - **Waveforms** over the phase φ ∈ [0, 1), output −1…+1 except in the styles of the next table: Triangle `4φ` for φ < 0.25, `2 − 4φ` for φ < 0.75, else `4φ − 4`; Sine `sin(2πφ)`; Saw up `2φ − 1`; Saw down `1 − 2φ`; Square +1 for φ < 0.5, else −1; Random: a new uniform value in −1…+1 at every phase wrap, held; Noise: a new uniform value at every control step; Sample: at every phase wrap the value of `lfo.sampleSrc`, divided by P if that source is an LFO with P > 1 (next table), clamped to −1…+1, held (OM Matrix-12 p.132–138; OM Jupiter-8, OB-Xa, Memorymoog, CS-80 for the single shapes).
+- **Jumps and corners between control steps (D):** the jumps of Saw up, Saw down and Square and the corners of Triangle are spread over the control step on each side of them: there the value is the average of the waveform over these two steps, weighted with a triangle. So they keep their exact time, and fast LFOs alias less (AC-E12.8): at 200 Hz a cycle has only 13.8 to 15.6 control steps. The start of a phase set by Retrigger is not smoothed. Random, Noise and Sample change with the control step.
 - **Waveforms that only push upwards:** in the styles P5, OB and MM Saw up, Saw down and Square start at 0 and rise to P, `wave = P·(1 + s)/2` with s the value above: Saw up `P·φ`, Saw down `P·(1 − φ)`, Square P for φ < 0.5, else 0. Triangle and Sine swing between −1 and +1 as in every style, so a square on the pitch trills between the played note and a higher one. Random, Noise and Sample keep −1…+1 (MM: the sample-and-hold signal is drawn with −2.5 to +2.5 V; OB samples a noise without offset).
 
   | Style | P | Source |
@@ -1339,7 +1347,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E2.2 | Given one oscillator with sawtooth, pulse and triangle at full level, `pw` 0.4, fc = 20 kHz and `flt.reso` 0 in each filter style, then one note peaks below −9 dBFS and a chord of four notes does not reach the limiter |
 | AC-E3.1 | Given notes 21, 60 and 108, each `feet`, `semi` −12/0/+12, `fine` ±100 cents, `layer.transpose` ±24, `layer.detune` ±100 cents, master tune ±100 cents and `p.scale` of the note's pitch class ±100 cents, one at a time, then the measured frequency is within ±0.2 cents of R-E3 |
 | AC-E3.2 | Given `bend.up` 7 and `bend.down` 12, when bend is +1 and −1, then the pitch moves +7 and −12 semitones ± 1 cent; with `osc2.bendSw` off Oscillator 2 does not move |
-| AC-E3.3 | Given `osc2.kbd` off and `osc2.low` on at 8′, then Oscillator 2 runs at 2.04 Hz ± 1 % for every key |
+| AC-E3.3 | Given `osc2.kbd` off and `osc2.low` on at 8′, then Oscillator 2 runs at 1.45 Hz (P5), 8.18 Hz (MM) or 2.04 Hz (other styles) ± 1 % for every key; given Oscillator 2 or 3 with `kbd` on, then the switch lowers it by 7.5, 5 or 7 octaves ± 0.2 cents |
 | AC-E4.1 | Given each waveform alone at 110 Hz in style J8, then harmonics 1–10 have the levels of the ideal waveform within ±0.5 dB (sawtooth 1/n; square 1/n odd; triangle 1/n² odd) and the sine has all other components below −60 dB |
 | AC-E4.2 | Given a sawtooth at note 84, then every alias component below 20 kHz is at least 60 dB below the fundamental at 48 kHz and at least 70 dB below at 96 kHz |
 | AC-E4.3 | Given each oscillator style, when `pw` is 0, 0.5 and 1, then the measured duty cycle is 0.5, (0.5 + pwMax)/2 and pwMax within ±0.005; for MM and P6 at `pw` = 1 the output is below −80 dBFS after 1 s |
@@ -1376,12 +1384,13 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E11.6 | Given a note in its decay, when its envelope's style changes, then the level is continuous and the remaining decay uses the new style's time for the unchanged position |
 | AC-E11.7 | Given style M12 with attack and release at position 1, then the attack takes 16 s within 2 %, the sound has fallen by 43 dB 90 s after the key-up and the voice is free after 137 s. Given style OB, then the attack takes 25 s, the sound has fallen by 43 dB after 85 s and the voice is free after 129 s; at position 0 the attack takes 1.7 ms and the release falls to 1/e in 1.2 ms. Given a matrix slot that asks for 16 times the longest time, then M12 takes 60 s for the attack and 180 s for the release, OB 60 s and 170 s, J8 and P5 take 60 s for both |
 | AC-E12.1 | Given each LFO style and rate positions 0, 0.5 and 1, then the frequency is within 1 % of the table; the delay time at position 1 is the table's value and the gain follows the delay law of the style |
-| AC-E12.2 | Given each waveform, then its shape matches R-E12 (maximum error 0.02 at control-step resolution); Random changes only at wraps; Sample holds the sampled source value; `lag` smooths with τ = 0.1/f within 10 % |
+| AC-E12.2 | Given each waveform, then its shape matches R-E12 (maximum error 0.02 at control-step resolution; within one control step of a jump the value lies between both sides); Random changes only at wraps; Sample holds the sampled source value; `lag` smooths with τ = 0.1/f within 10 % |
 | AC-E12.3 | Given scope Voice and Layer and retrigger Off, Single and Multi, then phases follow R-E12 (two voices started 100 ms apart share the phase in Layer scope and differ in Voice scope with Multi) |
 | AC-E12.4 | Given `lfo.sync` on at 120 BPM and 1/4, then the rate is 2 Hz for every style; with the host transport running and Retrigger Off the phase is 0 at every quarter-note position; with Retrigger Multi it is `lfo.phase` at each note start |
 | AC-E12.5 | Given `vib.wheel` at depth 100 cents, the wheel at 1 and `vib.rise` 1 s, then the vibrato depth rises linearly to ±100 cents in 1 s; with `osc2.lfoSw` off Oscillator 2 has none |
 | AC-E12.6 | Given each LFO style with the delay at maximum and a note whose level follows the LFO, then the sound is steady for 4 s (J8), 2 s (J6), 8 s (P6) and a quarter of the delay time (others) after the key, and its modulation reaches full depth after 8 s, 3 s, 8.15 s and the whole delay time (3 % and 97 % of the depth within 0.1 s) |
 | AC-E12.7 | Given `osc.lfoDepth` at 100 cents on a held note and each LFO style, then the sawtooths and the square move the pitch between the played note and +200 cents (P5, MM) or +100 cents (OB), and between −100 and +100 cents in the other styles; Triangle and Sine do the latter in every style (± 3 cents). With the delay the pitch starts at the played note, with `lfo.amp` 0.5 it reaches half the height, with `lag` it stays between 0 and the highest value, and with Retrigger Multi and start phase 0 Saw up begins at the played note |
+| AC-E12.8 | Given the PS style at the top of its range and rates from 97.3 to 200 Hz at `fs` = 44.1 and 48 kHz, then the frequency is right within 0.1 % and every component of the LFO signal that is no harmonic of the rate lies at least 40 dB (Triangle, Sine) or 30 dB (Saw up, Saw down, Square) below its strongest harmonic; the pitch of a sine that follows the LFO over ±77 cents has no such component above −60 dB |
 | AC-E13.1 | Given a ramp of 1 s, then its value is 0.5 after 0.5 s and 1 from 1 s on; Single does not restart it on a legato note |
 | AC-E13.2 | Given tracking points 0, 1, 0, 1, 0 and a source sweeping its range, then the output is the triangle pattern through those points; for a bipolar source the centre maps to p3; an envelope at level 0.5 maps to p3; a sawtooth of an LFO in the styles P5, OB and MM sweeps all five points, also through the lag; sampled by an LFO with the waveform Sample it covers the upper half of the range, p3 to p5 |
 | AC-E13.3 | Given the lag with a step input and T_L = 1 s, then Linear reaches the target after 1 s on a straight line, Exponential has covered 63 % after 0.33 s, Equal time reaches it after 1 s for a small and a large step |
@@ -1429,7 +1438,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-A1.2 | Given gate 50 % at 1/8 and 120 BPM, then each note lasts 125 ms; at 100 % it ends when the next starts |
 | AC-A1.3 | Given keys held when the arpeggiator is switched on, then they stop sounding directly and the pattern plays them; given the sustain pedal down and the keys released, the pattern goes on and each step still ends after its gate; given latch on, then released keys keep playing; a key pressed after all were released starts a new list; switching the arpeggiator off ends all its notes |
 | AC-A2.1 | Given every entry of the division list at 120 BPM, then the step length is its quarter-note length × 500 ms within 1 sample; with the host transport running, steps start on the host grid |
-| AC-A2.2 | Given no host tempo, then `p.tempo` sets the step length; given `p.arp.sync` off and `p.arp.rate` 8, then steps are 125 ms apart |
+| AC-A2.2 | Given no host tempo, then `p.tempo` sets the step length; given `p.arp.sync` off and `p.arp.rate` 8, then steps are 125 ms apart, and 2.5 s at 0.4, the lowest rate |
 
 ### 13.5 MIDI
 
@@ -1616,7 +1625,7 @@ Signature: one oscillator and the sub-oscillator sound; left/right correlation b
 
 ### A.9 `PS Pure` — category Organ
 
-Styles: PS. `osc1.level` 0.8, `osc2.feet` 4′, `osc2.level` 0.5, `flt.mode` LP2, `flt.cutoff` 1.2 kHz, `flt.reso` 0.4, `flt.keyTrack` 100 %, `flt.lfoDepth` x = 0.15, `env2.attack` x = 0.2, `env2.release` x = 0.35, `voice.count` 16, `voice.assign` Reset, `res.f1` 400 Hz, `res.f2` 1.2 kHz, `res.f3` 2.8 kHz, `res.mix` 0.5, `res.rate` 0.5 Hz, `res.depth` 0.3 octaves (the resonators are switched on by Styles: PS).
+Styles: PS. `osc1.level` 0.8, `osc2.feet` 4′, `osc2.level` 0.5, `flt.mode` LP2, `flt.cutoff` 1.2 kHz, `flt.reso` 0.4, `flt.keyTrack` 100 %, `flt.lfoDepth` x = 0.15, `lfo1.rate` x = 0.6816, `env2.attack` x = 0.2, `env2.release` x = 0.35, `voice.count` 16, `voice.assign` Reset, `res.f1` 400 Hz, `res.f2` 1.2 kHz, `res.f3` 2.8 kHz, `res.mix` 0.5, `res.rate` 0.5 Hz, `res.depth` 0.3 octaves (the resonators are switched on by Styles: PS).
 
 Signature: sixteen voices; notes an octave apart keep their phase relation (AC-E5.2); the resonators are on and no slot effect is on; with `flt.reso` 1 there is no self-oscillation.
 

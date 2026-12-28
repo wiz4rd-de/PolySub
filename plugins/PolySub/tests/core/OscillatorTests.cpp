@@ -108,15 +108,37 @@ TEST_CASE("AC-E3.2 pitch bend follows its two ranges and the switch")
     CHECK(cents(r.measureFrequency(1, 0.5), noteHz(60)) == Approx(0).margin(0.2));
 }
 
-TEST_CASE("AC-E3.3 low range without keyboard runs at 2.04 Hz")
+TEST_CASE("AC-E3.3 the low range lowers an oscillator by the amount of its style")
 {
-    for (const int key : { 24, 60, 96 })
+    for (int style = 0; style < numStyles; ++style)
     {
-        Rig r;
-        r.set("a.osc2.level", 1).set("a.osc2.kbd", 0).set("a.osc2.low", 1).start();
-        r.on(key);
-        r.run(0.05);
-        CHECK(r.measureFrequency(1, 2.0) == Approx(2.04).epsilon(0.01));
+        const auto st = static_cast<Style>(style);
+        const double octaves = st == Style::MM ? 5 : (st == Style::P5 ? 7.5 : 7);
+        const double hz = st == Style::MM ? 8.18 : (st == Style::P5 ? 1.45 : 2.04);
+        CAPTURE(styleLabels()[static_cast<size_t>(style)]);
+        for (const int key : { 24, 60, 96 })
+        {
+            Rig r;
+            r.set("a.osc2.style", style).set("a.osc2.level", 1).set("a.osc2.kbd", 0).set("a.osc2.low", 1).start();
+            r.on(key);
+            r.run(0.05);
+            CHECK(r.measureFrequency(1, 2.0) == Approx(hz).epsilon(0.01));
+        }
+        for (int osc = 1; osc < 3; ++osc)
+        {
+            // The style of the oscillator itself counts, not that of its neighbours.
+            const auto measure = [&](int low)
+            {
+                Rig r;
+                const auto id = "a.osc" + std::to_string(osc + 1) + ".";
+                r.set("a.osc1.style", (style + 1) % numStyles).set(id + "style", style).set(id + "level", 1);
+                r.set(id + "low", low).start();
+                r.on(72);
+                r.run(0.05);
+                return r.measureFrequency(osc, 2.0);
+            };
+            CHECK(cents(measure(0), measure(1)) == Approx(1200 * octaves).margin(0.2));
+        }
     }
 }
 

@@ -43,6 +43,8 @@ struct OscStyleData
     WaveLevels levels {};
 };
 const OscStyleData& oscStyle(int style);
+/** Semitones by which the low-frequency switch lowers an oscillator (R-E3). */
+double lowRangeSemitones(int style);
 
 // ---- Filter (R-E9) ----------------------------------------------------------------------------------------
 enum class FilterCore : std::uint8_t
@@ -140,6 +142,9 @@ double lfoPeak(int style, int wave);
 /** Waveforms of R-E12 that depend on the phase only (Triangle, Sine, Saw up, Saw down, Square): between -1 and +1,
     or between 0 and `peak` if that is above 0. */
 double lfoShape(int wave, double phase, double peak = 0);
+/** The same for an LFO that moves by `step` cycles per control step: its jumps and corners are spread over the control
+    steps around them, so that they keep their exact time and alias less. */
+double lfoShapeSmoothed(int wave, double phase, double step, double peak = 0);
 
 // ---- Effects (R-E18) -----------------------------------------------------------------------------------------
 enum FxTypeId : std::uint8_t

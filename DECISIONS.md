@@ -152,9 +152,17 @@ the simplest behaviour that fits the spec where the spec leaves room.
 88. **Attack target stays 1.3** (R-E11): the data sheet of the AS3310 names 7.0 V behind a peak of 5 V, which would be 1.4 and an attack of 1.4 ms to 21 s. The times of the issue are calculated with 1.3, and changing the target would change the shape of every existing attack with this style.
 89. **Shortest times are longer than in 1.1.0** (R-E11): attack 1.7 instead of 1 ms, decay and release 6 instead of 2 ms. Stored shorter times go to the new shortest one. `OB Pure` (Appendix A.4) had attacks of 1.6 and 1.2 ms and starts at 1.7 ms now; its other times are the same.
 
+## Wider ranges
+
+90. **Jumps of the LFO between control steps** (R-E12): with a rate of 200 Hz a cycle has only 15 control steps, and a jump that waits for the next one makes sawtooth and square audibly uneven. Spreading jumps and corners over the neighbouring steps lowers these errors by 9 to 14 dB in the LFO itself and by 40 dB in the pitch, at every rate and in every style, without a faster control rate. An edge takes at most 0.7 instead of 0.4 ms.
+91. **Low-frequency switch of the styles without one** (R-E3): the 7 octaves of the Jupiter-8 stay for J6, OB, M12, CS, P6 and PS.
+92. **Low-frequency switch of the Memorymoog** (R-E3): 5 octaves, as the service manual says. Its two capacitors give a factor of 34, which would be 5.09 octaves; their tolerance is larger than the difference.
+93. **Frequency knob of the Prophet-5 with the switch on** (R-E3): on the original it then covers twice its range. Left out, because range and semitones already reach further than the knob.
+94. **Fastest arpeggio stays at 50 steps per second** (§4.3): the Polysix ends at 40; stored sounds may use more.
+
 ## Pulse and noise of the OB-Xa
 
-90. **Pulse of the OB style** (R-E5): 0.77 (−2.3 dB) is the divider with 13.7 V from the chip and the load of the mixer resistors, which takes 0.2 dB. The 13.7 V are an estimate from the usual output of the CEM3340 (its supply less one diode drop); with 13.4 V it would be 0.2 dB less.
-91. **Sawtooth and pulse together with the OB style** (R-E5): the original switches between the two. PolySub adds them as in every style, with the pulse at its lower level.
-92. **Noise colour stays a setting of its own** (R-E6): neither the OB style nor All styles switches it to pink, so stored sounds keep their colour and choosing a character does not change a control the player has set. `OB Pure` has no noise, so its recipe stays as it is.
-93. **`Three makers`** (Appendix A) keeps its recipe: its third oscillator is an OB pulse, so the preset is about 1 dB quieter. `OB Pure` has sawtooths only and `Juno into OB` takes just the filter of the OB, so both sound the same as before.
+95. **Pulse of the OB style** (R-E5): 0.77 (−2.3 dB) is the divider with 13.7 V from the chip and the load of the mixer resistors, which takes 0.2 dB. The 13.7 V are an estimate from the usual output of the CEM3340 (its supply less one diode drop); with 13.4 V it would be 0.2 dB less.
+96. **Sawtooth and pulse together with the OB style** (R-E5): the original switches between the two. PolySub adds them as in every style, with the pulse at its lower level.
+97. **Noise colour stays a setting of its own** (R-E6): neither the OB style nor All styles switches it to pink, so stored sounds keep their colour and choosing a character does not change a control the player has set. `OB Pure` has no noise, so its recipe stays as it is.
+98. **`Three makers`** (Appendix A) keeps its recipe: its third oscillator is an OB pulse, so the preset is about 1 dB quieter. `OB Pure` has sawtooths only and `Juno into OB` takes just the filter of the OB, so both sound the same as before.
