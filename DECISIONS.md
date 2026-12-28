@@ -203,3 +203,9 @@ the simplest behaviour that fits the spec where the spec leaves room.
 118. **Sawtooth and pulse together with the OB style** (R-E5): the original switches between the two. PolySub adds them as in every style, with the pulse at its lower level.
 119. **Noise colour stays a setting of its own** (R-E6): neither the OB style nor All styles switches it to pink, so stored sounds keep their colour and choosing a character does not change a control the player has set. `OB Pure` has no noise, so its recipe stays as it is.
 120. **`Three makers`** (Appendix A) keeps its recipe: its third oscillator is an OB pulse, so the preset is about 1 dB quieter. `OB Pure` has sawtooths only and `Juno into OB` takes just the filter of the OB, so both sound the same as before.
+
+## Resonance of the Jupiter-8
+
+121. **k = 3.6 at full resonance** (R-E9): the calibration drawing allows 3.53 to 3.63 (7 to 9 cycles down to a quarter). It shows 9 cycles between the first and the last peak, and the pulse of the calibration is loud enough to shorten the ringing a little (7.9 instead of 8.3 cycles), so the value lies in the upper half.
+122. **The law stays linear and stored resonance positions stay** (R-E9): the same position gives 5 % less k. That is hardly heard at low and middle settings; only the top of the range changes, as intended.
+123. **The limit for the voice variation stays at 3.95** (R-E9): with k = 3.6 the largest deviation would reach 3.97, just below oscillation, and the limit keeps some distance from it. The spread of ±3 % per unit of deviation is the same as in the other styles.

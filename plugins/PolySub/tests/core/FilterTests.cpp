@@ -345,6 +345,57 @@ TEST_CASE("AC-E9.2 three sections never oscillate and stay stable")
     }
 }
 
+TEST_CASE("AC-E9.2 the Jupiter-8 never oscillates at any cutoff and rate")
+{
+    struct Rate
+    {
+        double fs;
+        int os;
+    };
+    for (const auto [fs, os] : { Rate { 44100, 2 }, Rate { 48000, 4 }, Rate { 192000, 2 } })
+        for (const int mode : { ModeLP4, ModeLP2, ModeHP2, ModePhase })
+            for (const double cutoff : { 20.0, 1000.0, 20000.0 })
+            {
+                CAPTURE(fs, os, filterModeLabels()[static_cast<size_t>(mode)], cutoff);
+                Rig r(fs, os);
+                r.set("a.flt.style", static_cast<double>(Style::J8)).set("a.flt.mode", mode).set("a.flt.reso", 1);
+                r.set("a.flt.cutoff", cutoff).set("a.flt.keyTrack", 0).set("a.voice.variation", 100);
+                // on to the ends, 16 Hz and 30 kHz
+                r.set("a.flt.velAmt", cutoff < 100 ? -1 : (cutoff > 10000 ? 1 : 0));
+                r.set("a.osc1.level", 0).set("a.osc2.level", 0).set("a.xmod.toFlt", 1).set("a.xmod.oscAmt", 1).start();
+                r.voice().resonanceDeviation = 3.464;
+                r.on(96);
+                std::uint32_t random = 1;
+                double amplitude = 3;
+                auto& t = r.injectInto(
+                    [&]
+                    {
+                        random = random * 1664525u + 1013904223u;
+                        return amplitude * (static_cast<double>(random) / 2147483648.0 - 1);
+                    });
+                r.run(0.3);
+                CHECK(allFinite(t.filter));
+                CHECK(peak(t.filter) < 50);
+                CHECK(r.voice().resonance < 4);
+
+                amplitude = 0;
+                const auto levelAfter = [&](double seconds)
+                {
+                    r.run(seconds);
+                    r.clearAudio();
+                    r.run(0.25);
+                    return decibels(peak(t.filter));
+                };
+                if (cutoff > 100)
+                    CHECK(levelAfter(0.75) < -65);
+                else
+                {
+                    const double early = levelAfter(0.05);
+                    CHECK(levelAfter(1.0) < early - 2);
+                }
+            }
+}
+
 TEST_CASE("AC-E9.3 every term of the cutoff equation")
 {
     const auto fcWith = [](const std::function<void(Rig&)>& before, const std::function<void(Rig&)>& after, int key = 60)
@@ -695,4 +746,39 @@ TEST_CASE("AC-E9.9 J8 and J6 saturate at their own levels")
     CHECK(gain(Style::J6, 1, 1000) == Approx(-1.5).margin(0.5));
     CHECK(gain(Style::J6, 2, 1000) == Approx(-6.0).margin(0.5));
     CHECK(gain(Style::J6, 1, 125) == Approx(-6.0).margin(0.5));
+}
+
+TEST_CASE("AC-E9.11 the Jupiter-8 rings as long as its calibration asks for")
+{
+    for (const double fs : { 44100.0, 48000.0, 96000.0, 192000.0 })
+        for (const int os : { 2, 4 })
+            for (const double fc : { 200.0, 1000.0, 4000.0 })
+            {
+                Rig r(fs, os);
+                r.set("a.osc1.level", 0).set("a.flt.style", static_cast<double>(Style::J8)).set("a.flt.mode", ModeLP4);
+                r.set("a.flt.reso", 1).set("a.flt.cutoff", fc).set("a.flt.keyTrack", 0).start();
+                r.on(60);
+                r.run(0.05);
+                double left = 0.25 * r.fo() / fc; // samples of the click
+                auto& t = r.injectInto([&] { return left-- > 0 ? 0.05 : 0.0; });
+                r.clearAudio();
+                r.run(30 / fc);
+
+                std::vector<double> peaks { 0 }; // of the half cycles
+                for (size_t i = 1; i < t.filter.size(); ++i)
+                {
+                    if ((t.filter[i] > 0) != (t.filter[i - 1] > 0))
+                        peaks.push_back(0);
+                    peaks.back() = std::max(peaks.back(), static_cast<double>(std::abs(t.filter[i])));
+                }
+                const auto first = std::max_element(peaks.begin(), peaks.end());
+                const auto below = std::find_if(first, peaks.end(), [&](double p) { return p < *first / 4; });
+                CAPTURE(fs, os, fc);
+                REQUIRE(below != peaks.end());
+                const double part = std::log(*(below - 1) / (*first / 4)) / std::log(*(below - 1) / *below);
+                const double cycles = (static_cast<double>(below - 1 - first) + part) / 2;
+                CAPTURE(cycles);
+                CHECK(cycles > 7);
+                CHECK(cycles < 9);
+            }
 }
