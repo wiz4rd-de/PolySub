@@ -487,16 +487,16 @@ public:
     {
         const auto mode = [this] { return choice(lp::voiceMono); };
         heading("Voices", { 16, 12, 200, 22 });
-        multiSwitch(lp::voiceMono, "Voice mode", { 16, 42, 184, 28 });
-        selector(lp::voiceAssign, "Assignment", { 212, 43, 154, 26 }, 64).isEffective = [mode] { return mode() == 0; };
-        selector(lp::voicePriority, "Note priority", { 378, 43, 154, 26 }, 72).isEffective = [mode] { return mode() != 0; };
+        multiSwitch(lp::voiceMono, "Voice mode", { 16, 42, 204, 28 });
+        selector(lp::voiceAssign, "Assignment", { 230, 43, 146, 26 }, 64).isEffective = [mode] { return mode() == 0; };
+        selector(lp::voicePriority, "Note priority", { 386, 43, 146, 26 }, 72).isEffective = [mode] { return mode() == 1 || mode() == 2; };
         wideKnob(lp::voiceCount, "Voices", 16, 86);
         wideKnob(lp::voiceVariation, "Variation", 94, 86);
         wideKnob(lp::voiceUniVoices, "Unison voices", 172, 86).isEffective = [mode] { return mode() == 2; };
-        wideKnob(lp::voiceUniDetune, "Unison detune", 250, 86).isEffective = [mode] { return mode() == 2; };
-        toggle(lp::voiceLegato, "Legato", { 16, 182, 70, 26 }).isEffective = [mode] { return mode() != 0; };
-        toggle(lp::voiceDamp, "Damp old notes", { 92, 182, 112, 26 });
-        toggle(lp::voiceChord, "Chord memory", { 210, 182, 112, 26 });
+        wideKnob(lp::voiceUniDetune, "Unison detune", 250, 86).isEffective = [mode] { return mode() >= 2; };
+        toggle(lp::voiceLegato, "Legato", { 16, 182, 70, 26 }).isEffective = [mode] { return mode() == 1 || mode() == 2; };
+        toggle(lp::voiceDamp, "Damp old notes", { 92, 182, 112, 26 }).isEffective = [mode] { return mode() != 3; };
+        toggle(lp::voiceChord, "Chord memory", { 210, 182, 112, 26 }).isEffective = [mode] { return mode() != 3; };
         caption("Chord", { 348, 94, 60, 20 });
         chord = &keep(std::make_unique<Caption>(ui, juce::String(), Weight::Medium, ui.theme.headingSize, false), { 348, 116, 184, 40 });
         learn = &button("Learn chord", { 348, 182, 110, 26 }, [this] { ui.session.toggleChordLearning(ui.layer()); });

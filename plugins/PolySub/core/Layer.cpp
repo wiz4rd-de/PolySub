@@ -378,12 +378,25 @@ void Layer::noteOn(int key, double velocity, bool fromArp)
     if (!accepts(key))
         return;
 
-    if (const int again = findHeld(key); again >= 0)
+    // A key that the pedal still holds counts as the latest one, except in Shared, where it keeps its turn.
+    const bool shared = monoMode == sharedMode;
+    int again = findHeld(key);
+    if (again >= 0 && !shared)
+    {
         removeHeld(again);
-    const bool detached = numHeld == 0;
+        again = -1;
+    }
+    const bool detached = numHeld == (again >= 0 ? 1 : 0);
+    if (shared && fromArp) // the arpeggiator plays one key at a time, also where a note overlaps the next
+        for (int i = numHeld - 1; i >= 0; --i)
+            if (held[static_cast<size_t>(i)].arp && i != again)
+            {
+                removeHeld(i);
+                again -= i < again ? 1 : 0;
+            }
     if (numHeld == static_cast<int>(held.size()))
         removeHeld(0);
-    held[static_cast<size_t>(numHeld++)] = { key, velocity, true, fromArp };
+    held[static_cast<size_t>(again >= 0 ? again : numHeld++)] = { key, velocity, true, fromArp };
 
     if (detached && on(lp::voiceDamp))
         for (auto& v : voices)
@@ -393,6 +406,11 @@ void Layer::noteOn(int key, double velocity, bool fromArp)
                 v.env[1].forceRelease();
             }
 
+    if (shared)
+    {
+        shareVoices(key, detached);
+        return;
+    }
     if (monoMode != 0)
     {
         const auto& pick = held[static_cast<size_t>(pickKey())];
@@ -428,11 +446,28 @@ void Layer::noteOff(int key, double releaseVelocity, bool fromArp)
 
 void Layer::releaseKey(int key, double releaseVelocity)
 {
-    if (monoMode == 0)
+    if (monoMode == 0 || monoMode == sharedMode)
     {
+        bool released = false;
         for (auto& v : voices)
             if (v.active && v.keyDown && v.key == key)
+            {
                 releaseVoice(v, releaseVelocity);
+                released = true;
+            }
+        if (monoMode == 0 || !released)
+            return;
+        // The voices go to the keys that have waited for one; without such a key they fade.
+        for (int i = 0; i < numHeld; ++i)
+        {
+            const int waiting = held[static_cast<size_t>(i)].key;
+            if (std::none_of(voices.begin(), voices.end(),
+                             [waiting](const Voice& v) { return v.active && v.keyDown && v.key == waiting; }))
+            {
+                shareVoices(-1, false);
+                return;
+            }
+        }
         return;
     }
     if (key != soloKey)
@@ -486,6 +521,63 @@ void Layer::startMono(int key, double velocity, bool detached, bool legatoMove)
         }
         else
             startVoice(i, key, note, velocity, detached, cents, gain);
+    }
+}
+
+/** Shared: all voices for the held keys, first come, first served. A key keeps the voices it has as far as its
+    share allows. `pressed` starts all of its voices, the other keys only those that they gain. */
+void Layer::shareVoices(int pressed, bool detached)
+{
+    const int count = voiceLimit, keys = std::min(numHeld, count);
+    if (keys == 0)
+        return;
+    const auto shareOf = [=](int turn) { return count / keys + (turn < count % keys ? 1 : 0); };
+
+    std::array<int, numVoices> turnOf {}, numOwned {};
+    std::array<bool, numVoices> gained {};
+    turnOf.fill(-1);
+    for (const bool gains : { false, true })
+        for (int turn = 0; turn < keys; ++turn)
+            for (int j = 0; j < count && numOwned[static_cast<size_t>(turn)] < shareOf(turn); ++j)
+            {
+                const auto k = static_cast<size_t>(j);
+                const auto& v = voices[k];
+                const bool has = v.active && v.keyDown && v.key == held[static_cast<size_t>(turn)].key;
+                if (turnOf[k] >= 0 || !(has || gains))
+                    continue;
+                turnOf[k] = turn;
+                gained[k] = gains;
+                ++numOwned[static_cast<size_t>(turn)];
+            }
+
+    // Every voice sounds at the same level however many keys are held, so the sum stays the same.
+    const double gain = 1.0 / std::sqrt(count);
+    bool hasStarted = false;
+    for (int turn = 0; turn < keys; ++turn)
+    {
+        const auto& k = held[static_cast<size_t>(turn)];
+        const int share = shareOf(turn);
+        int place = 0;
+        for (int j = 0; j < count; ++j)
+        {
+            if (turnOf[static_cast<size_t>(j)] != turn)
+                continue;
+            const double cents = share > 1 ? value(lp::voiceUniDetune) * (2.0 * place / (share - 1) - 1.0) : 0.0;
+            ++place;
+            if (gained[static_cast<size_t>(j)] || k.key == pressed)
+            {
+                if (!hasStarted)
+                    layerNoteStart(detached);
+                hasStarted = true;
+                startVoice(j, k.key, k.key, k.velocity, detached, cents, gain);
+            }
+            else
+            {
+                auto& v = voices[static_cast<size_t>(j)];
+                v.unisonCents = cents;
+                v.unisonGain = gain;
+            }
+        }
     }
 }
 
@@ -547,7 +639,8 @@ void Layer::layerNoteStart(bool detached)
 
 double Layer::uniformPhase(Voice& v, int o, double random)
 {
-    if (static_cast<Style>(choice(lp::osc(o, lp::OscStyle))) != Style::PS)
+    // In Shared the divider starts like the others: all voices of a key in phase would be up to 12 dB too loud.
+    if (static_cast<Style>(choice(lp::osc(o, lp::OscStyle))) != Style::PS || monoMode == sharedMode)
         return random;
     // Divider: the phase of the master oscillator of this pitch class, divided down (R-E5).
     const int note = static_cast<int>(std::lround((derived.follows[o] ? v.note : 60) + derived.semitones[o]

@@ -399,6 +399,19 @@ TEST_CASE("AC-P1.2 presets of format version 1 keep their times and rates")
     CHECK(valueOf(p, "p.arp.rate") == Approx(3));
 }
 
+TEST_CASE("AC-P1.2 a preset of 1.1.0 keeps its voice mode")
+{
+    const char* names[] = { "Poly", "Solo", "Unison" };
+    for (int mode = 0; mode < 3; ++mode)
+    {
+        Patch p;
+        const auto text = R"({"format": "polysub-patch", "version": 1, "params": {"a.voice.mono": ")" + std::string(names[mode])
+                          + "\"}}";
+        REQUIRE(readPreset(text, p) == PresetResult::Loaded);
+        CHECK(valueOf(p, "a.voice.mono") == mode);
+    }
+}
+
 TEST_CASE("AC-F13.1 a written preset gives every position within 1e-6")
 {
     Random random;

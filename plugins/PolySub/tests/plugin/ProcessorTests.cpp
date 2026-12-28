@@ -152,6 +152,22 @@ TEST_CASE("AC-P1.1 a state of 1.1.0 gets the defaults of later parameters")
     CHECK(i.value("b.fx2.j6Motion") == 0);
 }
 
+TEST_CASE("AC-P1.2 a state of 1.1.0 keeps its voice mode")
+{
+    Folders folders;
+    for (int mode = 0; mode < 3; ++mode)
+    {
+        Instance i;
+        i.set("b.voice.mono", 3);
+        loadState(*i.processor, stateFromXml(R"(<PolySub stateVersion="1"><PARAM id="a.voice.mono" value=")"
+                                             + juce::String(mode) + R"(.0"/></PolySub>)"));
+        CHECK(i.value("a.voice.mono") == mode);
+        CHECK(i.value("b.voice.mono") == 0);
+        loadState(*i.processor, saveState(*i.processor));
+        CHECK(i.value("a.voice.mono") == mode);
+    }
+}
+
 TEST_CASE("AC-P1.2 a state of version 1 keeps its times, rates and speeds")
 {
     Folders folders;
