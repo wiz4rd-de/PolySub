@@ -255,7 +255,10 @@ TEST_CASE("R-U4 value texts and typed values")
     CHECK(text("p.split", 60 / 127.0) == "C4");
     CHECK(text("a.fx1.speed", 0.5) == "50.0 %");
     choose("a.fx1.type", FxCsChorus);
-    CHECK(text("a.fx1.speed", 0.5) == "0.67 Hz");
+    CHECK(text("a.fx1.speed", 0.5) == "0.45 Hz");
+    choose("a.fx1.type", FxCsTremolo);
+    CHECK(text("a.fx1.speed", 1) == "17.9 Hz");
+    choose("a.fx1.type", FxCsChorus);
     CHECK(text("a.osc1.feet", 0.5) == "8\xe2\x80\xb2");
     CHECK(text("a.lfo1.delay", 0) == "0.00 ms");
     CHECK(text("a.lfo1.delay", 1) == "4.00 s silent");
@@ -442,6 +445,17 @@ TEST_CASE("AC-P1.2 presets of format version 1 keep their times and rates")
     r.on(81);
     r.run(1.6);
     CHECK(std::abs(std::abs(strongest(r.left, r.fs, 9600, 65536) - 880) - 38.73) < 0.05);
+
+    // R-P1a: another circuit stands behind the speed of the CS effects, so its position stays.
+    for (const char* type : { "CS Chorus", "CS Tremolo" })
+    {
+        Patch kept;
+        REQUIRE(readPreset("{\"format\": \"polysub-patch\", \"version\": 1, \"params\": {\"a.fx1.speed\": 0.8, \"a.fx1.type\": \""
+                               + std::string(type) + "\"}}",
+                           kept)
+                == PresetResult::Loaded);
+        CHECK(kept.sound.positions[static_cast<size_t>(findParam("a.fx1.speed"))] == 0.8);
+    }
 }
 
 TEST_CASE("AC-P1.2 a preset of 1.1.0 keeps its voice mode")

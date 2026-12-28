@@ -1042,8 +1042,8 @@ TEST_CASE("AC-E18.2 resonators")
 
 TEST_CASE("AC-E18.3 rates and delays of the slot effects")
 {
-    for (const auto& [type, rates] : { std::pair { static_cast<int>(FxCsChorus), std::array { 0.15, 0.6708, 3.0 } },
-                                       std::pair { static_cast<int>(FxCsTremolo), std::array { 0.75, 4.743, 30.0 } },
+    for (const auto& [type, rates] : { std::pair { static_cast<int>(FxCsChorus), std::array { 0.1, 0.4472, 2.0 } },
+                                       std::pair { static_cast<int>(FxCsTremolo), std::array { 0.75, 3.660, 1 / 0.056 } },
                                        std::pair { static_cast<int>(FxP6Ensemble), std::array { 0.028, 0.1833, 1.2 } } })
         for (size_t i = 0; i < 3; ++i)
         {
@@ -1069,8 +1069,8 @@ TEST_CASE("AC-E18.3 rates and delays of the slot effects")
                                          { std::sqrt(0.2 * 8), 2.9, 4.7 },
                                          { 1.0, 0.2, 1.8 },
                                          { 0.1833, 5 - 1.5 - fast, 5 + 1.5 + fast },
-                                         { std::sqrt(0.15 * 3), 2, 6 },
-                                         { std::sqrt(0.75 * 30), 1.5, 2.5 } };
+                                         { std::sqrt(0.1 * 2), 2.5 * 0.9, 2.5 * 1.1 },
+                                         { std::sqrt(0.75 / 0.056), 2.5 * (1 - 0.54 / 7), 2.5 * (1 + 0.54 / 7) } };
     for (int type = 1; type < numFxTypes; ++type)
         for (int slot = 0; slot < 2; ++slot)
         {
@@ -1079,7 +1079,7 @@ TEST_CASE("AC-E18.3 rates and delays of the slot effects")
             c.p.fxSpeed[slot] = c.p.fxDepth[slot] = 0.5;
             c.p.fxMix[slot] = 1;
             double low = 1e9, high = 0;
-            c.run(std::max(1.0, 2.2 / table[type].rate) * (type == FxP6Ensemble ? 3 : 1), c.sine(300),
+            c.run(std::max(1.0, 2.2 / table[type].rate) * (type == FxP6Ensemble ? 3 : (type >= FxCsChorus ? 10 : 1)), c.sine(300),
                   [&]
                   {
                       const auto& s = c.effects.slots[slot];
@@ -1562,6 +1562,239 @@ TEST_CASE("AC-E18.12 P6 Chorus and P6 Phase: delay, mix and no feedback")
                 // The window spreads a sine over bins with 1.5 times its power.
                 CHECK(10 * std::log10(outside / 1.5 / 0.25) < -30);
             }
+}
+
+TEST_CASE("AC-E18.15 CS Chorus and CS Tremolo: two taps, two LFOs and the crossfade between them")
+{
+    const auto effect = [](int type, double speed, double depth, double rate = 48000)
+    {
+        Chain c(rate);
+        c.p.fxType[0] = type;
+        c.p.fxSpeed[0] = speed;
+        c.p.fxDepth[0] = depth;
+        c.p.fxMix[0] = 1;
+        return c;
+    };
+    const auto level = [](int type) { return type == FxCsChorus ? 0.8 : 0.37; };
+    constexpr double second = 0.58 / 0.65, ratio = 0.5 / 0.056;
+    // One soft click of 0.5 ms every 20 ms from the second one on; the first period lets the effect fade in.
+    constexpr size_t period = 960;
+    const auto clicks = []
+    {
+        return [i = size_t { 0 }]() mutable
+        {
+            const size_t at = i++;
+            return at >= period && at % period < 24
+                       ? 0.5 - 0.5 * std::cos(2 * std::numbers::pi * static_cast<double>(at % period) / 24)
+                       : 0.0;
+        };
+    };
+
+    for (const auto& [type, swing, fast] : { std::tuple { static_cast<int>(FxCsChorus), 0.7, 2.0 },
+                                             std::tuple { static_cast<int>(FxCsTremolo), 0.54, 1 / 0.056 } })
+    {
+        CAPTURE(type);
+        // One tap alone: at depth 0 the second one follows the first one after exactly 120 samples.
+        auto still = effect(type, 1, 0);
+        still.run(0.1, clicks());
+        CHECK(still.left == still.right);
+        CHECK(still.left[2 * period + 12] == Approx(level(type)).epsilon(1e-4));
+        std::vector<double> tap(period - 120);
+        for (size_t i = 0; i < tap.size(); ++i)
+            tap[i] = still.left[2 * period + 120 + i] - (i < 120 ? 0 : second * tap[i - 120]);
+        for (size_t i = 480; i < tap.size(); ++i)
+            CHECK(std::abs(tap[i]) < 0.01 * level(type));
+        const auto tapAt = [&](double at)
+        {
+            if (at < 1 || at + 3 > static_cast<double>(tap.size()))
+                return 0.0;
+            const auto n = static_cast<size_t>(at);
+            const double t = at - static_cast<double>(n), a = tap[n - 1], b = tap[n], c = tap[n + 1], d = tap[n + 2];
+            return b + t * (0.5 * (c - a) + t * (a - 2.5 * b + 2 * c - 0.5 * d + t * (0.5 * (d - a) + 1.5 * (b - c))));
+        };
+
+        // The delay of every click and the gains of both taps on both sides that explain the output best.
+        auto c = effect(type, 1, 1);
+        c.run(30, clicks());
+        std::vector<double> delays, gains[4]; // left 1 and 2, right 1 and 2
+        double rest = 0, all = 0, apart = 0;
+        for (size_t start = 2 * period; start + period <= c.in.size(); start += period)
+        {
+            double best = 1e9, found[7] {};
+            const auto attempt = [&](double delay, double later)
+            {
+                double aa = 0, ab = 0, bb = 0, xx = 0, a[2] {}, b[2] {};
+                for (size_t i = 60; i < 480; ++i)
+                {
+                    const auto at = static_cast<double>(i);
+                    const double one = tapAt(at - delay), two = second * tapAt(at - later);
+                    const double x[2] = { c.left[start + i], c.right[start + i] };
+                    aa += one * one;
+                    ab += one * two;
+                    bb += two * two;
+                    for (int side = 0; side < 2; ++side)
+                    {
+                        a[side] += one * x[side];
+                        b[side] += two * x[side];
+                        xx += x[side] * x[side];
+                    }
+                }
+                double g[4], error = xx;
+                for (int side = 0; side < 2; ++side)
+                {
+                    const double det = aa * bb - ab * ab;
+                    g[2 * side] = (a[side] * bb - b[side] * ab) / det;
+                    g[2 * side + 1] = (b[side] * aa - a[side] * ab) / det;
+                    error -= g[2 * side] * a[side] + g[2 * side + 1] * b[side];
+                }
+                if (error < best)
+                {
+                    best = error;
+                    std::copy(std::begin(g), std::end(g), found);
+                    found[4] = delay;
+                    found[5] = later;
+                    found[6] = xx;
+                }
+            };
+            for (double delay = 90; delay < 150; delay += 3)
+                attempt(delay, 2 * delay);
+            for (const double step : { 1.0, 1.0, 0.3, 0.1 })
+                for (const bool first : { true, false })
+                    for (const auto [one, two] = std::pair { found[4], found[5] }; const int k : { -3, -2, -1, 1, 2, 3 })
+                        attempt(one + (first ? k * step : 0), two + (first ? 0 : k * step));
+            apart = std::max(apart, std::abs(found[5] - 2 * found[4]) / 48);
+            for (size_t k = 0; k < 4; ++k)
+                gains[k].push_back(found[k]);
+            delays.push_back(found[4] / 48);
+            rest += best;
+            all += found[6];
+        }
+        CHECK(rest / all < 0.01); // nothing but two taps
+        // The second one is twice as late as the first, apart from what the delay moves between the two.
+        CHECK(apart < 0.03 + 0.003 * 2 * std::numbers::pi * fast * (1 + 1 / ratio) * 5 * swing / 7);
+
+        // Rate and amplitude of the strongest swing in a series of 50 values per second.
+        const auto strongest = [](const std::vector<double>& x, double from, double to)
+        {
+            const double n = static_cast<double>(x.size()), mean = std::accumulate(x.begin(), x.end(), 0.0) / n;
+            double best = 0, at = 0;
+            for (double f = from; f < to; f += 0.001)
+            {
+                std::complex<double> sum;
+                for (size_t i = 0; i < x.size(); ++i)
+                    sum += (x[i] - mean) * (1 - std::cos(2 * std::numbers::pi * static_cast<double>(i) / n))
+                           * std::polar(2 / n, -2 * std::numbers::pi * f * static_cast<double>(i) * 0.02);
+                if (std::abs(sum) > best)
+                {
+                    best = std::abs(sum);
+                    at = f;
+                }
+            }
+            return std::pair { at, best };
+        };
+        const double slow = fast / ratio;
+        const auto isSwing = [&](const std::vector<double>& x, double f, double amount)
+        {
+            const auto [at, size] = strongest(x, 0.9 * f, 1.1 * f);
+            CHECK(at == Approx(f).epsilon(0.01));
+            CHECK(size == Approx(amount).epsilon(0.03));
+        };
+        isSwing(gains[0], fast, swing); // tap 1 left: 1 + A
+        isSwing(gains[1], slow, swing); // tap 2 left: 1 + B
+        isSwing(gains[2], slow, swing); // tap 1 right: 1 - B
+        isSwing(gains[3], fast, swing); // tap 2 right: 1 - A
+        isSwing(delays, fast, 2.5 * swing / 7);
+        isSwing(delays, slow, 2.5 * swing / 7);
+        for (const auto& g : gains)
+            CHECK(std::accumulate(g.begin(), g.end(), 0.0) / static_cast<double>(g.size()) == Approx(1).epsilon(0.03));
+        // They cross: what one side gains, the other one loses. Tap 2 arrives later, by about 2.5 ms.
+        double fastSum = 0, slowSum = 0;
+        for (size_t i = 0; i < delays.size(); ++i)
+        {
+            fastSum += std::pow(gains[0][i] + gains[3][i] - 2, 2);
+            slowSum += std::pow(gains[1][i] + gains[2][i] - 2, 2);
+        }
+        CHECK(std::sqrt(fastSum / static_cast<double>(delays.size())) < 0.03 + 0.003 * 2 * std::numbers::pi * fast * swing);
+        CHECK(std::sqrt(slowSum / static_cast<double>(delays.size())) < 0.08);
+
+        // Filters of a tap: the parts of the boards OE1 and OE2.
+        const auto original = [](double f)
+        {
+            using Complex = std::complex<double>;
+            const auto s = [f](double ohms, double farads) { return Complex(0, 2 * std::numbers::pi * f * ohms * farads); };
+            const Complex low = 1.0 + s(20e3, 680e-12) + s(10e3, 1.8e-9) * s(10e3, 680e-12);
+            const double in = 1 / (1 / 10e3 + 1 / (68e3 + 1 / (1 / 10e3 + 1 / 100e3))), out = 1 / (1 / 27e3 + 1 / 100e3);
+            const Complex high1 = s(10e3, 0.1e-6), high2 = s(in, 0.01e-6);
+            return std::abs(high1 / (1.0 + high1) * high2 / (1.0 + high2) / (1.0 + s(out, 0.015e-6)) / low / low);
+        };
+        for (const double rate : { 44100.0, 48000.0, 96000.0, 192000.0 })
+        {
+            auto r = effect(type, 0.5, 0, rate);
+            const auto at = static_cast<size_t>(0.1 * rate);
+            r.run(0.2, [i = size_t { 0 }, at]() mutable { return i++ == at; });
+            for (const double f : { 50.0, 100.0, 160.0, 400.0, 800.0, 1200.0, 2000.0, 4000.0, 8000.0, 10000.0 })
+            {
+                std::complex<double> sum = -level(type); // without the dry signal
+                for (size_t i = at; i < r.left.size(); ++i)
+                    sum += static_cast<double>(r.left[i])
+                           * std::polar(1.0, -2 * std::numbers::pi * f * static_cast<double>(i - at) / rate);
+                const auto comb = 1.0 + second * std::polar(1.0, -2 * std::numbers::pi * f * 0.0025);
+                CAPTURE(rate, f);
+                CHECK(decibels(std::abs(sum / comb) / level(type) / 1.4)
+                      == Approx(decibels(original(f) / original(1000))).margin(1.5));
+            }
+        }
+
+        // Loudness as in version 1.1.0.
+        auto loud = effect(type, 0.5, 0.5);
+        std::vector<std::function<double()>> sines;
+        for (int i = 0; i < 12; ++i)
+            sines.push_back(loud.sine(200 * std::pow(2, i / 6.0) + i, 0.05));
+        loud.run(22, [&] { return std::accumulate(sines.begin(), sines.end(), 0.0, [](double x, auto& f) { return x + f(); }); });
+        for (const auto& side : { loud.left, loud.right })
+            CHECK(decibels(rms(side) / rms(loud.in)) == Approx(type == FxCsChorus ? 2.4 : -4.7).margin(1));
+
+        // The chain falls asleep only when the click has gone through both slots.
+        for (int moment = 1; moment <= 6; ++moment)
+        {
+            std::vector<float> ends[2];
+            for (const bool awake : { false, true })
+            {
+                auto two = effect(type, 0.5, 1);
+                two.p.fxType[1] = type;
+                two.p.fxSpeed[1] = 0.5;
+                two.p.fxDepth[1] = two.p.fxMix[1] = 1;
+                two.run(moment * 0.7, [] { return 1e-9; });
+                const auto start = static_cast<std::ptrdiff_t>(two.in.size());
+                two.run(16 / two.fs, [i = 0]() mutable { return i++ == 15 ? 1.0 : 0.0; });
+                two.run(0.1, [awake] { return awake ? 1e-9 : 0.0; });
+                ends[awake].assign(two.left.begin() + start, two.left.end());
+            }
+            double worst = 0;
+            for (size_t i = 0; i < ends[0].size(); ++i)
+                worst = std::max(worst, static_cast<double>(std::abs(ends[0][i] - ends[1][i])));
+            CAPTURE(moment);
+            CHECK(worst < 1e-5);
+        }
+
+        // Images of the interpolation: all that lies outside the sweep of the tone.
+        for (const double rate : { 44100.0, 48000.0 })
+            for (const double f : { 3000.0, 6000.0, 10000.0, 14000.0, 17000.0 })
+            {
+                auto s = effect(type, 1, 1, rate);
+                s.run(2, s.sine(f));
+                constexpr size_t size = 65536;
+                const auto m = spectrum(s.left, static_cast<size_t>(0.1 * rate), size);
+                const double sweep = 2 * std::numbers::pi * 5e-3 * 2 * swing / 7 * fast * f + 50 + 40 * fast;
+                double outside = 0;
+                for (size_t i = 1; i < m.size(); ++i)
+                    if (std::abs(static_cast<double>(i) * rate / size - f) > sweep)
+                        outside += m[i] * m[i];
+                CAPTURE(rate, f);
+                // The window spreads a sine over bins with 1.5 times its power.
+                CHECK(10 * std::log10(outside / 1.5 / 0.25) < -45);
+            }
+    }
 }
 
 TEST_CASE("AC-E18.10 J6 Chorus I+II moves both channels apart or together")
