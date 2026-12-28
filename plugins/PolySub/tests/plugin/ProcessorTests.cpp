@@ -299,7 +299,6 @@ TEST_CASE("AC-N3.1 company, codes and bundle ID")
     CHECK(code(JucePlugin_PluginCode) == "Psub");
     CHECK(juce::String(JUCE_STRINGIFY(JucePlugin_CFBundleIdentifier)) == "com.marcofunk.PolySub");
     CHECK(juce::String(JucePlugin_Name) == "PolySub");
-    CHECK(juce::String(JucePlugin_VersionString) == "1.0.0");
     CHECK(juce::String(JucePlugin_ManufacturerWebsite) == "https://github.com/wiz4rd-de");
     CHECK(JucePlugin_IsSynth == 1);
     CHECK(JucePlugin_ProducesMidiOutput == 0);
@@ -307,6 +306,8 @@ TEST_CASE("AC-N3.1 company, codes and bundle ID")
     const auto settings = juce::File(POLYSUB_SOURCE_DIR).getChildFile("CMakeLists.txt").loadFileAsString();
     CHECK(settings.contains("set(TEMPLATE_MANUFACTURER_CODE \"Mfnk\")"));
     CHECK(settings.contains("com.marcofunk"));
+    // The project and the plugin have the same version.
+    CHECK(settings.contains("    VERSION " JucePlugin_VersionString));
 }
 
 TEST_CASE("AC-N4.1 the engine library knows nothing of JUCE")

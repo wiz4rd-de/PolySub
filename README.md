@@ -14,10 +14,23 @@ Formats: **VST3** and **Standalone** everywhere, **AU** on macOS, **LV2** on Lin
 | Document | Content |
 | --- | --- |
 | [SPEC.md](SPEC.md) | what PolySub does, the source of truth |
-| [REPORT.md](REPORT.md) | what was built, test results, benchmarks, known gaps |
+| [REPORT.md](REPORT.md) | the build of version 1.0.0: test results, benchmarks, known gaps |
 | [DECISIONS.md](DECISIONS.md) | decisions where the spec leaves room |
 | [docs/PARAMETERS.md](docs/PARAMETERS.md) | all 820 parameters (generated) |
 | [docs/LICENSES.md](docs/LICENSES.md) | licences of everything that is shipped |
+
+## New in 1.1.0
+
+- **Filter section:** one list chooses the filter mode, with full names such as "Low-pass 24 dB/oct". The modes of the
+  original synth stand on top. The high-pass has a block of its own, with 6 and 12 dB for every character. A chosen
+  mode stays when the character changes; CS and PS, which have fewer modes, play the closest one.
+- **No digital clipping:** a limiter at the output turns peaks down before they reach 0 dBFS. It adds 1 ms of latency,
+  which the plugin reports to the host. The mark beside the level meter lights while it works.
+- **Less aliasing** in the four-pole filters (every character except CS and PS; OB except where it plays its two-pole
+  filter), clearest with high notes. A single bright note can peak up to 1.4 dB higher than before and is just as loud.
+- **"PS resonator pad"** is 7 dB quieter, so that it stays below the limiter.
+
+Presets and projects from 1.0.0 load unchanged.
 
 ## Build and test
 
@@ -73,7 +86,8 @@ all three systems by hand: *Actions → Full build → Run workflow*, and pick t
 
 A release:
 
-1. Raise `VERSION` in [plugins/PolySub/CMakeLists.txt](plugins/PolySub/CMakeLists.txt) on the `develop/…` branch.
+1. On the `develop/…` branch, raise `VERSION` in [plugins/PolySub/CMakeLists.txt](plugins/PolySub/CMakeLists.txt) and
+   in [CMakeLists.txt](CMakeLists.txt) (a test compares the two), and bring this file and [SPEC.md](SPEC.md) up to date.
 2. Open a pull request from it to `main`. This runs all tests and builds the packages for Linux, macOS and Windows.
 3. When it is green, merge it with **Squash and merge**, and delete the `develop/…` branch.
 4. Tag the new commit on `main` and push the tag. The tag has to match `VERSION`. This publishes the packages of
@@ -88,7 +102,7 @@ A release:
 The next `develop/…` branch starts from the new `main`. Don't go on with the old one: it has the single commits,
 `main` the squashed one, and the next release pull request would run into conflicts.
 
-The first round still uses a branch called just `develop`; the same rules apply to it. It has to be deleted before the
+The round for 1.1.0 uses a branch called just `develop`; the same rules apply to it. It has to be deleted before the
 first `develop/…` branch is created, since Git cannot have both.
 
 ## Source code
@@ -249,7 +263,7 @@ Jedes Plugin wird mit **einem** Aufruf konfiguriert:
 ```cmake
 add_template_plugin(PolySub
     PRODUCT_NAME "PolySub"        # Name im Host
-    VERSION      1.0.0
+    VERSION      1.1.0
     PLUGIN_CODE  Psub             # 4 Zeichen, genau ein Großbuchstabe, eindeutig
     TYPE         instrument       # instrument | effect | midi_effect
     SOURCES      source/PluginProcessor.cpp source/PluginProcessor.h …)

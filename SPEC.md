@@ -2,7 +2,7 @@
 
 **"The One!"** One software synthesizer that holds the features of nine classic polyphonic analog synthesizers, with freely combinable oscillator, filter and envelope styles.
 
-Status: reviewed, complete and built. PolySub 1.0.0 follows this document. It is kept in step with the plugin: a change is written here first and then built. `DECISIONS.md` lists what was decided while building where this document left room. The filter section was reworked with the owner on 26 December 2026 (decision 16). Every item is either a decision of the owner or marked D.
+Status: reviewed, complete and built. PolySub 1.1.0 follows this document. It is kept in step with the plugin: a change is written here first and then built. `DECISIONS.md` lists what was decided while building where this document left room. Changed since 1.0.0: the filter section (decision 16), the limiter at the output (decision 17) and the aliasing of the four-pole filters (decision 18). Every item is either a decision of the owner or marked D.
 
 **How to read the source tags.** Every number in this spec carries one of these tags, so that nobody takes a design choice for a fact from a manual:
 
@@ -31,7 +31,9 @@ Status: reviewed, complete and built. PolySub 1.0.0 follows this document. It is
 14. The interface follows the clickable mockup that the owner approved on 25 December 2026 (https://claude.ai/artifact/RTR7SrvjqabyWCgJBwAEM8). §5 describes it in words. The mockup was brought up to date with the plugin on 26 December 2026 and shows the reworked filter section.
 15. Dragging in the drawings is part of the first version (R-U10): the points of the envelope drawings, the cutoff, resonance and high-pass points of the filter display, and the points of the tracking generators. The owner asked for it "not necessarily in the first shot" and then approved the mockup that has it; it adds no parameter and no engine work.
 16. The filter section (the owner's decisions of 26 December 2026): one drop-down list is the only control for the mode of the main filter. Its entries have spelled-out names such as "Low-pass 24 dB/oct". The modes of the original synth stand on top, the additional ones below a divider. A change of the character keeps the chosen mode. CS and PS list only what they can play and otherwise play the closest mode. The high-pass is a block of its own with 6 and 12 dB for every character.
-16. CLAP is not built in version 1; the formats are VST3, AU, LV2 (Linux) and Standalone (D: the owner asked for VST3, AU and Standalone; the template adds LV2 by itself and has CLAP switched off).
+17. The output never clips digitally (the owner's decision of 27 December 2026); distortion that comes from the settings of a sound is wanted. A limiter at the output, which adds 1 ms of latency, takes care of it (R-E19, D).
+18. The four-pole filters alias less (the owner's decision of 27 December 2026, after comparing audio examples): a low-pass at 20 kHz stands in front of them (R-E9, D). The aliasing of cross-modulation stays as it is.
+19. CLAP is not built in version 1; the formats are VST3, AU, LV2 (Linux) and Standalone (D: the owner asked for VST3, AU and Standalone; the template adds LV2 by itself and has CLAP switched off).
 
 ## 1. Overview
 
@@ -377,7 +379,7 @@ The host state is the template's versioned parameter tree (`tmpl::saveVersionedS
 
 The editor has a fixed logical size of 1280 × 800 px, drawn at the interface scale of §4.6 times the zoom of the desktop (macOS and Windows: the display scaling; Linux: the scale of GNOME, or `Xft.dpi` ÷ 96, which KDE Plasma and others set). A scale other than 1 that the host reports replaces the zoom of the desktop. A change shows while the editor is open. The editor is not freely resizable. All text is English.
 
-**Basis.** The owner approved the clickable mockup of 25 December 2026 (https://claude.ai/artifact/RTR7SrvjqabyWCgJBwAEM8). It is the reference for the layout, the proportions, the grouping of controls, the wording and the look of the drawings. This section states in words everything the build needs. It was updated on 26 December 2026 to the state of the plugin. Where the mockup and this spec differ, this spec holds. The known differences are: the mockup makes no sound, so its meters stand still; its laws and value texts are simplified; MIDI learn, saving, import and export are only pretended; its Settings and About dialogs are shortened; it opens with an unsaved sample sound ("Three makers" in a mix of characters); and its lists have the look of the browser's own lists.
+**Basis.** The owner approved the clickable mockup of 25 December 2026 (https://claude.ai/artifact/RTR7SrvjqabyWCgJBwAEM8). It is the reference for the layout, the proportions, the grouping of controls, the wording and the look of the drawings. The mockup was updated on 26 December 2026 to the state of the plugin. This section states in words everything the build needs. Where the mockup and this spec differ, this spec holds. The known differences are: the mockup makes no sound, so its meters stand still; its laws and value texts are simplified; MIDI learn, saving, import and export are only pretended; its Settings and About dialogs are shortened; it opens with an unsaved sample sound ("Three makers" in a mix of characters); and its lists have the look of the browser's own lists.
 
 **Wording.** The interface says "character" where this spec says "style": the selectors read "Osc 1 character", "Filter character", "Env 2 character", "LFO 3 character". Rules, parameter IDs and preset files keep the word style.
 
@@ -1184,13 +1186,13 @@ Reference machine: Intel Core i7-4770 (the owner's stated target), one core, `fs
 
 ### 9.3 Plugin identity
 
-Set through the template's variables before the first build and never changed afterwards: company name "Marco Funk", bundle prefix `com.marcofunk`, manufacturer code `Mfnk`, plugin name and target `PolySub`, LV2 URI prefix and company website `https://github.com/wiz4rd-de`, plugin code `Psub`, type instrument, version 1.0.0. The template's placeholder check must pass.
+Set through the template's variables before the first build and never changed afterwards: company name "Marco Funk", bundle prefix `com.marcofunk`, manufacturer code `Mfnk`, plugin name and target `PolySub`, LV2 URI prefix and company website `https://github.com/wiz4rd-de`, plugin code `Psub`, type instrument. The template's placeholder check must pass. The version is the only part that changes: it is raised with every release (README, "Branches and releases") and is the same in the project and the plugin.
 
 `add_template_plugin` of the pinned core switches keyboard focus for the editor off. PolySub overrides this after the call with `set_target_properties(PolySub PROPERTIES JUCE_EDITOR_WANTS_KEYBOARD_FOCUS TRUE)`, as the owner's VSX-8 does: without keyboard focus the search field, the shortcuts and the computer keyboard of §5.2 do not work in every host. The core itself is not changed.
 
 ### 9.4 Binding technical constraints
 
-- **Base:** this repository, which is the AudioPluginsTemplate (JUCE 9, CMake, C++20, AudioPluginsCore 2.0.0, Catch2, pluginval). The plugin is created with `scripts/new-plugin.sh PolySub Psub instrument`; the two example plugins are removed afterwards. The tests that the script copies from ExampleSynth are replaced: PolySub has no auxiliary outputs, starts notes on the control grid (R-E1) instead of on the exact sample, and has its own aliasing limits (AC-E4.2, AC-E7.1) instead of the template's −90 dB. The template's tests for state, bus layouts, odd block sizes and silence without notes are kept in adapted form. No source code is taken from any other project.
+- **Base:** this repository, which is the AudioPluginsTemplate (JUCE 9, CMake, C++20, AudioPluginsCore 2.0.0, Catch2, pluginval). The plugin is created with `scripts/new-plugin.sh PolySub Psub instrument`; the two example plugins are removed afterwards. The tests that the script copies from ExampleSynth are replaced: PolySub has no auxiliary outputs, starts notes on the control grid (R-E1) instead of on the exact sample, and has its own aliasing limits (AC-E4.2, AC-E7.1, AC-E9.8) instead of the template's −90 dB. The template's tests for state, bus layouts, odd block sizes and silence without notes are kept in adapted form. No source code is taken from any other project.
 - **Engine library:** everything of §7.1 to §7.4 except host and file access lives in one static library `polysub_core` that does not include or link JUCE, so that it can later be compiled for other targets (a web version). The plugin target wraps it.
 - **Interface:** native JUCE components. No web view.
 - **One parameter table:** a single table in the code defines ID, name, law, default, discreteness and panel for all 820 parameters. The host parameter layout, the engine, the interface, the preset reader and the generated file `docs/PARAMETERS.md` all come from it.
