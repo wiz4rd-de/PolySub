@@ -247,6 +247,7 @@ void Layer::refreshDerived()
 
         const auto& data = oscStyle(style);
         kernel.dutyMin[o] = static_cast<float>(1.0 - data.pwMax);
+        kernel.levels[o] = data.levels;
         kernel.waves[o] = (on(lp::osc(o, lp::OscSaw)) ? WaveSaw : 0) | (on(lp::osc(o, lp::OscPulse)) ? WavePulse : 0)
                           | (on(lp::osc(o, lp::OscTri)) ? WaveTri : 0) | (on(lp::osc(o, lp::OscSine)) ? WaveSine : 0);
     }
@@ -1225,6 +1226,12 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
     if (!kernel.xmodOn)
         kernel.xmodPitch[0] = kernel.xmodPitch[1] = kernel.xmodWidth[0] = kernel.xmodWidth[1] = kernel.xmodFilter =
             false;
+    const auto& levels = kernel.levels[kernel.xmodSource];
+    const int waves = kernel.waves[kernel.xmodSource];
+    kernel.xmodPlain = kernel.xmodOn
+                       && (((waves & WaveSaw) != 0 && levels.saw != 1.0f) || ((waves & WavePulse) != 0 && levels.pulse != 1.0f)
+                           || ((waves & WaveTri) != 0 && levels.tri != 1.0f)
+                           || ((waves & WaveSine) != 0 && levels.sine != 1.0f));
 
     kernel.subOn = used(ChSub) || computeEverything;
     kernel.noiseOn = !noiseOff && (used(ChNoise) || computeEverything);

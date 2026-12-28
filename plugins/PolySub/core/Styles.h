@@ -5,6 +5,7 @@
 
 #include "Params.h"
 
+#include <algorithm>
 #include <array>
 #include <vector>
 
@@ -26,12 +27,20 @@ struct StyleTexts
 const StyleTexts& styleTexts(int style);
 
 // ---- Oscillator (R-E5) ----------------------------------------------------------------------------------
+/** Level of each waveform on its way to the mixer (R-E4); the sawtooth is the reference. */
+struct WaveLevels
+{
+    float saw = 1, pulse = 1, tri = 1, sine = 1;
+
+    float loudest() const { return std::max({ saw, pulse, tri, sine }); }
+};
 struct OscStyleData
 {
     double spread;   ///< cents, standard deviation
     double drift;    ///< +- cents
     double tauUs;    ///< high-frequency tracking error, microseconds
     double pwMax;
+    WaveLevels levels {};
 };
 const OscStyleData& oscStyle(int style);
 

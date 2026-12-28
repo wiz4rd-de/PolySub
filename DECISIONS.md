@@ -105,3 +105,11 @@ the simplest behaviour that fits the spec where the spec leaves room.
 62. **Output factor stays at 0.25** (R-E2, R-E4): waveforms add up at full level now, so an oscillator with several of them is 3 dB (two), 5 dB (three) or 6 dB (four) louder than in 1.1.0 as long as the filter does not saturate. Lowering the output factor instead would have made every other sound quieter. The limiter takes the peaks of large chords; the table in R-E2 says how much that is.
 63. **Factory presets with sawtooth and pulse** ("J6 Pure", "CS Pure", "Juno into OB") keep their recipes and are 1 to 3 dB louder, as the owner decided for existing presets. With four notes at velocity 127 they stay below the limiter. With more notes it takes up to about 1 dB in the first two and up to about 3 dB in "Juno into OB".
 64. **Drawing of the oscillator** (§5.3) stays divided by the number of waveforms: it shows the shape, and four waveforms at full level would not fit.
+
+## Levels of the waveforms
+
+65. **Matrix-12 levels read again** (R-E5): the resistors give 36 mV for the sawtooth, 19 mV for the pulse and 56 mV for the triangle, not 37, 21 and 57 mV: the 47 kΩ to ground behind the sawtooth's switch and the diode of the pulse had been left out. The voltage of the pulse is an estimate. With both waveforms on, triangle and sawtooth load each other a little (0.3 dB); one fixed level per waveform is close enough.
+66. **The sawtooth is the reference** (R-E5): a sound with sawtooths only is as loud as before in every style. The sine, which the original does not have, keeps the level 1, so existing sounds with it do not change.
+67. **Cross-modulation without the levels** (R-E7): the FM of the original takes the triangle in front of the level resistors, so the full scales and the FM depth of existing sounds stay as they are. The source is computed twice only while its style has a level other than 1 for a waveform that is on.
+68. **Drawing of the oscillator** (§5.3): also divided by the loudest level of the style, so the triangle of the M12 fits, and switching between waveforms shows how loud they are.
+69. **`M12 Pure`** (Appendix A.5) keeps its recipe: the pulse of Oscillator 2 is 5.7 dB lower beside the sawtooth, as in the original, and the preset is about 3 to 4 dB quieter.
