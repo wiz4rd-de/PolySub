@@ -43,6 +43,8 @@ struct OscStyleData
     WaveLevels levels {};
 };
 const OscStyleData& oscStyle(int style);
+/** Semitones by which the low-frequency switch lowers an oscillator (R-E3). */
+double lowRangeSemitones(int style);
 
 // ---- Filter (R-E9) ----------------------------------------------------------------------------------------
 enum class FilterCore : std::uint8_t
@@ -106,13 +108,16 @@ double filterResonance(int style, FilterCore core, double r);
 /** Correction of the self-oscillation pitch of Core A; 1 for the other cores and for three sections. */
 double filterTune(int style, const ResolvedFilter& filter, double k);
 /** Mode weights a0..a4 of Core A, already scaled: the input node and the sections that are in the circuit. */
-const std::array<double, 5>& modeWeights(int mode);
+const std::array<double, 5>& modeWeights(int style, int mode);
 
 /** Small-signal magnitude of the main filter at f (R-E9). */
 double filterMagnitude(int style, int mode, double fc, double r, double f);
 /** Small-signal magnitude of the high-pass at f (R-E8). */
 double highpassMagnitude(bool slope12, double fh, double r, double f);
 inline double highpassQ(double r) { return 0.5 * std::pow(10.0, r); }
+inline constexpr int numJ6HighpassSteps = 4;
+/** Cutoff in Hz of the Juno high-pass on the sum of the voices for hpf.j6Step (R-E18); 0: flat. */
+double j6HighpassCutoff(int step);
 
 // ---- Envelope (R-E11) -------------------------------------------------------------------------------------
 double envAttackTime(int style, double x);
@@ -140,6 +145,9 @@ double lfoPeak(int style, int wave);
 /** Waveforms of R-E12 that depend on the phase only (Triangle, Sine, Saw up, Saw down, Square): between -1 and +1,
     or between 0 and `peak` if that is above 0. */
 double lfoShape(int wave, double phase, double peak = 0);
+/** The same for an LFO that moves by `step` cycles per control step: its jumps and corners are spread over the control
+    steps around them, so that they keep their exact time and alias less. */
+double lfoShapeSmoothed(int wave, double phase, double step, double peak = 0);
 
 // ---- Effects (R-E18) -----------------------------------------------------------------------------------------
 enum FxTypeId : std::uint8_t

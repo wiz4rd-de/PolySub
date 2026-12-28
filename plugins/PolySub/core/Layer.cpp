@@ -240,9 +240,9 @@ void Layer::refreshDerived()
     {
         d.semitones[o] = feetSemitones[choice(lp::osc(o, lp::OscFeet))] + value(lp::osc(o, lp::OscSemi));
         d.follows[o] = o == 0 || on(lp::osc(o, lp::OscKbd));
-        if (o > 0 && on(lp::osc(o, lp::OscLow)))
-            d.semitones[o] -= 84.0;
         const int style = choice(lp::osc(o, lp::OscStyle));
+        if (o > 0 && on(lp::osc(o, lp::OscLow)))
+            d.semitones[o] -= lowRangeSemitones(style);
         d.anyDivider = d.anyDivider || static_cast<Style>(style) == Style::PS;
 
         const auto& data = oscStyle(style);
@@ -1375,7 +1375,7 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
     kernel.vf = static_cast<float>(data.vf);
     kernel.compensation = static_cast<float>(data.c);
     kernel.svfMode = activeFilter.mode;
-    const auto& weights = modeWeights(activeFilter.mode);
+    const auto& weights = modeWeights(activeStyle, activeFilter.mode);
     for (size_t i = 0; i < weights.size(); ++i)
         kernel.weights[i] = static_cast<float>(weights[i]);
     const double tune =
@@ -1479,6 +1479,7 @@ void Layer::render(float* out, const StepClock& clock)
     }
 
     EffectParams p;
+    p.j6HighpassStep = choice(lp::hpfJ6Step);
     const double macro8 = patch(pp::macro(7));
     p.ringOn = on(lp::ringOn);
     p.ringDepth = value(lp::ringDepth);

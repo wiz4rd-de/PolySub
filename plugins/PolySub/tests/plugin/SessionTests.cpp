@@ -136,8 +136,9 @@ TEST_CASE("AC-F4.1 start from one synth")
     const auto& p5 = recipe(2).sound.positions;
     for (int n = 0; n < lp::count; ++n)
     {
-        CHECK(s.position(n) == static_cast<double>(before[static_cast<size_t>(n)]));
-        CHECK(s.position(layerParam(1, n)) == Approx(p5[static_cast<size_t>(n)]).margin(1e-6));
+        const auto a = static_cast<size_t>(layerParam(0, n));
+        CHECK(s.position(layerParam(0, n)) == static_cast<double>(before[a]));
+        CHECK(s.position(layerParam(1, n)) == Approx(p5[a]).margin(1e-6));
     }
     CHECK(i.value("p.keyMode") == 0);
     CHECK(s.texts().name == "Init");
@@ -213,8 +214,8 @@ TEST_CASE("AC-F11.1 copy, swap and init are one step each")
     s.swapLayers();
     for (int n = 0; n < lp::count; ++n)
     {
-        CHECK(s.position(n) == static_cast<double>(before[static_cast<size_t>(layerParam(1, n))]));
-        CHECK(s.position(layerParam(1, n)) == static_cast<double>(before[static_cast<size_t>(n)]));
+        CHECK(s.position(layerParam(0, n)) == static_cast<double>(before[static_cast<size_t>(layerParam(1, n))]));
+        CHECK(s.position(layerParam(1, n)) == static_cast<double>(before[static_cast<size_t>(layerParam(0, n))]));
     }
     CHECK(s.chords()[1] == chords[0]);
     s.undo();
@@ -222,7 +223,7 @@ TEST_CASE("AC-F11.1 copy, swap and init are one step each")
     CHECK(s.chords() == chords);
     s.copyLayer(0);
     for (int n = 0; n < lp::count; ++n)
-        CHECK(s.position(layerParam(1, n)) == s.position(n));
+        CHECK(s.position(layerParam(1, n)) == s.position(layerParam(0, n)));
     CHECK(s.chords()[1] == chords[0]);
     s.undo();
     CHECK(i.positions() == before);

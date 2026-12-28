@@ -26,6 +26,7 @@ double moveFade(double fade, bool on, double seconds, double dt)
     return std::clamp(fade + (on ? dt : -dt) / seconds, 0.0, 1.0);
 }
 constexpr double switchFade = 0.005;
+constexpr double stepFade = 0.02; // Juno high-pass, long enough for loud basses
 constexpr float silence = 1.0e-6f; // -120 dBFS
 
 /** P6 Ensemble: rate of the fast LFO against the slow one. Each is a ring of three inverters, every stage a
@@ -37,6 +38,8 @@ constexpr double ensembleRatio = (10.0e6 * 0.15e-6) / (3.3e6 * 0.022e-6);
 constexpr double ensembleFastDepth = 1.5 * 100.0e3 / 1.2e6;
 /** Level of the three lines without the dry signal, as loud as with it in 1.1.0 (D). */
 constexpr float ensembleGain = 1.14f;
+/** P6 Chorus: level of the delayed signal against the dry one (service manual, fig. 8; KLM-368: R91, R100) */
+constexpr float chorusWet = 0.5f;
 } // namespace
 
 // ---- Low-pass ---------------------------------------------------------------------------------------------
@@ -150,6 +153,64 @@ FilterChain makeChain(const Section (&sections)[FilterChain::most], double sampl
 }
 } // namespace
 
+// ---- Juno high-pass -------------------------------------------------------------------------------------------
+
+void J6Highpass::prepare(double sampleRate)
+{
+    fs = sampleRate;
+    for (int step = 1; step < numJ6HighpassSteps; ++step)
+    {
+        const double g = std::tan(pi * j6HighpassCutoff(step) / fs);
+        gains[step] = static_cast<float>(g / (1.0 + g));
+    }
+    reset();
+}
+
+void J6Highpass::reset()
+{
+    state[0] = state[1] = 0;
+    fade = 0;
+}
+
+void J6Highpass::settle(int step)
+{
+    fade = step > 0 ? 1.0 : 0.0;
+    gain = gains[step];
+}
+
+void J6Highpass::process(float* audio, int n, int step)
+{
+    const double dt = n / fs;
+    // Between two steps the cutoff glides; from and to step 0 the part below it fades out and in.
+    float from = gain;
+    if (step > 0)
+    {
+        const auto most = static_cast<float>((gains[numJ6HighpassSteps - 1] - gains[1]) * dt / stepFade);
+        gain = fade > 0 ? gain + std::clamp(gains[step] - gain, -most, most) : gains[step];
+        from = fade > 0 ? from : gain;
+    }
+    const auto smooth = [](double x) { return static_cast<float>(x * x * (3.0 - 2.0 * x)); };
+    float share = smooth(fade);
+    fade = moveFade(fade, step > 0, stepFade, dt);
+    const float shareStep = (smooth(fade) - share) / static_cast<float>(n);
+    const float gainStep = (gain - from) / static_cast<float>(n);
+
+    for (int i = 0; i < n; ++i)
+    {
+        share += shareStep;
+        from += gainStep;
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            float& x = audio[2 * i + ch];
+            const float move = (x - state[ch]) * from, low = state[ch] + move;
+            state[ch] = low + move;
+            x -= share * low;
+        }
+    }
+    if (fade <= 0)
+        reset();
+}
+
 // ---- Effect slot --------------------------------------------------------------------------------------------
 
 void EffectSlot::prepare(double sampleRate)
@@ -177,7 +238,6 @@ void EffectSlot::reset()
         std::fill(std::begin(states), std::end(states), LowPass {});
     phase = fastPhase = 0;
     fade = 0;
-    feedback = 0;
     primed = false;
     mixRamp = {};
     tremLeft = {};
@@ -251,7 +311,7 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
             break;
         }
         case FxP6Chorus:
-            ms[0] = std::max(1.0, 6.0 + 6.0 * depth * tri);
+            ms[0] = 3.8 + 1.8 * depth * tri;
             taps = 1;
             break;
         case FxP6Phase:
@@ -302,8 +362,7 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
     {
         const float xl = audio[2 * i], xr = audio[2 * i + 1];
         const float mono = 0.5f * (xl + xr);
-        const float input = ownChannel ? xl : (active == FxP6Phase ? mono + 0.3f * feedback : mono);
-        lines[0][static_cast<size_t>(writeAt)] = before.process(input, beforeLine[0]);
+        lines[0][static_cast<size_t>(writeAt)] = before.process(ownChannel ? xl : mono, beforeLine[0]);
         if (ownChannel)
             lines[1][static_cast<size_t>(writeAt)] = before.process(xr, beforeLine[1]);
 
@@ -321,11 +380,10 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
         switch (active)
         {
             case FxP6Chorus:
-                yl += w[0];
-                yr -= w[0];
+                yl += chorusWet * w[0];
+                yr -= chorusWet * w[0];
                 break;
             case FxP6Phase:
-                feedback = w[0];
                 yl += w[0];
                 yr += w[0];
                 break;
@@ -457,6 +515,7 @@ constexpr float resonatorGain = 50.0f * 27.0f / 1027.0f;
 void LayerEffects::prepare(double sampleRate)
 {
     fs = sampleRate;
+    highpass.prepare(fs);
     for (auto& s : slots)
         s.prepare(fs);
     delay.prepare(fs);
@@ -476,6 +535,7 @@ void LayerEffects::prepare(double sampleRate)
 
 void LayerEffects::reset()
 {
+    highpass.reset();
     for (auto& s : slots)
         s.reset();
     delay.reset();
@@ -622,6 +682,7 @@ void LayerEffects::processResonators(float* audio, int n, const EffectParams& p)
 
 void LayerEffects::settle(const EffectParams& p)
 {
+    highpass.settle(p.j6HighpassStep);
     for (int k = 0; k < 2; ++k)
         slots[k].settle(p.fxType[k]);
     ringFade = p.ringOn ? 1.0 : 0.0;
@@ -636,6 +697,8 @@ void LayerEffects::process(float* audio, int n, const EffectParams& p, bool inpu
         return;
     idle = false;
 
+    if (highpass.isActive(p.j6HighpassStep))
+        highpass.process(audio, n, p.j6HighpassStep);
     processRing(audio, n, p);
     processResonators(audio, n, p);
     for (int k = 0; k < 2; ++k)

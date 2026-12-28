@@ -601,6 +601,8 @@ TEST_CASE("AC-U11.8 levels in the waveform drawing")
     CHECK(height(m12, 2) / saw == Approx(0.52).margin(0.02));
     CHECK(height(m12, 4) / saw == Approx(1.58).margin(0.03));
     CHECK(height(m12, 4) == Approx(height(0, 4)).margin(0.5));
+    const int ob = static_cast<int>(Style::OB);
+    CHECK(height(ob, 2) / height(ob, 1) == Approx(0.77).margin(0.02));
     for (int style = 0; style < numStyles; ++style)
         for (unsigned waveforms = 1; waveforms < 16; ++waveforms)
         {
@@ -617,7 +619,7 @@ TEST_CASE("AC-U3.4 the high-pass is a block of its own with every character")
     s->showView(View::Sound);
     CHECK(s.hasText("High-pass"));
     auto* block = s.component("a.hpf.mode").getParentComponent();
-    for (const auto* id : { "a.hpf.cutoff", "a.hpf.reso", "a.hpf.link" })
+    for (const auto* id : { "a.hpf.cutoff", "a.hpf.reso", "a.hpf.link", "a.hpf.j6Step" })
         CHECK(s.component(id).getParentComponent() == block);
     CHECK(s.component("a.flt.envSrc").getParentComponent() != block);
     auto& slope = s.control<MultiSwitch>("a.hpf.mode");
@@ -631,6 +633,21 @@ TEST_CASE("AC-U3.4 the high-pass is a block of its own with every character")
             s.click(s.centre(slope) + juce::Point<float>(side == 1 ? 30.0f : -30.0f, 0));
             CHECK(instance.value("a.hpf.mode") == side);
         }
+    }
+
+    // The Juno high-pass changes nothing but itself, and the display shows it.
+    auto& juno = s.control<MultiSwitch>("a.hpf.j6Step");
+    const auto before = instance.positions();
+    const auto response = [&](double hz) { return graphs::responseDb(s.session().values(), 0, 0, hz); };
+    const double flat = response(100);
+    for (const int step : { 1, 2, 3, 0 })
+    {
+        s.click((s.areaOf(juno).getPosition() + juno.partArea(step).getCentre()).toFloat());
+        CAPTURE(step);
+        CHECK(instance.value("a.hpf.j6Step") == step);
+        CHECK(changedPositions(instance, before) == (step > 0 ? ids({ "a.hpf.j6Step" }) : ids({})));
+        const double cutoff = j6HighpassCutoff(step);
+        CHECK(response(100) - flat == Approx(-10 * std::log10(1 + cutoff * cutoff / 1e4)).margin(0.001));
     }
 }
 

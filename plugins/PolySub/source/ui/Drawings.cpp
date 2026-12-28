@@ -288,7 +288,7 @@ void EnvelopeView::paint(juce::Graphics& g)
 std::vector<double> FilterView::inputs() const
 {
     std::vector<double> list { static_cast<double>(ui.layer()) };
-    addPositions(list, { lp::fltStyle, lp::fltMode, lp::fltCutoff, lp::fltReso, lp::hpfMode, lp::hpfCutoff, lp::hpfReso });
+    addPositions(list, { lp::fltStyle, lp::fltMode, lp::fltCutoff, lp::fltReso, lp::hpfMode, lp::hpfCutoff, lp::hpfReso, lp::hpfJ6Step });
     return list;
 }
 

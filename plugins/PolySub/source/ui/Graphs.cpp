@@ -171,9 +171,11 @@ double frequencyPlace(double hz) { return std::log(hz / lowestHz) / std::log(hig
 double responseDb(const PositionSource& v, int layer, int style, double hz)
 {
     const auto at = [layer](int local) { return layerParam(layer, local); };
-    const double magnitude =
+    double magnitude =
         filterMagnitude(style, v.choice(at(lp::fltMode)), v.value(at(lp::fltCutoff)), v.value(at(lp::fltReso)), hz)
         * highpassMagnitude(v.choice(at(lp::hpfMode)) == 1, v.value(at(lp::hpfCutoff)), v.value(at(lp::hpfReso)), hz);
+    if (const int step = v.choice(at(lp::hpfJ6Step)); step > 0)
+        magnitude *= highpassMagnitude(false, j6HighpassCutoff(step), 0, hz);
     return 20 * std::log10(std::max(magnitude, 1.0e-9));
 }
 
