@@ -76,6 +76,7 @@ int main(int argc, char** argv)
     };
     std::printf("PolySub benchmarks: %.0f Hz, oversampling 2x, block %d, %.0f s, best of %d\n", sampleRate, blockSize,
                 seconds, runs);
+    std::printf("%d voices are computed at a time (%s)\n", widestGroup(), widestGroup() == 8 ? "AVX2" : "no AVX2");
     for (int s = 0; s < numStyles; ++s)
         run("Full load", styleLabels()[static_cast<size_t>(s)].c_str(), bench::fullLoad(static_cast<Style>(s)), 33.0);
     run("Eight voices", "", bench::eightVoices(), 8.0);

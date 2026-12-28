@@ -1,7 +1,7 @@
 #pragma once
 
 // The oversampled voice path (R-E4 to R-E10): oscillators, sub, noise, mixer, high-pass, filter,
-// amplifier and pan. Four voices are computed at a time. Everything that is computed per control step
+// amplifier and pan. Four or eight voices are computed at a time. Everything that is computed per control step
 // arrives as a start and an end value per channel and is interpolated linearly.
 
 #include "BandLimit.h"
@@ -220,16 +220,22 @@ struct KernelParams
 
 struct KernelGroup
 {
-    static constexpr int size = 4;
-    VoiceDsp* voice[size] {};
-    const Channels* start[size] {};
-    const Channels* end[size] {};
-    KernelProbe* probe[size] {};
+    static constexpr int capacity = 8;
+    int size = 4; ///< 4, or 8 where widestGroup() allows it
+    VoiceDsp* voice[capacity] {};
+    const Channels* start[capacity] {};
+    const Channels* end[capacity] {};
+    KernelProbe* probe[capacity] {};
     bool anyProbe = false;
 };
 
+/** 8 on a processor with AVX2 and FMA, otherwise 4. */
+int widestGroup();
+
 /** Adds the group's output to `bus` (interleaved stereo, numSamples frames). */
 void renderGroup(const KernelParams& params, const KernelGroup& group, float* bus);
+void renderFour(const KernelParams& params, const KernelGroup& group, float* bus);
+void renderEight(const KernelParams& params, const KernelGroup& group, float* bus);
 
 /** Largest number of oversampled samples in a control step. */
 inline constexpr int maxStepSamples = 256;

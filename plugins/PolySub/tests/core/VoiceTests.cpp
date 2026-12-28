@@ -1,6 +1,7 @@
 // AC-E1 and AC-E15 to AC-E21: timing, voices, glide, key modes, effects, output, variation, macros.
 
 #include "Rig.h"
+#include "Patch.h"
 #include "Scenarios.h"
 
 #include <complex>
@@ -112,6 +113,44 @@ TEST_CASE("AC-E1.2 two instances render the same samples")
         out = r.left;
     }
     CHECK(renders[0] == renders[1]);
+}
+
+TEST_CASE("AC-N1.6 the kernels for four and for eight voices sound the same")
+{
+    if (widestGroup() == 4)
+        SKIP("this processor has no AVX2");
+    for (int style = 0; style < numStyles; ++style)
+        for (const int count : { 1, 5, 16 })
+            for (const bool everything : { false, true })
+            {
+                const auto play = [&](int groupSize)
+                {
+                    auto r = std::make_unique<Rig>();
+                    if (everything)
+                        r->patch = bench::fullLoad(static_cast<Style>(style)).patch;
+                    else
+                        r->patch = recipe(style).sound;
+                    r->groupSize = groupSize;
+                    r->start();
+                    for (int i = 0; i < count; ++i)
+                        r->on(36 + 3 * i);
+                    r->run(0.25);
+                    return r;
+                };
+                const auto four = play(4), eight = play(8), either = play(0);
+                std::vector<float> difference(four->left.size());
+                for (size_t i = 0; i < difference.size(); ++i)
+                    difference[i] = eight->left[i] - four->left[i];
+                CAPTURE(style, count, everything);
+                // A single plain voice differs by rounding only. Otherwise the fastest filter of a group decides how many
+                // steps the solver takes for all of it, and the groups are not the same.
+                const double limit = count == 1 && !everything ? -90 : -60;
+                CHECK(decibels(rms(difference) / rms(four->left)) < limit);
+                // The engine changes between the two while the number of voices changes.
+                for (size_t i = 0; i < difference.size(); ++i)
+                    difference[i] = either->left[i] - four->left[i];
+                CHECK(decibels(rms(difference) / rms(four->left)) < limit);
+            }
 }
 
 TEST_CASE("AC-E1.3 latency is the group delay of the decimator and the limiter")

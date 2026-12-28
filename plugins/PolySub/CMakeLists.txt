@@ -29,13 +29,33 @@ add_library(polysub_core STATIC
     core/Upgrade.cpp
     core/Upgrade.h
     core/VoiceKernel.cpp
-    core/VoiceKernel.h)
+    core/VoiceKernel.h
+    core/VoiceKernelAvx2.cpp
+    core/VoiceKernelCode.h)
 target_include_directories(polysub_core PUBLIC core)
 target_compile_features(polysub_core PUBLIC cxx_std_20)
 set_target_properties(polysub_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 template_enable_warnings(polysub_core)
 # The padding that alignas causes is intended.
 target_compile_options(polysub_core PUBLIC $<$<CXX_COMPILER_ID:MSVC>:/wd4324>)
+# The voice kernel is compiled a second time for AVX2 and FMA. The engine chooses at run time (§9.1), so only this file
+# may get these options.
+if(CMAKE_OSX_ARCHITECTURES)
+    set(polysub_architectures "${CMAKE_OSX_ARCHITECTURES}")
+else()
+    set(polysub_architectures "${CMAKE_SYSTEM_PROCESSOR}")
+endif()
+if(polysub_architectures MATCHES "x86_64|AMD64|amd64")
+    if(MSVC)
+        set(polysub_avx2_options /arch:AVX2)
+    elseif(CMAKE_OSX_ARCHITECTURES)
+        set(polysub_avx2_options "SHELL:-Xarch_x86_64 -mavx2" "SHELL:-Xarch_x86_64 -mfma" -ffp-contract=fast)
+    else()
+        set(polysub_avx2_options -mavx2 -mfma -ffp-contract=fast)
+    endif()
+    set_source_files_properties(core/VoiceKernelAvx2.cpp PROPERTIES COMPILE_OPTIONS "${polysub_avx2_options}")
+    set_source_files_properties(core/VoiceKernel.cpp PROPERTIES COMPILE_DEFINITIONS POLYSUB_HAS_AVX2_KERNEL=1)
+endif()
 # The engine renders many times faster than real time only when it is optimised; the debug and
 # sanitizer builds of the tests would take very long without.
 target_compile_options(polysub_core PRIVATE $<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O2>)
@@ -190,6 +210,12 @@ if(TEMPLATE_BUILD_TESTS)
     endif()
 
     if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+        if(polysub_avx2_options AND CMAKE_NM AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            add_test(NAME "AC-N1.7 the AVX2 kernel shares no function with the rest"
+                COMMAND ${CMAKE_COMMAND} "-DNM=${CMAKE_NM}" "-DOBJECTS=$<TARGET_OBJECTS:polysub_core>"
+                        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check-avx2-object.cmake")
+            set_tests_properties("AC-N1.7 the AVX2 kernel shares no function with the rest" PROPERTIES LABELS unit)
+        endif()
         add_test(NAME "AC-U6.1 no colour, font size or line width literal outside the theme table"
             COMMAND "${CMAKE_SOURCE_DIR}/scripts/check-theme-literals.sh")
         # The limits are defined for this system and for optimised code (§9.1).

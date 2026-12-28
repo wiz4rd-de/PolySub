@@ -1,7 +1,11 @@
 #pragma once
 
-// Four-lane SIMD wrapper: SSE2 on x86-64, NEON on arm64 (SPEC.md §9.1). The kernels are written
-// against F4 (float), I4 (uint32) and masks held in I4.
+// SIMD wrapper (SPEC.md §9.1). F4 (float) and I4 (uint32, also masks) have four lanes: SSE2 on x86-64, NEON on arm64.
+// F8 and I8 have eight and exist only where VoiceKernelAvx2.cpp includes this file. The voice kernel is written against
+// Floats and Ints, the widest pair of its translation unit.
+//
+// Everything that is compiled for both instruction sets lies in the inline namespace POLYSUB_ISA. Without it the linker
+// would merge the two versions of an inline function, and AVX2 code could end up on a processor that has none.
 
 #include <cstdint>
 
@@ -12,10 +16,19 @@
 #include <emmintrin.h>
 #endif
 
-namespace polysub::simd
-{
+#if defined(POLYSUB_KERNEL_AVX2)
+#define POLYSUB_ISA avx2
+#include <immintrin.h>
+#else
+#define POLYSUB_ISA baseline
+#endif
 
-inline constexpr int lanes = 4;
+namespace polysub
+{
+inline namespace POLYSUB_ISA
+{
+namespace simd
+{
 
 #if POLYSUB_NEON
 
@@ -149,61 +162,186 @@ inline void transpose(F4& a, F4& b, F4& c, F4& d) { _MM_TRANSPOSE4_PS(a.v, b.v, 
 
 #endif
 
+#if defined(POLYSUB_KERNEL_AVX2)
+
+struct I8
+{
+    __m256i v;
+    I8() = default;
+    I8(__m256i x) : v(x) {}
+    explicit I8(std::uint32_t x) : v(_mm256_set1_epi32(static_cast<int>(x))) {}
+    static I8 load(const std::uint32_t* p) { return _mm256_loadu_si256(reinterpret_cast<const __m256i*>(p)); }
+    void store(std::uint32_t* p) const { _mm256_storeu_si256(reinterpret_cast<__m256i*>(p), v); }
+};
+struct F8
+{
+    __m256 v;
+    F8() = default;
+    F8(__m256 x) : v(x) {}
+    F8(float x) : v(_mm256_set1_ps(x)) {}
+    static F8 load(const float* p) { return _mm256_loadu_ps(p); }
+    void store(float* p) const { _mm256_storeu_ps(p, v); }
+};
+
+inline F8 operator+(F8 a, F8 b) { return _mm256_add_ps(a.v, b.v); }
+inline F8 operator-(F8 a, F8 b) { return _mm256_sub_ps(a.v, b.v); }
+inline F8 operator*(F8 a, F8 b) { return _mm256_mul_ps(a.v, b.v); }
+/** Relative error below 2e-7, for divisors between 1e-37 and 1e37. The divider of the processors this is meant for
+    takes as long for eight lanes as for four twice, the estimate with one correction a third of that. */
+inline F8 operator/(F8 a, F8 b)
+{
+    const __m256 inverse = _mm256_rcp_ps(b.v);
+    const __m256 q = _mm256_mul_ps(a.v, inverse);
+    return _mm256_fmadd_ps(_mm256_fnmadd_ps(q, b.v, a.v), inverse, q);
+}
+inline F8 min(F8 a, F8 b) { return _mm256_min_ps(a.v, b.v); }
+inline F8 max(F8 a, F8 b) { return _mm256_max_ps(a.v, b.v); }
+inline F8 abs(F8 a) { return _mm256_and_ps(a.v, _mm256_castsi256_ps(_mm256_set1_epi32(0x7fffffff))); }
+inline I8 operator<(F8 a, F8 b) { return _mm256_castps_si256(_mm256_cmp_ps(a.v, b.v, _CMP_LT_OQ)); }
+
+inline I8 operator+(I8 a, I8 b) { return _mm256_add_epi32(a.v, b.v); }
+inline I8 operator-(I8 a, I8 b) { return _mm256_sub_epi32(a.v, b.v); }
+inline I8 operator&(I8 a, I8 b) { return _mm256_and_si256(a.v, b.v); }
+inline I8 operator|(I8 a, I8 b) { return _mm256_or_si256(a.v, b.v); }
+inline I8 operator^(I8 a, I8 b) { return _mm256_xor_si256(a.v, b.v); }
+template <int S>
+inline I8 shl(I8 a) { return _mm256_slli_epi32(a.v, S); }
+template <int S>
+inline I8 shr(I8 a) { return _mm256_srli_epi32(a.v, S); }
+inline I8 lessU(I8 a, I8 b)
+{
+    const __m256i bias = _mm256_set1_epi32(static_cast<int>(0x80000000u));
+    return _mm256_cmpgt_epi32(_mm256_xor_si256(b.v, bias), _mm256_xor_si256(a.v, bias));
+}
+inline F8 toFloatSigned(I8 a) { return _mm256_cvtepi32_ps(a.v); }
+inline I8 toIntTrunc(F8 a) { return _mm256_cvttps_epi32(a.v); }
+inline F8 asFloat(I8 a) { return _mm256_castsi256_ps(a.v); }
+inline I8 asInt(F8 a) { return _mm256_castps_si256(a.v); }
+inline F8 select(I8 mask, F8 a, F8 b) { return _mm256_blendv_ps(b.v, a.v, _mm256_castsi256_ps(mask.v)); }
+inline int moveMask(I8 m) { return _mm256_movemask_ps(_mm256_castsi256_ps(m.v)); }
+inline float sum(F8 a)
+{
+    return sum(F4(_mm_add_ps(_mm256_castps256_ps128(a.v), _mm256_extractf128_ps(a.v, 1))));
+}
+
+using Floats = F8;
+using Ints = I8;
+inline constexpr int lanes = 8;
+
+/** Moves four values of each voice into lanes; `row(l)` points to those of voice l. */
+template <typename Row>
+void loadColumns(const Row& row, Floats* out)
+{
+    const auto pair = [&](int l) { return _mm256_insertf128_ps(_mm256_castps128_ps256(_mm_loadu_ps(row(l))), _mm_loadu_ps(row(l + 4)), 1); };
+    const __m256 a = pair(0), b = pair(1), c = pair(2), d = pair(3);
+    const __m256 abLow = _mm256_unpacklo_ps(a, b), abHigh = _mm256_unpackhi_ps(a, b);
+    const __m256 cdLow = _mm256_unpacklo_ps(c, d), cdHigh = _mm256_unpackhi_ps(c, d);
+    out[0] = _mm256_shuffle_ps(abLow, cdLow, 0x44);
+    out[1] = _mm256_shuffle_ps(abLow, cdLow, 0xee);
+    out[2] = _mm256_shuffle_ps(abHigh, cdHigh, 0x44);
+    out[3] = _mm256_shuffle_ps(abHigh, cdHigh, 0xee);
+}
+/** The way back. */
+template <typename Row>
+void storeColumns(const Floats* in, const Row& row)
+{
+    const __m256 abLow = _mm256_unpacklo_ps(in[0].v, in[1].v), abHigh = _mm256_unpackhi_ps(in[0].v, in[1].v);
+    const __m256 cdLow = _mm256_unpacklo_ps(in[2].v, in[3].v), cdHigh = _mm256_unpackhi_ps(in[2].v, in[3].v);
+    const __m256 rows[4] = { _mm256_shuffle_ps(abLow, cdLow, 0x44), _mm256_shuffle_ps(abLow, cdLow, 0xee),
+                             _mm256_shuffle_ps(abHigh, cdHigh, 0x44), _mm256_shuffle_ps(abHigh, cdHigh, 0xee) };
+    for (int l = 0; l < 4; ++l)
+    {
+        _mm_storeu_ps(row(l), _mm256_castps256_ps128(rows[l]));
+        _mm_storeu_ps(row(l + 4), _mm256_extractf128_ps(rows[l], 1));
+    }
+}
+
+#else
+
+using Floats = F4;
+using Ints = I4;
+inline constexpr int lanes = 4;
+
+/** Moves four values of each voice into lanes; `row(l)` points to those of voice l. */
+template <typename Row>
+void loadColumns(const Row& row, Floats* out)
+{
+    for (int l = 0; l < 4; ++l)
+        out[l] = F4::load(row(l));
+    transpose(out[0], out[1], out[2], out[3]);
+}
+/** The way back. */
+template <typename Row>
+void storeColumns(const Floats* in, const Row& row)
+{
+    F4 rows[4] = { in[0], in[1], in[2], in[3] };
+    transpose(rows[0], rows[1], rows[2], rows[3]);
+    for (int l = 0; l < 4; ++l)
+        rows[l].store(row(l));
+}
+
+#endif
+
 inline F4& operator+=(F4& a, F4 b) { return a = a + b; }
-inline F4& operator*=(F4& a, F4 b) { return a = a * b; }
-inline F4 clamp(F4 x, F4 lo, F4 hi) { return min(max(x, lo), hi); }
+#if defined(POLYSUB_KERNEL_AVX2)
+inline Floats& operator+=(Floats& a, Floats b) { return a = a + b; }
+#endif
+inline Floats& operator*=(Floats& a, Floats b) { return a = a * b; }
+inline Floats clamp(Floats x, Floats lo, Floats hi) { return min(max(x, lo), hi); }
 
 // ---- Approximations -----------------------------------------------------------------------------------
 
 /** 2^x for |x| < 120, relative error below 2e-7. */
-inline F4 exp2(F4 x)
+inline Floats exp2(Floats x)
 {
     // Split into an integer (nearest, by the bias trick) and a remainder in [-0.5, 0.5].
-    const F4 biased = x + F4(12582912.0f); // 1.5 * 2^23
-    const I4 whole = asInt(biased);
-    const F4 r = x - (biased - F4(12582912.0f));
-    const F4 poly =
-        F4(1.0f)
-        + r * (F4(0.693147180f)
-               + r * (F4(0.240226507f)
-                      + r * (F4(0.0555041087f)
-                             + r * (F4(0.00961812911f) + r * (F4(0.00133335581f) + r * F4(0.000154035304f))))));
+    const Floats biased = x + Floats(12582912.0f); // 1.5 * 2^23
+    const Ints whole = asInt(biased);
+    const Floats r = x - (biased - Floats(12582912.0f));
+    const Floats poly =
+        Floats(1.0f)
+        + r * (Floats(0.693147180f)
+               + r * (Floats(0.240226507f)
+                      + r * (Floats(0.0555041087f)
+                             + r * (Floats(0.00961812911f) + r * (Floats(0.00133335581f) + r * Floats(0.000154035304f))))));
     return asFloat(asInt(poly) + shl<23>(whole));
 }
 
 /** tanh, relative error below 1e-4 (Pade 7/6, limited where it reaches 1). */
-inline F4 tanh(F4 x)
+inline Floats tanh(Floats x)
 {
-    const F4 y = clamp(x, F4(-4.97f), F4(4.97f));
-    const F4 y2 = y * y;
-    const F4 num = y * (F4(135135.0f) + y2 * (F4(17325.0f) + y2 * (F4(378.0f) + y2)));
-    const F4 den = F4(135135.0f) + y2 * (F4(62370.0f) + y2 * (F4(3150.0f) + y2 * F4(28.0f)));
+    const Floats y = clamp(x, Floats(-4.97f), Floats(4.97f));
+    const Floats y2 = y * y;
+    const Floats num = y * (Floats(135135.0f) + y2 * (Floats(17325.0f) + y2 * (Floats(378.0f) + y2)));
+    const Floats den = Floats(135135.0f) + y2 * (Floats(62370.0f) + y2 * (Floats(3150.0f) + y2 * Floats(28.0f)));
     return num / den;
 }
 
 /** tan for 0 <= x <= 1.5. */
-inline F4 tan(F4 x)
+inline Floats tan(Floats x)
 {
     // tan(x) = 2t / (1 - t^2) with t = tan(x/2): the half angle keeps the series short.
-    const F4 h = x * F4(0.5f);
-    const F4 h2 = h * h;
-    const F4 num = h * (F4(945.0f) + h2 * (F4(-105.0f) + h2));
-    const F4 den = F4(945.0f) + h2 * (F4(-420.0f) + h2 * F4(15.0f));
-    return F4(2.0f) * num * den / (den * den - num * num);
+    const Floats h = x * Floats(0.5f);
+    const Floats h2 = h * h;
+    const Floats num = h * (Floats(945.0f) + h2 * (Floats(-105.0f) + h2));
+    const Floats den = Floats(945.0f) + h2 * (Floats(-420.0f) + h2 * Floats(15.0f));
+    return Floats(2.0f) * num * den / (den * den - num * num);
 }
 
 /** sin(pi * u) for -1 <= u <= 1. */
-inline F4 sinPi(F4 u)
+inline Floats sinPi(Floats u)
 {
     // Fold to [-0.5, 0.5], then an odd polynomial.
-    const F4 sign = asFloat(asInt(u) & I4(0x80000000u));
-    const F4 a = abs(u);
-    const F4 folded = min(a, F4(1.0f) - a);
-    const F4 z = folded * folded;
-    const F4 s = folded
-                 * (F4(3.14159265f)
-                    + z * (F4(-5.16771278f) + z * (F4(2.55016404f) + z * (F4(-0.599264529f) + z * F4(0.0821458866f)))));
+    const Floats sign = asFloat(asInt(u) & Ints(0x80000000u));
+    const Floats a = abs(u);
+    const Floats folded = min(a, Floats(1.0f) - a);
+    const Floats z = folded * folded;
+    const Floats s = folded
+                 * (Floats(3.14159265f)
+                    + z * (Floats(-5.16771278f) + z * (Floats(2.55016404f) + z * (Floats(-0.599264529f) + z * Floats(0.0821458866f)))));
     return asFloat(asInt(s) ^ asInt(sign));
 }
 
-} // namespace polysub::simd
+} // namespace simd
+} // namespace POLYSUB_ISA
+} // namespace polysub

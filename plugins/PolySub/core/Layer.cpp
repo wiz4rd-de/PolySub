@@ -1457,13 +1457,14 @@ void Layer::render(float* out, const StepClock& clock)
         setUpKernel(starts.data(), ends.data(), count);
 
         std::memset(bus, 0, sizeof(float) * 2 * static_cast<size_t>(n));
-        VoiceDsp spare[KernelGroup::size - 1];
+        VoiceDsp spare[KernelGroup::capacity];
         Channels zero {};
         zero[ChHpfDamp] = 1;
-        for (int first = 0; first < count; first += KernelGroup::size)
+        for (int first = 0, size = 4; first < count; first += size)
         {
             KernelGroup group;
-            for (int l = 0; l < KernelGroup::size; ++l)
+            group.size = size = groupSize != 0 ? groupSize : (count - first > 4 ? widestGroup() : 4);
+            for (int l = 0; l < size; ++l)
             {
                 if (first + l < count)
                 {
@@ -1476,7 +1477,7 @@ void Layer::render(float* out, const StepClock& clock)
                 }
                 else
                 {
-                    group.voice[l] = &spare[l - 1];
+                    group.voice[l] = &spare[l];
                     group.start[l] = group.end[l] = &zero;
                 }
             }

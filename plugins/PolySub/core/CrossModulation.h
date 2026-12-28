@@ -16,6 +16,8 @@
 
 namespace polysub
 {
+inline namespace POLYSUB_ISA
+{
 
 inline constexpr float toCycles = 1.0f / 4294967296.0f;
 inline constexpr float maxIncrement = 0.45f * 4294967296.0f;
@@ -406,43 +408,43 @@ class CutoffModulator
 public:
     CutoffModulator(float lowestLog2, float highestLog2) : lowest(lowestLog2), highest(highestLog2) {}
 
-    void load(const simd::F4* state)
+    void load(const simd::Floats* state)
     {
         for (int slot = 0; slot < blepTaps - 1; ++slot)
             state[slot].store(ring[slot]);
-        simd::F4(0.0f).store(ring[blepTaps - 1]);
+        simd::Floats(0.0f).store(ring[blepTaps - 1]);
     }
-    void store(simd::F4* state, int position) const
+    void store(simd::Floats* state, int position) const
     {
         for (int slot = 0; slot < blepTaps - 1; ++slot)
-            state[slot] = simd::F4::load(ring[(position + slot) & ringMask]);
+            state[slot] = simd::Floats::load(ring[(position + slot) & ringMask]);
     }
     /** The state of a filter that has not been modulated so far. */
-    static void rest(simd::F4* state, simd::F4 g)
+    static void rest(simd::Floats* state, simd::Floats g)
     {
         for (int slot = 0; slot < blepTaps - 1; ++slot)
-            state[slot] = slot < blepTaps / 2 ? g : simd::F4(0.0f);
+            state[slot] = slot < blepTaps / 2 ? g : simd::Floats(0.0f);
     }
 
     /** g for one sample. `base` is log2(fc / fo) without the source, `depth` in octaves; the source runs from `from`
         to `to`, and in the lanes of `jumps` through `courses`. */
-    simd::F4 next(int position, simd::F4 base, simd::F4 depth, simd::F4 from, simd::F4 to, int jumps,
-                  const std::array<ModulationCourse, 4>& courses)
+    simd::Floats next(int position, simd::Floats base, simd::Floats depth, simd::Floats from, simd::Floats to, int jumps,
+                  const std::array<ModulationCourse, simd::lanes>& courses)
     {
         using namespace simd;
-        const F4 low(lowest), high(highest), a = base + depth * from, b = base + depth * to;
-        const F4 now = tan(F4(std::numbers::pi_v<float>) * exp2(clamp(b, low, high)));
-        const int lanes = jumps | moveMask(((a < high) ^ (b < high)) | ((a < low) ^ (b < low)));
-        if (lanes != 0)
+        const Floats low(lowest), high(highest), a = base + depth * from, b = base + depth * to;
+        const Floats now = tan(Floats(std::numbers::pi_v<float>) * exp2(clamp(b, low, high)));
+        const int affected = jumps | moveMask(((a < high) ^ (b < high)) | ((a < low) ^ (b < low)));
+        if (affected != 0)
         {
-            alignas(16) float baseLane[4], depthLane[4], fromLane[4], toLane[4];
+            alignas(32) float baseLane[simd::lanes], depthLane[simd::lanes], fromLane[simd::lanes], toLane[simd::lanes];
             base.store(baseLane);
             depth.store(depthLane);
             from.store(fromLane);
             to.store(toLane);
-            for (int l = 0; l < 4; ++l)
+            for (int l = 0; l < lanes; ++l)
             {
-                if ((lanes & (1 << l)) == 0)
+                if ((affected & (1 << l)) == 0)
                     continue;
                 if ((jumps & (1 << l)) != 0)
                     correct(position, l, baseLane[l], depthLane[l], courses[static_cast<size_t>(l)]);
@@ -455,7 +457,7 @@ public:
             }
         }
         // The kernel does not overshoot; the limit is for rounding.
-        return max(passRing(ring, position, now), F4(1.0e-6f));
+        return max(passRing(ring, position, now), Floats(1.0e-6f));
     }
 
 private:
@@ -506,7 +508,8 @@ private:
     }
 
     float lowest, highest;
-    alignas(16) Ring ring;
+    alignas(32) Ring ring;
 };
 
+} // namespace POLYSUB_ISA
 } // namespace polysub
