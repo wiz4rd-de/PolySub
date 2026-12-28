@@ -68,6 +68,16 @@ TEST_CASE("AC-P3.1 the factory bank holds the sixteen presets")
     CHECK(value(1, "a.flt.cutoff") == Approx(800));
     CHECK(value(2, "a.env2.sustain") == Approx(0.6));
     CHECK(value(3, "a.osc2.fine") == Approx(8));
+    // The times and rates that the ranges of 1.1.0 gave this recipe
+    const auto position = [](const char* id) { return factoryBank()[5].sound.positions[static_cast<size_t>(findParam(id))]; };
+    const auto old = [](double a, double b, double x) { return Approx(a * std::pow(b / a, x)).epsilon(1e-3); };
+    CHECK(envAttackTime(4, position("a.env1.attack")) == old(0.001, 20, 0.35));
+    CHECK(envDecayTime(4, position("a.env1.decay")) == old(0.001, 20, 0.6));
+    CHECK(envDecayTime(4, position("a.env1.release")) == old(0.001, 20, 0.5));
+    CHECK(envAttackTime(4, position("a.env2.attack")) == old(0.001, 20, 0.3));
+    CHECK(envDecayTime(4, position("a.env2.release")) == old(0.001, 20, 0.5));
+    CHECK(lfoRateHz(4, position("a.lfo1.rate")) == old(0.05, 40, 0.75));
+    CHECK(lfoRateHz(4, position("a.lfo2.rate")) == old(0.05, 40, 0.75));
     CHECK(value(6, "b.layer.detune") == Approx(8));
     CHECK(value(6, "a.layer.detune") == Approx(0));
     CHECK(value(7, "a.osc3.fine") == Approx(-7));
@@ -337,6 +347,30 @@ TEST_CASE("AC-P1.2 presets of format version 1 keep their times and rates")
             REQUIRE(readPreset(today, p) == PresetResult::Loaded);
             CHECK(p.sound.positions[static_cast<size_t>(findParam(row.id))] == Approx(x));
         }
+
+    // Matrix-12: the ends of the old ranges. What today's range cannot reach goes to its end.
+    struct End
+    {
+        const char* id;
+        const char* law;
+        double from, value;
+        double (*now)(int, double);
+    };
+    for (const auto& end : { End { "a.env2.attack", "a.env2.style", 0, 0.001, envAttackTime },
+                             End { "a.env2.attack", "a.env2.style", 1, 16, envAttackTime },
+                             End { "a.env2.decay", "a.env2.style", 1, 20, envDecayTime },
+                             End { "b.env1.release", "b.env1.style", 1, 20, envDecayTime },
+                             End { "a.lfo3.rate", "a.lfo3.style", 0, 0.05, lfoRateHz },
+                             End { "a.lfo3.rate", "a.lfo3.style", 1, 25, lfoRateHz } })
+    {
+        INFO(end.id << " from " << end.from);
+        Patch p;
+        const auto text = "{\"format\": \"polysub-patch\", \"version\": 1, \"params\": {\"" + std::string(end.law)
+                          + "\": \"M12\", \"" + end.id + "\": " + std::to_string(end.from) + "}}";
+        REQUIRE(readPreset(text, p) == PresetResult::Loaded);
+        CHECK(end.now(static_cast<int>(Style::M12), p.sound.positions[static_cast<size_t>(findParam(end.id))])
+              == Approx(end.value).epsilon(1e-6));
+    }
 
     // These store their value, so a file needs no conversion.
     Patch p;

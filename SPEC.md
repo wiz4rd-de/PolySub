@@ -454,7 +454,7 @@ Shows the selected layer. From top to bottom: the Set all row, the top area, the
 **Top area**, three panels left to right, all controls visible without scrolling:
 
 - **Oscillators.** Three columns titled "Osc 1", "Osc 2", "Osc 3" and a fourth column.
-  - Each oscillator column, top to bottom: the title with the character selector (§5.5); a drawing of two cycles of the summed waveform at the current pulse width (in the secondary text colour when the oscillator's level is 0); four waveform buttons with icons for sawtooth, pulse, triangle and sine; "Range" (`osc{n}.feet`); the knobs Semi, Fine, Width (`pw`), PWM (`pwmDepth`) and Level; "PWM from" (`pwmSrc`). Width, PWM and PWM from are dimmed while the pulse is off, PWM also while PWM from is Off.
+  - Each oscillator column, top to bottom: the title with the character selector (§5.5); a drawing of two cycles of the summed waveform at the current pulse width, divided by the number of waveforms so that it always fits (in the secondary text colour when the oscillator's level is 0); four waveform buttons with icons for sawtooth, pulse, triangle and sine; "Range" (`osc{n}.feet`); the knobs Semi, Fine, Width (`pw`), PWM (`pwmDepth`) and Level; "PWM from" (`pwmSrc`). Width, PWM and PWM from are dimmed while the pulse is off, PWM also while PWM from is Off.
   - The fourth column: the button **Routing** (tooltip "Which modulation each oscillator follows"); the switch Sync 2 to 1; the knobs Sub and Noise with the selectors for the sub octave and the noise colour; the knobs "LFO pitch" (`osc.lfoDepth`) and "Env pitch" (`osc.envDepth`); below LFO pitch the curve button "Curve: <name>" (§5.12).
   - While Routing is lit, the waveform drawing of each oscillator column is replaced by that oscillator's routing switches: LFO (`lfoSw`), Env (`envSw`), Bend (`bendSw`), and for Oscillators 2 and 3 also Keys (`kbd`) and Low (`low`). Pressing Routing again brings the drawings back. Routing is a display state of the instance, not a parameter.
 - **Filter.** The title with the character selector; the mode selector (`flt.mode`, 240 px wide); the response display; one row with the knobs Cutoff, Resonance, Envelope (`flt.envAmt`), LFO 1 (`flt.lfoDepth`), Keys (`flt.keyTrack`) and Velocity (`flt.velAmt`); below it at the left the high-pass block, at the right the caption "Envelope from" with the two-way switch Env 1, Env 2 (`flt.envSrc`) and the curve button "LFO curve: <name>".
@@ -615,6 +615,17 @@ Symbols used throughout: `fs` host sample rate; `OS` oversampling factor (2 or 4
 
 **R-E2 Levels.** Every oscillator waveform spans ±1.0. The voice output factor is 0.25 (R-E10). With the Init patch, one note at velocity 127 has a nominal peak of −18.9 dBFS on each side (0.64 × 0.25 × 0.707 = 0.113; the last factor is the centre position of the pan law) and an RMS of −23.8 dBFS ± 0.2 dB. The band limit of R-E9 makes the corner of a bright sawtooth overshoot: note 60 peaks at −18.2 dBFS ± 0.5 dB, other notes up to 2 dB above the nominal peak. The loudness does not change. Peaks above −0.3 dBFS are turned down by the limiter (R-E19); a lower patch volume keeps the limiter out of the sound.
 
+*Headroom with several waveforms.* Because waveforms add up at full level (R-E4), a sound with several of them is louder. Highest peaks in front of the limiter, in dBFS, measured over the nine filter styles (cutoff 1 and 20 kHz, `flt.reso` 0 and 0.8, `pw` 0.4, one layer, velocity 127, volume 0 dB); another chord can differ by about 2 dB:
+
+| Waveforms of each oscillator | 1 oscillator: 1 / 4 / 8 notes | 3 oscillators: 1 / 4 / 8 notes |
+| --- | --- | --- |
+| Sawtooth | −12 / −2 / 0 | −7 / +2 / +8 |
+| Sawtooth, pulse | −12 / −3 / +2 | −7 / +3 / +6 |
+| Sawtooth, pulse, triangle | −11 / −1 / +3 | −4 / +5 / +10 |
+| All four | −7 / +2 / +6 | +1 / +10 / +15 |
+
+The output factor stays at 0.25: one oscillator with sawtooth, pulse and triangle leaves the limiter alone up to about four notes, and eight notes make it take about 4 dB. With three such oscillators it takes up to about 6 dB for four notes and 10 dB for eight, with all four waveforms up to about 16 dB (D). The limiter does that without cutting peaks off (AC-E19.2).
+
 **R-E3 Pitch.** For oscillator n of a voice, in semitones:
 
 ```
@@ -640,7 +651,7 @@ f_n  = fi / (1 + v·τh·fi)        clamped to 0.01 Hz … 0.45·fo
 | Triangle | `1 − 4·abs(p − 0.5)` |
 | Sine | `−cos(2πp)` |
 
-- The oscillator's signal `w_n` is the sum of its enabled waveforms divided by √m, m the number of enabled waveforms (D). With none enabled it is silent.
+- The oscillator's signal `w_n` is the plain sum of its enabled waveforms: each one keeps its full level however many are on, so a further waveform drives the filter harder, and deepens the cross-modulation if the oscillator is its source (Memorymoog SM printed p.18: "all the waveforms are summable"; Prophet-5 SM drawing SD431; Juno-60 SN p.9). This holds for every style. With none enabled the oscillator is silent. A sawtooth and a pulse of 50 % together are a sawtooth of the same level, half a cycle later; at other pulse widths and with the other waveforms the sum is louder.
 - **Pulse width:** `duty = clamp(0.5 + (pwMax − 0.5)·(pw + pwmDepth·s + xpw + mpw), 1 − pwMax, pwMax)`. `s` is the PWM source: 0 for Off, the LFO output (−1…+1) for LFO 1 or LFO 2, e1 for Env 1. `xpw` is the cross-modulation term (R-E7), `mpw` the matrix term. `pwMax` comes from the style (R-E5). Pulse-width modulation depth is linear in its position in every style (D; the owner's two earlier plugins use a linear law here).
 - **Band-limiting:** every step and slope discontinuity (sawtooth reset, pulse edges, triangle corners, sync resets of all waveforms) is band-limited. With sync and cross-modulation off, the alias components below 20 kHz of a sawtooth at note 84 (1046.5 Hz) are at least 60 dB below its fundamental at `fs` = 48 kHz, OS = 2, and at least 70 dB below at `fs` = 96 kHz, OS = 2.
 - **Start phase:** oscillators behave as free-running. When a note starts on a voice that was free, each oscillator phase is drawn from the voice's start-phase generator (R-E20), in the order Oscillator 1 to 3. When a note starts on a voice that is still sounding, the phases continue. The PS style differs (R-E5).
@@ -670,7 +681,7 @@ f_n  = fi / (1 + v·τh·fi)        clamped to 0.01 Hz … 0.45·fo
 
 - **Sub-oscillator:** a square wave (±1) that toggles at every wrap of Oscillator 1's phase for `sub.oct` = −1 and at every second wrap for −2, band-limited like the pulse. It is therefore phase-locked to Oscillator 1 in every style (OM Juno-60, Polysix).
 - **Noise:** one generator per voice. White: uniform samples scaled to an RMS of 0.4, one new value per host-rate sample, held for the oversampled samples in between. Pink: the same through a filter with a slope of −3 dB ± 0.5 dB per octave between 100 Hz and 10 kHz, scaled to an RMS of 0.4 (OM Memorymoog: pink noise; others white).
-- **Mixer:** `x = Σ g_n·w_n + g_sub·sub + g_noise·noise`, each g the `GAIN` value of its level plus the matrix term of R-M2, clamped to 0…1. Then a one-pole DC blocker at 5 Hz. The mixer does not limit: three oscillators at full level reach ±3 and drive the filter into saturation (OM Memorymoog: mixer levels above about 5 overdrive the filter).
+- **Mixer:** `x = Σ g_n·w_n + g_sub·sub + g_noise·noise`, each g the `GAIN` value of its level plus the matrix term of R-M2, clamped to 0…1. Then a one-pole DC blocker at 5 Hz. The mixer does not limit: three oscillators at full level reach ±3 with one waveform each, more with several, and drive the filter into saturation (OM Memorymoog: mixer levels above about 5 overdrive the filter).
 
 **R-E7 Sync and cross-modulation.**
 
@@ -720,7 +731,7 @@ Resonance position: `r = clamp(flt.reso + matrix Resonance + 0.5·m2, 0, 1)`, m2
 - **Core B, two-pole state-variable:** `hp = x − bp/Q − (bp − Vs·tanh(bp/Vs)) − lp`, `bp' = ω·hp`, `lp' = ω·bp`. The bracket is 0 for small signals and adds damping above Vs, so the resonance peak is limited for loud inputs. (A saturated damping term in its place would take the damping away when it is needed: the filter would grow without limit.) Outputs: LP2 = lp, HP2 = hp, BP2 = bp/Q, Notch = lp + hp. It does not self-oscillate.
 - **Core C, Sallen-Key low-pass:** `y1' = ω·(x + K·Vs·tanh((y1 − y2)/Vs) − y1)`, `y2' = ω·(y1 − y2)`, output y2. Small-signal: `H = 1/(s² + (2 − K)·s + 1)`.
 - White noise with an RMS of 10⁻⁵ from the voice's own generator (R-E20) is added to x in every core, so that a self-oscillating filter starts without an input signal.
-- **Aliasing of Core A** (LP4, 48 kHz): for one sawtooth at notes 60, 84 and 96 with the cutoff at 2 and 20 kHz and r = 0.3, every alias component below 20 kHz is at least 60 dB below the fundamental at OS = 2 and at least 85 dB at OS = 4. For three sawtooths at full level with fc = 12 kHz and r = 0.65 the limits are 45 and 75 dB.
+- **Aliasing of Core A** (LP4, 48 kHz): for one sawtooth at notes 60, 84 and 96 with the cutoff at 2 and 20 kHz and r = 0.3, every alias component below 20 kHz is at least 60 dB below the fundamental at OS = 2 and at least 85 dB at OS = 4. For three oscillators at full level with fc = 12 kHz and r = 0.65 the limits are 45 and 75 dB, both with the sawtooth alone and with sawtooth, pulse and triangle.
 - All cores are solved as zero-delay-feedback systems at `fo` (§14 gives the latitude for the solver). The stated small-signal responses hold for inputs of 0.01 peak within ±0.5 dB from 20 Hz to `fo`/24 and within ±1.5 dB up to `fo`/12 (4 and 8 kHz at `fo` = 96 kHz); above that the frequency warping of the discrete filter is accepted. Where the formula gives less than −50 dB, the result only has to be below −45 dB.
 
 *Modes of Core A* (derived from the pole-mixing network of the Matrix-12, SM Xpander p.26–27: the output is a weighted sum of the input node and the four section outputs, which gives fifteen responses from one four-pole filter; the weights are D, computed from the transfer functions):
@@ -818,18 +829,18 @@ A = contour · G(amp.level) · gv · trem · gk · gp · gm · gu · (1 + 0.035�
 | J6 | `POW(2; 0.001, 3)` s | `POW(2; 0.002, 12)` s | 1.5 | exponential | OM Juno-60: 1 ms–3 s, 2 ms–12 s. Law from the owner's VJN6 |
 | P5 | `0.001·30000^(x^0.73)` s | same | 1.3 | exponential | OM: about 1 ms to 30 s, about 0.5 s at knob centre. Target D |
 | OB | `EXP(0.001, 10)` s | `EXP(0.002, 15)` s | 1.3 | exponential | D (the manual gives no times) |
-| M12 | `EXP(0.001, 20)` s | `EXP(0.001, 20)` s | — | linear | SM Xpander p.28: envelopes are computed by the voice processor. Values D |
+| M12 | `EXP(0.001, 16)` s | `EXP(0.001, 90)` s | — | linear | OM Xpander p.30: attack 63 takes about 16 s, release 63 about 90 s to reach zero level. Decay like the release, shortest times and spacing D (the manual gives none). SM Xpander p.28: envelopes are computed by the voice processor |
 | CS | `EXP(0.001, 1)` s | `EXP(0.01, 10)` s | 1.2 | exponential | OM p.53: attack 1 ms–1 s, decay and release 10 ms–10 s. Target D |
 | MM | `EXP(0.001, 10)` s | `EXP(0.002, 20)` s | 1.3 | exponential | OM: 1 ms–10 s, 2 ms–20 s. Target D |
 | P6 | `EXP(0.001, 15)` s | `EXP(0.001, 15)` s | 1.3 | exponential | OM: 1 ms to more than 15 s. Target D |
 | PS | `EXP(0.001, 5)` s | `EXP(0.005, 10)` s | 1.1 | exponential | D (uncertain; the manual gives no times). The reference has no release knob, only a switch Damped / Half damped / Release (OM p.10); the continuous release is an extension. The three switch positions correspond to release positions 0, 0.5 and the decay position |
 
-Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupiter-8, Memorymoog: keyboard follow), by `2^(0.05·v·tdev)` (R-E20), by its matrix factor (R-M2) and, for Envelopes 1 and 2, by the macro factors of R-E21. The result is clamped to 0.0005 s … 60 s. The delay time `env.delay` takes its matrix factor only.
+Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupiter-8, Memorymoog: keyboard follow), by `2^(0.05·v·tdev)` (R-E20), by its matrix factor (R-M2) and, for Envelopes 1 and 2, by the macro factors of R-E21. The result is clamped to 0.0005 s … T_max, with T_max = max(60 s, 2·T(1)) for the attack and for decay and release of the style (D). So no position is cut off, the longest time of a style can still be doubled, and 60 s stays the limit where a style ends at 30 s or less: 180 s for the decay and release of M12. The delay time `env.delay` takes its matrix factor only.
 
 *Shape.*
 
 - **Attack, exponential:** `e' = (t − e)/τA`, `τA = T_A / ln(t/(t − 1))`; the segment ends when e reaches 1. From e = 0 it therefore takes exactly T_A. **Attack, linear:** `e' = 1/T_A`.
-- **Decay:** `e' = (S − e)/τD`, `τD = T_D/5`, S = `env.sustain`. **Release:** `e' = −e/τR`, `τR = T_R/5` (D: a time is five time constants).
+- **Decay:** `e' = (S − e)/τD`, `τD = T_D/5`, S = `env.sustain`. **Release:** `e' = −e/τR`, `τR = T_R/5` (D: a time is five time constants). "Until silent" in a manual is taken as this time: the level has then fallen to 0.7 % of its start (−43 dB). The voice becomes free later, when its contour falls below 0.0005: 1.52·T_R after a release from full level.
 - **Delay:** the level holds its value for `env.delay`, then the attack starts.
 
 *Start and end.*
@@ -852,7 +863,7 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
   | J6 | `EXP(0.3, 20)` Hz | `POW(2; 0, 2)` s | OM Juno-60: 0.3–20 Hz, delay 0–2 s; SM Juno-60 p.24, item 7-4: 2 s until the LFO begins to reappear. Laws from the owner's VJN6 |
   | P5 | `EXP(0.04, 20)` Hz | `POW(2; 0, 5)` s | OM: 0.04–20 Hz. The reference has no delay; range D |
   | OB | `EXP(0.1, 20)` Hz | `POW(2; 0, 5)` s | OM: 0.1–20 Hz. Delay D |
-  | M12 | `EXP(0.05, 40)` Hz | `POW(2; 0, 5)` s | D (the manual gives steps 0–63, no frequencies; uncertain) |
+  | M12 | `EXP(1/30, 25)` Hz | `POW(2; 0, 5)` s | OM Xpander p.32: one cycle in 30 s at speed 0, about 25 Hz at 63. The spacing between them and the delay are D |
   | CS | `EXP(0.7, 60)` Hz | `POW(2; 0, 5)` s | OM p.53: sub-oscillator 0.7–60 Hz. Delay D |
   | MM | `EXP(0.1, 100)` Hz | `POW(2; 0, 5)` s | OM: 0.1–100 Hz. Delay D |
   | P6 | `EXP(0.033, 50)` Hz | `POW(2; 0, 8)` s | OM Polysix: modulation generator range and delay up to about 8 s; SM Polysix, MG adjustment: the waveform appears 8 to 12 s after the key |
@@ -912,7 +923,7 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
 
 - **Ring modulator** (`ring.on`; OM CS-80 p.17, 53: ring modulator on the summed signal with SPEED, MODULATION and an attack/decay envelope on the speed): `out = x·((1 − d) + d·sin(2π·θ))`, d = `ring.depth`, θ' = `ring.speed · 2^(ring.envDepth·ar)`. `ar` rises linearly from its current value to 1 in `ring.attack`, then falls with `ar' = −ar/(ring.decay/5)`; it starts when a note starts while no other key of the layer is held. Ranges are D.
 - **Resonators** (`res.on`; OM PS-3300: three band-pass resonators per unit, modulated by a triangle generator): per channel, three band-pass filters (state-variable, Q = 5, peak gain 1) in parallel at `f_i = res.f{i} · 2^(±res.depth·tri)`, tri a triangle LFO (−1…+1) at `res.rate`, with the sign + for resonators 1 and 3 and − for resonator 2. `out = (1 − mix)·x + 1.5·mix·(bp1 + bp2 + bp3)`. Q, sign pattern and gains are D.
-- **Effect slots 1 and 2** (`fx{k}.type`). The two slots are identical and run in series; the same effect can be chosen in both. s = `fx{k}.speed`, d = `fx{k}.depth`. Every wet path is a delay line with at least linear interpolation, followed by a two-pole low-pass at 9 kHz. `m` is the mono sum (L + R)/2 of the slot's input. `out = (1 − fx.mix)·x + fx.mix·y`, y as below.
+- **Effect slots 1 and 2** (`fx{k}.type`). The two slots are identical and run in series; the same effect can be chosen in both. s = `fx{k}.speed`, d = `fx{k}.depth`. Every wet path is a delay line with at least linear interpolation, between the low-passes of its effect (table of the filters below). `m` is the mono sum (L + R)/2 of the slot's input. `out = (1 − fx.mix)·x + fx.mix·y`, y as below.
 
 | Effect | Modulation | Delay | Output y | Source of the choice |
 | --- | --- | --- | --- | --- |
@@ -926,6 +937,15 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
 | CS Tremolo | sine, `EXP(0.75, 30)` Hz | L: `2 + d·sin` ms, R: `2 − d·sin` ms | `yL = 0.6·(x_L + wet_L)·(1 − d·(1 + sin)/2)`, `yR = 0.6·(x_R + wet_R)·(1 − d·(1 − sin)/2)` | OM CS-80 p.17: "moderate to fast", with a wider speed range than the chorus, level and phase as above. Values D |
 
   The rates of the two CS effects are estimates, so the Speed knob reaches well beyond them on both sides (the owner's decision: estimated, but adjustable): its centre gives 0.67 Hz for the chorus and 4.74 Hz for the tremolo. For the two CS effects each wet path is fed with its own channel. At s = 0.5 and d = 0.5 the three J6 effects have their reference rates and depths. A change of type clears the slot's delay lines and fades y in over 20 ms.
+
+  Filters of the wet path, per effect:
+
+| Effect | In front of the delay line | Behind the delay line | Source |
+| --- | --- | --- | --- |
+| J6 Chorus I, II, I+II | four-pole low-pass: 9.69 kHz with Q 0.55 and 10.38 kHz with Q 1.29; then one pole at 7.23 kHz | the same four-pole low-pass | SM Juno-60 p. 11, chorus board: two sections of 2 × 22 kΩ with 820/680 pF and 1.8 nF/270 pF on each side of the MN3009 (R83/84, R81/80 and R22/21, R24/26), and R15 10 kΩ with C7 2.2 nF at its input |
+| P6 and CS effects | none | two-pole Butterworth low-pass at 9 kHz | D |
+
+  The three J6 effects therefore lose 11 dB at 10 kHz and 36 dB at 15 kHz on the wet path. Their filters follow the analog curve up to 15 kHz at every host rate, averaged over the sweep of the delay; they delay the wet path by another 0.1 ms, as in the original. The delays in the table above are those of the delay line alone.
 - **Delay** (`dly.on`; not on any reference synth; the owner's requirement). One delay line per channel, both with the same time.
   - Time: free mode (`dly.sync` off): `dly.time`. Synced mode: `60/tempo × q × f` seconds, q = 1, 0.5, 0.25 quarter notes for `dly.note` = 1/4, 1/8, 1/16 and f = 1, 2/3, 1.5 for `dly.feel` = Straight, Triplet, Dotted; tempo as in R-A2. The time is clamped to 1 ms … 3,000 ms.
   - Loop: `w = x + fb·LP(line output)`, written to the line; `fb` = `dly.feedback`/100. `LP` is a one-pole low-pass at `20000·(500/20000)^decay` Hz, decay = `dly.decay`: at 0 the repeats keep their treble (20 kHz), at 1 each repeat is filtered at 500 Hz. So feedback sets how many repeats are heard, and decay sets how quickly they get darker.
@@ -1286,13 +1306,14 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E1.3 | Given oversampling 2× and 4×, when the latency is read, then it equals the decimator's group delay plus the 1 ms of the limiter, and a change of the setting frees all voices |
 | AC-E1.4 | Given `flt.cutoff` jumping from 200 Hz to 5 kHz, when fc is read per control step, then it reaches 63 % of the way after 5 ms ± 1 ms |
 | AC-E2.1 | Given the Init patch, when one note is held, at note 60, then each output channel has an RMS of −23.8 dBFS ± 0.2 dB and a peak of −18.2 dBFS ± 0.5 dB |
+| AC-E2.2 | Given one oscillator with sawtooth, pulse and triangle at full level, `pw` 0.4, fc = 20 kHz and `flt.reso` 0 in each filter style, then one note peaks below −9 dBFS and a chord of four notes does not reach the limiter |
 | AC-E3.1 | Given notes 21, 60 and 108, each `feet`, `semi` −12/0/+12, `fine` ±100 cents, `layer.transpose` ±24, `layer.detune` ±100 cents, master tune ±100 cents and `p.scale` of the note's pitch class ±100 cents, one at a time, then the measured frequency is within ±0.2 cents of R-E3 |
 | AC-E3.2 | Given `bend.up` 7 and `bend.down` 12, when bend is +1 and −1, then the pitch moves +7 and −12 semitones ± 1 cent; with `osc2.bendSw` off Oscillator 2 does not move |
 | AC-E3.3 | Given `osc2.kbd` off and `osc2.low` on at 8′, then Oscillator 2 runs at 2.04 Hz ± 1 % for every key |
 | AC-E4.1 | Given each waveform alone at 110 Hz, then harmonics 1–10 have the levels of the ideal waveform within ±0.5 dB (sawtooth 1/n; square 1/n odd; triangle 1/n² odd) and the sine has all other components below −60 dB |
 | AC-E4.2 | Given a sawtooth at note 84, then every alias component below 20 kHz is at least 60 dB below the fundamental at 48 kHz and at least 70 dB below at 96 kHz |
 | AC-E4.3 | Given each oscillator style, when `pw` is 0, 0.5 and 1, then the measured duty cycle is 0.5, (0.5 + pwMax)/2 and pwMax within ±0.005; for MM and P6 at `pw` = 1 the output is below −80 dBFS after 1 s |
-| AC-E4.4 | Given `pwmSrc` LFO 1, `pw` 0.5 and `pwmDepth` 0.5, then the duty cycle swings between 0.5 and pwMax; given two enabled waveforms, the oscillator signal is their sum divided by √2 within 0.1 dB |
+| AC-E4.4 | Given `pwmSrc` LFO 1, `pw` 0.5 and `pwmDepth` 0.5, then the duty cycle swings between 0.5 and pwMax; given each style and each combination of enabled waveforms, the oscillator signal is the sum of the signals that the waveforms give alone, within 0.0001; given a triangle added to a sawtooth at a low level, the output gets 3.0 dB ± 0.2 dB louder |
 | AC-E5.1 | Given v = 1, then each oscillator's fixed deviation read through the test interface equals σ·g of R-E5 and R-E20 for its style within 0.01 cent, and its drift stays within ± the style's drift; for J6 both are exactly 0 |
 | AC-E5.2 | Given Oscillator 1 in style PS, v = 1, notes 48 and 60 held for 10 s, then the phase relation between the two voices' oscillators changes by less than 0.001 cycles; in style J8 it changes by more than 0.01 cycles |
 | AC-E5.3 | Given `osc1.style` J6, `osc2.style` OB, `osc3.style` PS and v = 1, then Oscillator 1 has zero deviation, Oscillator 2 has its own per-voice deviation and Oscillator 3 the pitch-class deviation; with sync on, Oscillator 2's waveform repeats with Oscillator 1's period |
@@ -1322,6 +1343,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E11.4 | Given `trig` Single in Solo with legato playing, then the envelope does not restart; Multi restarts; LFO 1 with `gated` on restarts at each wrap of LFO 1 only while the key is held |
 | AC-E11.5 | Given `env.init` 0.3 and `env.amp` 0.8, then the output starts at −0.24, peaks at 0.8 and returns to −0.24; `env.keyFollow` 1 at note 96 halves the times; `env.delay` 0.5 s delays the attack by 0.5 s |
 | AC-E11.6 | Given a note in its decay, when its envelope's style changes, then the level is continuous and the remaining decay uses the new style's time for the unchanged position |
+| AC-E11.7 | Given style M12 with attack and release at position 1, then the attack takes 16 s within 2 %, the sound has fallen by 43 dB 90 s after the key-up and the voice is free after 137 s. Given a matrix slot that asks for 16 times the longest time, then M12 takes 60 s for the attack and 180 s for the release, J8 and P5 take 60 s for both |
 | AC-E12.1 | Given each LFO style and rate positions 0, 0.5 and 1, then the frequency is within 1 % of the table; the delay time at position 1 is the table's value and the gain follows the delay law of the style |
 | AC-E12.2 | Given each waveform, then its shape matches R-E12 (maximum error 0.02 at control-step resolution); Random changes only at wraps; Sample holds the sampled source value; `lag` smooths with τ = 0.1/f within 10 % |
 | AC-E12.3 | Given scope Voice and Layer and retrigger Off, Single and Multi, then phases follow R-E12 (two voices started 100 ms apart share the phase in Layer scope and differ in Voice scope with Multi) |
@@ -1349,8 +1371,9 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E18.6 | Given the delay synced at 120 BPM, then the times are 500, 250 and 125 ms for 1/4, 1/8, 1/16 Straight, two thirds of those for Triplet and 1.5 times for Dotted, within 1 sample; at 30 BPM with 1/4 Dotted the time is 3,000 ms |
 | AC-E18.7 | Given a sounding repeat, when `dly.time` changes from 250 to 300 ms, then the pitch of the repeats does not change (the measured frequency of a sine in the line stays within 1 cent) and the change completes in 50 ms ± one control step |
 | AC-E18.8 | Given All styles set to each of the nine styles, then `ring.on`, `res.on`, `fx1.type`, `fx2.type` and `dly.on` have the values of the table in R-E18 and every `osc`, `flt`, `env` and `lfo` style of the layer is that style; no other parameter changed |
+| AC-E18.9 | Given each of the three J6 effects at speed 0.5 and depth 0.5 and a sine at its input, at host rates of 44.1, 48, 96 and 192 kHz, then the level of the wet path from 1 to 15 kHz is within 2 dB of the filters in R-E18, −11 dB at 10 kHz and −36 dB at 15 kHz; given J6 Chorus II at depth 1, at 44.1 and 48 kHz, then the images of the interpolation are at least 33 dB below a full-level sine of 3 to 20 kHz at its input; given P6 Chorus, then its wet path is 3 dB down at 9 kHz |
 | AC-E19.1 | Given 32 loud voices, then no output sample exceeds 0.966; `p.volume` −6 dB halves the output; a mono bus carries (L + R)/2 |
-| AC-E19.2 | Given a 997 Hz sine at the limiter at 44.1, 48 and 192 kHz, then below the ceiling the output is the input delayed by 1 ms, sample for sample; 8 dB above it no sample exceeds 0.966, both channels keep their ratio and harmonics 2, 3, 5 and 7 are at least 60 dB below the tone; once the peaks are over it is a pure delay again |
+| AC-E19.2 | Given a 997 Hz sine at the limiter at 44.1, 48 and 192 kHz, then below the ceiling the output is the input delayed by 1 ms, sample for sample; 8 and 16 dB above it no sample exceeds 0.966, both channels keep their ratio and harmonics 2, 3, 5 and 7 are at least 60 dB below the tone; once the peaks are over it is a pure delay again |
 | AC-E20.1 | Given v = 0 and two voices playing the same note with forced equal phases and noise off, then their outputs are identical; given v = 1, the drawn deviations equal those of a reference implementation of R-E20's generator in the test |
 | AC-E21.1 | Given each macro at +1 and −1, then the affected quantity changes as in R-E21 (for example macro 1: fc × 8 and ÷ 8; macro 3: T_A of Envelopes 1 and 2 × 8 and ÷ 8) and no parameter position changes |
 
@@ -1408,6 +1431,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-U10.3 | Given each handle of an envelope with any of the nine styles, random positions and `env.amp` at 0.2 or more, when the handle is dragged by (+15 px, −8 px) and back by (−15 px, +8 px) in one gesture, then every position is within 0.005 of its start; the Start handle is filled for M12 and CS and hollow for the other seven, and its status text then ends with "(added by PolySub, not on the original <label>)" |
 | AC-U10.4 | Given the filter display, when the filter handle is dragged to the horizontal centre and to its upper limit, then `flt.cutoff` is at position 0.5 (632 Hz) and `flt.reso` at 1; when the high-pass handle is dragged at 6 dB, then only `hpf.cutoff` changes; at 12 dB dragging it up changes `hpf.reso`; at the left edge `hpf.cutoff` is at position 0 |
 | AC-U10.5 | Given Track 2, when its third point is dragged to the top, then `trk2.p3` is 1 and no other parameter changes; with keyboard focus on the point, Up raises it by 0.01 and Shift+F10 opens its context menu |
+| AC-U10.6 | Given an envelope with style M12, attack 10 ms, decay 100 ms and the longest release, then the Peak, Corner and End handles can each be grabbed on their own and the End handle reads "Release 90.0 s"; with the release at its default position the "M12 limit" line stands inside the drawing; with all times at position 1 the shape fits the drawing |
 | AC-U11.1 | Given the factory bank, then the browser row of `J6 Pure` shows "all J6", a hybrid shows its distinct labels in the order of §5.2, and the search text "ob" lists exactly the presets whose name, author, comment or character summary contain it |
 | AC-U11.2 | Given a layer whose 14 stages are J6, then the Set all row reads "Characters: All Juno-6/60" and J6 is lit; after `lfo3.style` changes to P5 it reads "Characters: Mixed" and no button is lit; the change shows within 50 ms |
 | AC-U11.3 | Given the arpeggiator list C4, E4, G4 and range 1: Up/Down exclusive draws 8 bars for two cycles of C E G E with the caption "Your keys, 4 steps, then repeats"; Up/Down inclusive draws 12 bars with "6 steps"; Random ends the caption with ", random order"; with an empty list the caption starts "Example C E G" |
@@ -1421,7 +1445,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | ID | Criterion |
 | --- | --- |
 | AC-P1.1 | Given a preset file with an unknown ID, a missing ID, a value out of range and an unknown choice label, then it loads with ignore, default, clamp and default; given invalid JSON, another `format`, `version` 3, 0 bytes or more than 1 MB, the message of §5.9 appears and the patch is unchanged |
-| AC-P1.2 | Given a preset file and a plugin state of version 1 with one of the ranges named in R-P1a at positions 0.3, 0.5 and 0.8, when it is loaded, then the time, rate or speed is that of version 1.1.0 within 0.01 %; a file or state of version 2 is taken as it is |
+| AC-P1.2 | Given a preset file and a plugin state of version 1 with one of the ranges named in R-P1a at positions 0.3, 0.5 and 0.8, when it is loaded, then the time, rate or speed is that of version 1.1.0 within 0.01 %; for M12 a stored attack of 20 s becomes 16 s and a rate of 40 Hz becomes 25 Hz, the ends of today's ranges; a file or state of version 2 is taken as it is |
 | AC-P2.1 | Given a modified patch with chord, CC map and settings, when the state is saved and loaded into a new instance, then all positions and data are equal and a 5 s render is identical sample for sample |
 | AC-P3.1 | Given the factory bank, then it holds the 16 presets of §4.5 with the values of Appendix A; saving as "Init" creates a user file and leaves the factory preset unchanged |
 | AC-P4.1 | Given a changed setting, then `settings.json` holds it within 1 s; a new instance starts with it; a damaged file gives defaults without a message |
@@ -1532,7 +1556,7 @@ Signature: the filter runs on Core B (two poles); the eight voices sit at eight 
 
 ### A.5 `M12 Pure` — category Pad
 
-Styles: M12. `osc1.level` 0.7, `osc2.saw` off, `osc2.pulse` on, `osc2.pw` 0.3, `osc2.fine` +4 cents, `osc2.level` 0.7, `flt.mode` LP4, `flt.cutoff` 900 Hz, `flt.reso` 0.2, `flt.envAmt` +3 octaves, `env1.attack` x = 0.35, `env1.decay` x = 0.6, `env1.release` x = 0.5, `env2.attack` x = 0.3, `env2.release` x = 0.5, `voice.count` 12, matrix: slot 01 Velocity → Cutoff +0.3 Linear; slot 02 Pressure → Cutoff +0.2 Linear; slot 03 LFO 2 → Osc 2 pulse width +0.3 Linear; slot 04 Mod wheel → LFO 1 Amp +1.0 Linear, with `lfo1.amp` 0, `osc.lfoDepth` x = 0.4.
+Styles: M12. `osc1.level` 0.7, `osc2.saw` off, `osc2.pulse` on, `osc2.pw` 0.3, `osc2.fine` +4 cents, `osc2.level` 0.7, `flt.mode` LP4, `flt.cutoff` 900 Hz, `flt.reso` 0.2, `flt.envAmt` +3 octaves, `env1.attack` x = 0.3581, `env1.decay` x = 0.5209, `env1.release` x = 0.4341, `env2.attack` x = 0.3069, `env2.release` x = 0.4341, `lfo1.rate` and `lfo2.rate` x = 0.8186, `voice.count` 12, matrix: slot 01 Velocity → Cutoff +0.3 Linear; slot 02 Pressure → Cutoff +0.2 Linear; slot 03 LFO 2 → Osc 2 pulse width +0.3 Linear; slot 04 Mod wheel → LFO 1 Amp +1.0 Linear, with `lfo1.amp` 0, `osc.lfoDepth` x = 0.4.
 
 Signature: twelve voices; the attack of Envelope 2 is a straight line; four matrix slots are in use.
 
@@ -1672,7 +1696,7 @@ Project files, read for this spec. Page numbers are PDF pages unless marked "pri
 | Juno-6/60/106 | Owner's manuals; Juno-60 service notes | Juno-60 OM p.34–35 (specifications); SN p.9 |
 | Prophet-5 | Operation manual CM1000D (2/82); Service manual TM1000D.2 | OM printed p.17–20, 24–25, 38; SM p.2-8, 2-9, 3-17 |
 | OB-Xa | Owner's manual, 3rd edition; Service manual, 3rd edition | OM p.15–19; SM p.44 |
-| Matrix-12 | Owner's manual, 1st edition; Xpander service manual | OM printed p.10, 108–146; SM printed p.18–28 |
+| Matrix-12 | Owner's manual, 1st edition; Xpander owner's manual (the same voice); Xpander service manual | OM printed p.10, 108–146; OM Xpander printed p.30, 32, 45; SM printed p.18–28 |
 | CS-80 | Owner's manual; Service manual | OM p.17, 19, 36, 43, 53 (specifications); SM p.41–42 |
 | Memorymoog | Owner's manual; Service information; Memorymoog Plus sequencer operation | OM specifications and panel chapters; SM p.18–24; sequencer manual p.2–6 |
 | Polysix | Owner's manual; Service manual | OM whole; SM p.2, 6–9 |

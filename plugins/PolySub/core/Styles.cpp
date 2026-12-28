@@ -36,23 +36,27 @@ struct TimeLaw
     {
         return unit(kind == 'e' ? expPos(a, b, v) : (kind == 'p' ? powPos(2, a, b, v) : p5Position(v)));
     }
+    double longest() const { return kind == '5' ? 30.0 : b; }
 };
 
 constexpr TimeLaw attackLaws[numStyles] = { { 'e', 0.001, 6 },  { 'p', 0.001, 3 }, { '5', 0, 0 },
-                                            { 'e', 0.001, 10 }, { 'e', 0.001, 20 }, { 'e', 0.001, 1 },
+                                            { 'e', 0.001, 10 }, { 'e', 0.001, 16 }, { 'e', 0.001, 1 },
                                             { 'e', 0.001, 10 }, { 'e', 0.001, 15 }, { 'e', 0.001, 5 } };
 constexpr TimeLaw decayLaws[numStyles] = { { 'e', 0.001, 12 }, { 'p', 0.002, 12 }, { '5', 0, 0 },
-                                           { 'e', 0.002, 15 }, { 'e', 0.001, 20 }, { 'e', 0.01, 10 },
+                                           { 'e', 0.002, 15 }, { 'e', 0.001, 90 }, { 'e', 0.01, 10 },
                                            { 'e', 0.002, 20 }, { 'e', 0.001, 15 }, { 'e', 0.005, 10 } };
+
+/** Limit of a modulated time in seconds: every style can double its longest time. */
+double limitOf(const TimeLaw& law) { return std::max(60.0, 2 * law.longest()); }
 
 struct RateLaw
 {
     double a, b;
 };
-// J8: 30 Hz at the top, 9.8 octaves down to the bottom.
-const RateLaw rateLaws[numStyles] = { { 30.0 * std::pow(2.0, -9.8), 30 }, { 0.3, 20 },   { 0.04, 20 },
-                                      { 0.1, 20 },                        { 0.05, 40 },  { 0.7, 60 },
-                                      { 0.1, 100 },                       { 0.033, 50 }, { 0.1, 100 } };
+// J8: 30 Hz at the top, 9.8 octaves down to the bottom. M12: one cycle in 30 s at the bottom.
+const RateLaw rateLaws[numStyles] = { { 30.0 * std::pow(2.0, -9.8), 30 }, { 0.3, 20 },      { 0.04, 20 },
+                                      { 0.1, 20 },                        { 1.0 / 30, 25 }, { 0.7, 60 },
+                                      { 0.1, 100 },                       { 0.033, 50 },    { 0.1, 100 } };
 constexpr double lfoDelayMax[numStyles] = { 4, 2, 5, 5, 5, 5, 5, 8, 5 };
 
 /** Course of the LFO delay as fractions of the set time. */
@@ -259,6 +263,8 @@ double highpassMagnitude(bool slope12, double fh, double r, double f)
 
 double envAttackTime(int style, double x) { return attackLaws[style].at(unit(x)); }
 double envDecayTime(int style, double x) { return decayLaws[style].at(unit(x)); }
+double envAttackLimit(int style) { return limitOf(attackLaws[style]); }
+double envDecayLimit(int style) { return limitOf(decayLaws[style]); }
 double envAttackPosition(int style, double seconds) { return attackLaws[style].pos(seconds); }
 double envDecayPosition(int style, double seconds) { return decayLaws[style].pos(seconds); }
 

@@ -46,14 +46,18 @@ struct StepRamp
     }
 };
 
-/** Two-pole Butterworth low-pass. */
-struct LowPass2
+/** Low-pass of up to two poles, with zeros where the coefficients ask for them. */
+struct LowPass
 {
     float s1 = 0, s2 = 0;
     struct Coefficients
     {
         float g = 0, a = 0, h = 0;
-        void set(double cutoff, double fs);
+        float band = 0, high = 0; ///< shares that place the zeros; both 0: plain bilinear low-pass
+        /** Two-pole Butterworth, bilinear: falls to nothing at half the sample rate. */
+        void setBilinear(double cutoff, double fs);
+        /** Follows the analog filter up to half the sample rate. `q` 0: one pole. */
+        void setMatched(double cutoff, double q, double fs);
     };
     float process(float x, const Coefficients& c)
     {
@@ -62,7 +66,21 @@ struct LowPass2
         s1 = bp + v1;
         const float v2 = c.g * bp, lp = v2 + s2;
         s2 = lp + v2;
-        return lp;
+        return lp + c.band * bp + c.high * hp;
+    }
+};
+
+/** Low-passes in series. */
+struct FilterChain
+{
+    static constexpr int most = 3;
+    LowPass::Coefficients sections[most];
+    int count = 0;
+    float process(float x, LowPass* states) const
+    {
+        for (int i = 0; i < count; ++i)
+            x = states[i].process(x, sections[i]);
+        return x;
     }
 };
 
@@ -91,8 +109,12 @@ private:
     double fs = 48000;
     std::vector<float> lines[2];
     int writeAt = 0;
-    LowPass2 filters[3];
-    LowPass2::Coefficients coefficients;
+    /** The filters of each effect type in front of and behind its delay lines (R-E18). */
+    struct Filters
+    {
+        FilterChain before, after;
+    } filters[numFxTypes];
+    LowPass beforeLine[2][FilterChain::most], afterTap[3][FilterChain::most];
     int active = FxOff;
     double phase = 0, fastPhase = 0;
     double fade = 0;      ///< 0..1, share of the effect

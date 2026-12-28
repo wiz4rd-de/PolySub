@@ -774,6 +774,76 @@ TEST_CASE("AC-E18.8 the effect chains of the nine styles")
     }
 }
 
+TEST_CASE("AC-E18.9 filters of the slot effects")
+{
+    // The low-passes on the Juno-60 chorus board: two four-pole filters and one pole.
+    const auto section = [](double f, double feedback, double ground)
+    {
+        const double cutoff = 1 / (2 * std::numbers::pi * 22e3 * std::sqrt(feedback * ground)),
+                     r = f * f / cutoff / cutoff;
+        return -10 * std::log10((1 - r) * (1 - r) + 4 * r * ground / feedback);
+    };
+    const auto original = [&](double f)
+    {
+        const double r = f * 2 * std::numbers::pi * 10e3 * 2.2e-9;
+        return 2 * (section(f, 820e-12, 680e-12) + section(f, 1.8e-9, 270e-12)) - 10 * std::log10(1 + r * r);
+    };
+    // What the effect adds to the left side of a sine, sweep included.
+    const auto wet = [](double rate, int type, double f, double depth)
+    {
+        Chain c(rate);
+        c.p.fxType[0] = type;
+        c.p.fxSpeed[0] = 0.5;
+        c.p.fxDepth[0] = depth;
+        c.run(2.5, c.sine(f));
+        for (size_t i = 0; i < c.left.size(); ++i)
+            c.left[i] -= c.in[i];
+        return c.left;
+    };
+    const auto level = [&](double rate, int type, double f)
+    {
+        // From 0.1 s on, whole sweeps of Chorus I and II.
+        const double seconds = type == FxJ6Chorus1 ? 1 / 0.513 : 2 / 0.863;
+        return decibels(rms(wet(rate, type, f, 0.5), static_cast<size_t>(0.1 * rate),
+                            static_cast<size_t>((0.1 + seconds) * rate)) /
+                        (0.5 / std::numbers::sqrt2));
+    };
+    const double gain = decibels(1.12);
+    for (const double rate : { 44100.0, 48000.0, 96000.0, 192000.0 })
+        for (const int type : { FxJ6Chorus1, FxJ6Chorus2, FxJ6Chorus12 })
+        {
+            for (const double f :
+                 { 1000.0, 3000.0, 5000.0, 7000.0, 8000.0, 10000.0, 12000.0, 14000.0, 15000.0 })
+            {
+                CAPTURE(rate, type, f);
+                CHECK(level(rate, type, f) - gain == Approx(original(f)).margin(2));
+            }
+            CAPTURE(rate, type);
+            CHECK(level(rate, type, 10000) - gain == Approx(-11).margin(2));
+            CHECK(level(rate, type, 15000) - gain == Approx(-36).margin(2));
+        }
+
+    // While the delay changes at a constant speed v, the interpolation puts images at multiples of v·fs
+    // around the tone. From 0.35 to 0.8 s the triangle of Chorus II falls.
+    const double v = 4 * 3.8e-3 * 0.863;
+    for (const double rate : { 44100.0, 48000.0 })
+        for (const double f : { 3000.0, 6000.0, 10000.0, 14000.0, 17000.0, 20000.0 })
+        {
+            const auto x = wet(rate, FxJ6Chorus2, f, 1);
+            for (const int image : { -3, -2, -1, 1, 2, 3 })
+            {
+                CAPTURE(rate, f, image);
+                const double at = f * (1 + v) + image * v * rate;
+                if (at > 0 && at < rate / 2)
+                    CHECK(decibels(toneLevel(x, at, rate, static_cast<size_t>(0.35 * rate),
+                                             static_cast<size_t>(0.8 * rate)) /
+                                   0.5) < -33);
+            }
+        }
+
+    CHECK(level(96000, FxP6Chorus, 9000) == Approx(-3).margin(0.2));
+}
+
 // ================================ Output, variation, macros ================================
 
 TEST_CASE("AC-E19.1 limiter, volume and mono")
@@ -852,10 +922,12 @@ TEST_CASE("AC-E19.2 the limiter only delays below its ceiling and does not cut p
     CHECK(isDelayed(render(0.96, 0.1), 2 * delay));
     CHECK(limiter.takeLowestGain() == 1.0f);
 
-    // 8 dB too loud, from one sample to the next
-    const auto loud = render(2.5, 1.0).second;
+    // 8 and 16 dB too loud, from one sample to the next
+    const double level = GENERATE(2.5, 6.1);
+    CAPTURE(level);
+    const auto loud = render(level, 1.0).second;
     CHECK(peak(loud) <= Approx(0.966).epsilon(1e-6));
-    CHECK(limiter.takeLowestGain() == Approx(0.966 / 2.5).epsilon(0.001));
+    CHECK(limiter.takeLowestGain() == Approx(0.966 / level).epsilon(0.001));
     std::vector<float> left(loud.size() / 2);
     bool together = true;
     for (size_t i = 0; i < left.size(); ++i)

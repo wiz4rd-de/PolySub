@@ -138,11 +138,13 @@ TEST_CASE("AC-P1.2 a state of version 1 keeps its times, rates and speeds")
         <PARAM id="a.env1.style" value="4"/><PARAM id="a.env1.release" value="0.5"/><PARAM id="a.env1.sustain" value="0.25"/>
         <PARAM id="b.env2.style" value="3"/><PARAM id="b.env2.attack" value="0.5"/>
         <PARAM id="a.lfo1.style" value="5"/><PARAM id="a.lfo1.rate" value="0.5"/><PARAM id="a.lfo2.rate" value="0.5"/>
+        <PARAM id="b.lfo1.style" value="4"/><PARAM id="b.lfo1.rate" value="0.5"/>
         <PARAM id="a.fx1.type" value="6"/><PARAM id="a.fx1.speed" value="0.5"/>
         <PARAM id="a.ring.speed" value="0.5"/><PARAM id="p.arp.rate" value="0.5"/></PolySub>)"));
     CHECK(envDecayTime(4, i.pos("a.env1.release")) == Approx(std::sqrt(0.001 * 20)).epsilon(1e-4));
     CHECK(envAttackTime(3, i.pos("b.env2.attack")) == Approx(std::sqrt(0.001 * 10)).epsilon(1e-4));
     CHECK(lfoRateHz(5, i.pos("a.lfo1.rate")) == Approx(std::sqrt(0.7 * 60)).epsilon(1e-4));
+    CHECK(lfoRateHz(4, i.pos("b.lfo1.rate")) == Approx(std::sqrt(0.05 * 40)).epsilon(1e-4));
     CHECK(fxRateHz(6, i.pos("a.fx1.speed")) == Approx(0.6).epsilon(1e-4));
     CHECK(i.value("a.ring.speed") == Approx(std::sqrt(0.5 * 3000)).epsilon(1e-4));
     CHECK(i.value("p.arp.rate") == Approx(std::sqrt(50.0)).epsilon(1e-4));

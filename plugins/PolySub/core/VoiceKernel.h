@@ -138,7 +138,6 @@ struct KernelParams
 
     bool oscOn[3] {};
     int waves[3] {};
-    float waveNorm[3] {};
     float tracking[3] {}; ///< v * tau * fo / 2^32
     float dutyMin[3] {};
     bool sync = false;
