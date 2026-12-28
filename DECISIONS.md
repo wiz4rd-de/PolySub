@@ -151,3 +151,9 @@ the simplest behaviour that fits the spec where the spec leaves room.
 87. **Calculated times, rounded** (R-E11): the parts give 1.13 ms to 16.6 s for the time constant, so an attack of 1.65 ms to 24.3 s and a release of 5.6 to 83 s. The table uses 1.7 ms to 25 s and 6 ms to 85 s, the values of the issue; the difference is far below the part tolerances. The spacing in between is even in octaves, as in the chip, if the knob moves the control voltage evenly.
 88. **Attack target stays 1.3** (R-E11): the data sheet of the AS3310 names 7.0 V behind a peak of 5 V, which would be 1.4 and an attack of 1.4 ms to 21 s. The times of the issue are calculated with 1.3, and changing the target would change the shape of every existing attack with this style.
 89. **Shortest times are longer than in 1.1.0** (R-E11): attack 1.7 instead of 1 ms, decay and release 6 instead of 2 ms. Stored shorter times go to the new shortest one. `OB Pure` (Appendix A.4) had attacks of 1.6 and 1.2 ms and starts at 1.7 ms now; its other times are the same.
+
+## Phase modes of the Matrix-12
+
+90. **Whole numbers as weights** (R-E9): the resistors give 1, −3.01, 6.06, −4.02. As in the other modes the weights are the numbers they stand for, 1, −3, 6, −4. The difference is within the 1 % of the parts and would only leave the lowest bass at −30 dB instead of silencing it.
+91. **Only the M12 style mixes in the dry signal** (R-E9): in the other styles Phase and Phase+LP1 are extensions without an original to follow, so they stay pure all-passes and existing sounds with them stay as they are.
+92. **The name "Phaser (all-pass)" stays for all styles** (§4.5): the service manual calls the mode "3P AP" too, although its mix is not a pure all-pass.

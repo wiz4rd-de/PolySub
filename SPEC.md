@@ -764,12 +764,16 @@ Resonance position: `r = clamp(flt.reso + matrix Resonance + 0.5·m2, 0, 1)`, m2
 | BP4 | 0 | 0 | 1 | −2 | 1 | 4 | 12/12 dB band-pass |
 | Notch | 1 | −2 | 2 | 0 | 0 | 1 | two-pole notch |
 | Phase | 1 | −6 | 12 | −8 | 0 | 1 | three-pole all-pass |
+| Phase, M12 | 1 | −3 | 6 | −4 | 0 | 1 | all-pass and dry signal in equal parts |
 | HP2+LP1 | 0 | 1 | −2 | 1 | 0 | 2.6 | 12 dB high-pass with 6 dB low-pass |
 | HP3+LP1 | 0 | 1 | −3 | 3 | −1 | 3.08 | 18 dB high-pass with 6 dB low-pass |
 | Notch+LP1 | 0 | 1 | −2 | 2 | 0 | 1 | notch with 6 dB low-pass |
 | Phase+LP1 | 0 | 1 | −6 | 12 | −8 | 1 | all-pass with 6 dB low-pass |
+| Phase+LP1, M12 | 0 | 1 | −3 | 6 | −4 | 1 | all-pass and dry signal, with 6 dB low-pass |
 
 The a_i are multiplied by Scale. The scales set the peak of the band-pass responses to 0 dB at k = 0.
+
+*Phase modes of the M12.* The summing resistors RX81–RX84 are 100, 33.2, 16.5 and 24.9 kΩ (SM Xpander p.27), which gives the weights 1, −3, 6, −4 with signs from the buffers: half the all-pass plus half the dry signal, `s·(s² + 3)/(1 + s)³`. At k = 0 the response has a notch at √3·fc = 1.73·fc and falls by 6 dB per octave towards 0 Hz (−8.8 dB at fc/8, −3.5 dB at fc/4 with Phase), while the pure all-pass of the other styles leaves every level as it is. Resonance moves neither the notch nor the zero at 0 Hz. According to the function table on the same page switch S1 is open for Phase (FD = 1), so its loop has three sections, and closed for Phase+LP1 (FD = 0), which keeps four and oscillates at the top of the resonance.
 
 *Filter styles.*
 
@@ -1362,6 +1366,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E9.6 | Given style OB and a 110 Hz sawtooth with fc = 2 kHz: in LP2 the output RMS at r = 0.8 is higher than at r = 0; in LP4 it is lower. Given style MM, fc = 5 kHz, r = 0 and a 110 Hz sine injected at the filter input, the total harmonic distortion at the filter output exceeds 5 % for an amplitude of 3 and is below 0.5 % for an amplitude of 0.05 |
 | AC-E9.7 | Given each style, then the original and the additional modes together are exactly the modes it plays without a fallback, each once and in the order of the table; the original modes are those of "Modes per style" |
 | AC-E9.8 | Given J8, J6, P5, OB, M12, MM and P6 in LP4, then the aliasing limits of R-E9 hold; given M12 in HP1 with fc = 20 Hz at 44.1 to 192 kHz, then a small sine from 500 Hz to 19.9 kHz passes within ±0.1 dB and one of 34 kHz is at least 55 dB down |
+| AC-E9.9 | Given M12 with fc = 1 kHz in Phase and in Phase+LP1, then at r = 0 a sine at √3·fc leaves the filter more than 45 dB down, at fc/8 it is 8.8 dB down within ±0.5 dB, and at fc/2, fc and 4·fc the level is that of `s·(s² + 3)/(1 + s)³`, with Phase+LP1 also times `1/(1 + s)`, within ±0.5 dB; the notch is at the same place at r = 0.5; given J8, J6, P5, OB, MM and P6 in Phase at r = 0, then every one of these frequencies passes within ±0.5 dB |
 | AC-E10.1 | Given `amp.velAmt` 0.5 and velocity 64 (Linear curve), then the gain factor is 0.752 ± 0.002; given `amp.lfoDepth` at depth 0.5, the level swings between 0.5 and 1 in every LFO style and with each of the five shapes from Triangle to Square; `kbd.levelHigh` +1 at note 96 gives +12 dB ± 0.1; `press.level` 1 without pressure gives −12 dB ± 0.1 |
 | AC-E10.2 | Given `amp.pan` −1, 0, +1, then left/right gains are (1, 0), (0.707, 0.707), (0, 1) ± 0.001; with `amp.spread` 1 voices 0 and 1 sit at −1/8 and +1/8 |
 | AC-E10.3 | Given `amp.sine` at 1 and the filter closed (cutoff 20 Hz, all levels 0), then the output is a sine at Oscillator 1's pitch; given `amp.envMode` Gate, the level rises and falls in 2 ms ramps |
