@@ -40,6 +40,20 @@ constexpr double ensembleFastDepth = 1.5 * 100.0e3 / 1.2e6;
 constexpr float ensembleGain = 1.14f;
 /** P6 Chorus: level of the delayed signal against the dry one (service manual, fig. 8; KLM-368: R91, R100) */
 constexpr float chorusWet = 0.5f;
+
+// CS Chorus and CS Tremolo: boards OE1 and OE2 of the CS-80 (service manual pp. 55-58), later revision.
+/** The fast LFO A against the slow one B: 56 ms and 0.5 s at full speed (adjustment procedures p. 21). */
+constexpr double csRatio = 0.5 / 0.056;
+/** Delay of the first tap in ms: 256 clock periods of 9.75 us, the middle of the 7 to 12.5 us of p. 21. The
+    second one is twice as long. */
+constexpr double csDelay = 2.5;
+/** How far the LFOs move the gains at full depth, and the delays against the gains (D). */
+constexpr double csChorusSwing = 0.7, csTremoloSwing = 0.54, csClockShare = 1.0 / 7.0;
+/** The first tap against the dry signal: 1.4 times as loud at 1 kHz, where the filters pass most, 0.215 (D). The
+    second one is set lower by 0.58 : 0.65 V (p. 21). */
+constexpr double csFirstTap = 1.4 / 0.215, csSecondTap = csFirstTap * 0.58 / 0.65;
+/** They keep the loudness of 1.1.0 (D). */
+constexpr double csChorusLevel = 0.8, csTremoloLevel = 0.37;
 } // namespace
 
 // ---- Low-pass ---------------------------------------------------------------------------------------------
@@ -88,16 +102,33 @@ void LowPass::Coefficients::setMatched(double cutoff, double q, double sampleRat
     band = static_cast<float>(std::sqrt(std::max(0.0, rest / (u2 * g2))));
 }
 
+void LowPass::Coefficients::setHighPass(double cutoff, double q, double sampleRate)
+{
+    const double gd = std::tan(pi * std::min(cutoff, 0.45 * sampleRate) / sampleRate), k = 1.0 / q;
+    g = static_cast<float>(gd);
+    a = static_cast<float>(k + gd);
+    h = static_cast<float>(1.0 / (1.0 + gd * (k + gd)));
+    low = band = 0;
+    high = 1;
+}
+
 // ---- Filters of the slot effects ----------------------------------------------------------------------------
 
 namespace
 {
-/** One low-pass section as it stands in the schematic. */
+enum class SectionKind
+{
+    Matched,
+    Bilinear,
+    HighPass
+};
+
+/** One section as it stands in the schematic. */
 struct Section
 {
     double cutoff = 0; ///< Hz; 0: no section
     double q = 0;      ///< 0: one pole
-    bool matched = true;
+    SectionKind kind = SectionKind::Matched;
 };
 
 Section onePole(double ohms, double farads)
@@ -110,6 +141,14 @@ Section sallenKey(double ohms, double feedback, double ground)
 {
     return { 1.0 / (2.0 * pi * ohms * std::sqrt(feedback * ground)), 0.5 * std::sqrt(feedback / ground) };
 }
+
+/** Two RC high-passes in series. */
+Section highPasses(double ohms1, double farads1, double ohms2, double farads2)
+{
+    const double a = 1.0 / (ohms1 * farads1), b = 1.0 / (ohms2 * farads2);
+    return { std::sqrt(a * b) / (2.0 * pi), std::sqrt(a * b) / (a + b), SectionKind::HighPass };
+}
+double parallel(double a, double b) { return a * b / (a + b); }
 
 struct SlotFilters
 {
@@ -131,8 +170,19 @@ SlotFilters slotFilters(int type)
             const Section input = onePole(10.0e3, 2.2e-9);               // R15, C7
             return { { first, second, input }, { first, second } };
         }
+        case FxCsChorus:
+        case FxCsTremolo:
+        {
+            // CS-80, later revision. OE2: the same low-pass in front of the delay chip and behind each half of it,
+            // the coupling into the amplifier behind that, and the load of each VCA, which the 100 kOhm of the mixer
+            // on OE1 share. OE1: the coupling behind that mixer into the switch, 68 kOhm and the output amplifier.
+            const Section low = sallenKey(10.0e3, 1.8e-9, 680.0e-12);
+            const double load = parallel(10.0e3, 68.0e3 + parallel(10.0e3, 100.0e3));
+            return { { low, highPasses(10.0e3, 0.1e-6, load, 0.01e-6) },
+                     { low, onePole(parallel(27.0e3, 100.0e3), 0.015e-6) } };
+        }
         default:
-            return { {}, { { 9000.0, 1.0 / std::numbers::sqrt2, false } } }; // D
+            return { {}, { { 9000.0, 1.0 / std::numbers::sqrt2, SectionKind::Bilinear } } }; // D
     }
 }
 
@@ -144,10 +194,12 @@ FilterChain makeChain(const Section (&sections)[FilterChain::most], double sampl
         if (s.cutoff <= 0)
             continue;
         auto& c = chain.sections[chain.count++];
-        if (s.matched)
-            c.setMatched(s.cutoff, s.q, sampleRate);
-        else
-            c.setBilinear(s.cutoff, sampleRate);
+        switch (s.kind)
+        {
+            case SectionKind::Matched: c.setMatched(s.cutoff, s.q, sampleRate); break;
+            case SectionKind::Bilinear: c.setBilinear(s.cutoff, sampleRate); break;
+            case SectionKind::HighPass: c.setHighPass(s.cutoff, s.q, sampleRate); break;
+        }
     }
     return chain;
 }
@@ -216,8 +268,7 @@ void J6Highpass::process(float* audio, int n, int step)
 void EffectSlot::prepare(double sampleRate)
 {
     fs = sampleRate;
-    for (auto& l : lines)
-        l.assign(length, 0.0f);
+    line.assign(length, 0.0f);
     for (int type = 0; type < numFxTypes; ++type)
     {
         const SlotFilters f = slotFilters(type);
@@ -229,42 +280,38 @@ void EffectSlot::prepare(double sampleRate)
 
 void EffectSlot::reset()
 {
-    for (auto& l : lines)
-        std::fill(l.begin(), l.end(), 0.0f);
+    std::fill(line.begin(), line.end(), 0.0f);
     writeAt = 0;
-    for (auto& states : beforeLine)
-        std::fill(std::begin(states), std::end(states), LowPass {});
+    std::fill(std::begin(beforeLine), std::end(beforeLine), LowPass {});
     for (auto& states : afterTap)
         std::fill(std::begin(states), std::end(states), LowPass {});
-    phase = fastPhase = 0;
+    phase = secondPhase = 0;
     fade = 0;
     primed = false;
     mixRamp = {};
-    tremLeft = {};
-    tremRight = {};
+    for (auto& gain : tapGains)
+        gain = {};
 }
 
-float EffectSlot::read(int line, float delaySamples) const
+float EffectSlot::read(float delaySamples) const
 {
     // Four-point Hermite interpolation; the shortest delay of all effects is above two samples.
     const float position = static_cast<float>(writeAt + length) - delaySamples;
     const auto whole = static_cast<int>(position);
     const float t = position - static_cast<float>(whole);
-    const auto& l = lines[line];
-    const auto at = [&](int i) { return l[static_cast<size_t>((whole + i) & (length - 1))]; };
+    const auto at = [&](int i) { return line[static_cast<size_t>((whole + i) & (length - 1))]; };
     const float a = at(-1), b = at(0), c = at(1), d = at(2);
     const float c1 = 0.5f * (c - a), c2 = a - 2.5f * b + 2.0f * c - 0.5f * d, c3 = 0.5f * (d - a) + 1.5f * (b - c);
     return b + t * (c1 + t * (c2 + t * c3));
 }
 
-float EffectSlot::readFine(int line, float delaySamples) const
+float EffectSlot::readFine(float delaySamples) const
 {
     // Six-point Lagrange interpolation, for an output that has no dry signal beside its lines.
     const float position = static_cast<float>(writeAt + length) - delaySamples;
     const auto whole = static_cast<int>(position);
     const float t = position - static_cast<float>(whole);
-    const auto& l = lines[line];
-    const auto at = [&](int i) { return l[static_cast<size_t>((whole + i) & (length - 1))]; };
+    const auto at = [&](int i) { return line[static_cast<size_t>((whole + i) & (length - 1))]; };
     const float a = t + 2, b = t + 1, d = t - 1, e = t - 2, f = t - 3;
     const float ab = a * b, de = d * e, abt = ab * t, def = de * f;
     return t * def * (b * at(-2) * (-1.0f / 120) + a * at(-1) * (1.0f / 24)) - ab * def * at(0) * (1.0f / 12)
@@ -289,11 +336,12 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
     const double rate = fxRateHz(active, speed);
     currentRate = rate;
     phase = advancePhase(phase, rate * dt);
-    fastPhase = advancePhase(fastPhase, rate * ensembleRatio * dt);
+    const bool cs = active == FxCsChorus || active == FxCsTremolo;
+    secondPhase = advancePhase(secondPhase, rate * (cs ? 1.0 / csRatio : ensembleRatio) * dt);
     const double tri = triangle(phase), sin = sine(phase);
     double ms[3] {};
     int taps = 2;
-    double gainL = 1, gainR = 1;
+    double gains[4] { 1, 1, 1, 1 }; // CS: taps 1 and 2 on the left, 1 and 2 on the right
     switch (active)
     {
         case FxJ6Chorus1:
@@ -323,21 +371,24 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
                 ms[i] = 5.0
                         + 2.0 * depth
                               * (1.5 * sine(advancePhase(phase, i / 3.0))
-                                 + ensembleFastDepth * sine(advancePhase(fastPhase, i / 3.0)));
+                                 + ensembleFastDepth * sine(advancePhase(secondPhase, i / 3.0)));
             taps = 3;
             break;
         case FxCsChorus:
-            ms[0] = std::max(0.5, 4.0 + 4.0 * depth * sin);
-            ms[1] = std::max(0.5, 4.0 - 4.0 * depth * sin);
-            gainL = 1.0 - 0.2 * depth * (1.0 + sin) / 2.0;
-            gainR = 1.0 - 0.2 * depth * (1.0 - sin) / 2.0;
-            break;
         case FxCsTremolo:
-            ms[0] = 2.0 + depth * sin;
-            ms[1] = 2.0 - depth * sin;
-            gainL = 0.6 * (1.0 - depth * (1.0 + sin) / 2.0);
-            gainR = 0.6 * (1.0 - depth * (1.0 - sin) / 2.0);
+        {
+            const double swing = depth * (active == FxCsChorus ? csChorusSwing : csTremoloSwing);
+            const double level = active == FxCsChorus ? csChorusLevel : csTremoloLevel;
+            const double a = swing * sin, b = swing * sine(secondPhase);
+            // Both LFOs reach the clock, A inverted.
+            ms[0] = csDelay * (1.0 + csClockShare * (b - a));
+            ms[1] = 2.0 * ms[0];
+            gains[0] = level * csFirstTap * (1.0 + a);
+            gains[1] = level * csSecondTap * (1.0 + b);
+            gains[2] = level * csFirstTap * (1.0 - b);
+            gains[3] = level * csSecondTap * (1.0 - a);
             break;
+        }
         default: break;
     }
 
@@ -353,8 +404,9 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
     primed = true;
 
     auto wetShare = mixRamp.to(mix * fade, n);
-    auto left = tremLeft.to(gainL, n), right = tremRight.to(gainR, n);
-    const bool ownChannel = active == FxCsChorus || active == FxCsTremolo;
+    StepRamp::Line tapGain[4] { tapGains[0].to(gains[0], n), tapGains[1].to(gains[1], n), tapGains[2].to(gains[2], n),
+                                tapGains[3].to(gains[3], n) };
+    const auto csDry = static_cast<float>(active == FxCsChorus ? csChorusLevel : csTremoloLevel);
     // Filtering in front of the line also keeps the interpolation from aliasing.
     const auto& [before, after] = filters[active];
 
@@ -362,16 +414,13 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
     {
         const float xl = audio[2 * i], xr = audio[2 * i + 1];
         const float mono = 0.5f * (xl + xr);
-        lines[0][static_cast<size_t>(writeAt)] = before.process(ownChannel ? xl : mono, beforeLine[0]);
-        if (ownChannel)
-            lines[1][static_cast<size_t>(writeAt)] = before.process(xr, beforeLine[1]);
+        line[static_cast<size_t>(writeAt)] = before.process(mono, beforeLine);
 
         float w[3] {};
         for (int k = 0; k < taps; ++k)
         {
             delays[k] += steps[k];
-            const float tap =
-                active == FxP6Ensemble ? readFine(0, delays[k]) : read(ownChannel ? k : 0, delays[k]);
+            const float tap = active == FxP6Ensemble ? readFine(delays[k]) : read(delays[k]);
             w[k] = after.process(tap, afterTap[k]);
         }
         writeAt = (writeAt + 1) & (length - 1);
@@ -394,8 +443,9 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
                 break;
             case FxCsChorus:
             case FxCsTremolo:
-                yl = (xl + w[0]) * left.next();
-                yr = (xr + w[1]) * right.next();
+                // The two taps change places between the sides.
+                yl = csDry * xl + tapGain[0].next() * w[0] + tapGain[1].next() * w[1];
+                yr = csDry * xr + tapGain[2].next() * w[0] + tapGain[3].next() * w[1];
                 break;
             default:
                 yl += 1.12f * w[0];
