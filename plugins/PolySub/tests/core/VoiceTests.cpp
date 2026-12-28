@@ -554,13 +554,82 @@ TEST_CASE("AC-E18.2 resonators")
             at = f;
         }
     CHECK(at == Approx(1000).epsilon(0.02));
-    CHECK(top == Approx(1.5).epsilon(0.03));
+    CHECK(top == Approx(1.31).epsilon(0.03));
     double from = 1000, to = 1000;
     while (response(from, 0, 1000, false) > top / std::sqrt(2.0))
         from -= 4;
     while (response(to, 0, 1000, false) > top / std::sqrt(2.0))
         to += 4;
     CHECK(to - from == Approx(200).epsilon(0.1));
+
+    // The high-pass in front, seen through three resonators at 60 Hz.
+    const auto level = [](double sampleRate, double f, double mix, double resonators)
+    {
+        Chain c(sampleRate);
+        c.p.resOn = true;
+        c.p.resMix = mix;
+        c.p.resDepth = 0;
+        c.p.resF[0] = c.p.resF[1] = c.p.resF[2] = resonators;
+        c.run(1.2, c.sine(f));
+        return decibels(toneLevel(c.left, f, c.fs, static_cast<size_t>(sampleRate * 0.6)) / 0.5);
+    };
+    using Complex = std::complex<double>;
+    for (double sampleRate : { 44100.0, 48000.0, 192000.0 })
+        for (double f : { 20.0, 30.0, 48.0, 100.0, 126.0, 200.0, 400.0 })
+        {
+            const Complex h(0, f / 47.75), b(0, f / 60);
+            const Complex highPass = h * h / (h * h + h / 0.337 + 1.0), bandPass = b / 5.0 / (b * b + b / 5.0 + 1.0);
+            INFO(sampleRate << " Hz, tone " << f << " Hz");
+            const double expected = decibels(std::abs(highPass * bandPass) * 3 * 1.3145);
+            CHECK(level(sampleRate, f, 1, 60) == Approx(expected).margin(0.3));
+            // It is in front of the other end of the intensity control too.
+            CHECK(level(sampleRate, f, 0, 60) == Approx(decibels(std::abs(highPass))).margin(0.3));
+        }
+
+    // Off and on again: no jump, and the filters start empty as they do the first time.
+    const auto pass = [](Chain& c)
+    {
+        const auto start = c.left.size();
+        c.p.resOn = true;
+        c.run(0.2, c.sine(100));
+        c.p.resOn = false;
+        c.run(0.1, c.sine(100));
+        return std::vector<float>(c.left.begin() + static_cast<std::ptrdiff_t>(start), c.left.end());
+    };
+    {
+        Chain c;
+        c.p.resMix = 1;
+        c.p.resDepth = 0;
+        c.p.resF[0] = c.p.resF[1] = c.p.resF[2] = 100;
+        c.run(0.01, c.sine(100)); // resonators off
+        const auto first = pass(c), second = pass(c);
+        CHECK(std::ranges::equal(first, second));
+        CHECK(allFinite(first));
+        CHECK(std::equal(first.end() - 4000, first.end(), c.in.end() - 4000)); // off: the input
+    }
+    for (const double mix : { 0.0, 0.5, 1.0 })
+        for (const double f : { 30.0, 100.0 })
+        {
+            Chain tone;
+            tone.p.resMix = mix;
+            tone.p.resDepth = 0;
+            tone.p.resF[0] = tone.p.resF[1] = tone.p.resF[2] = 100;
+            const auto x = tone.sine(f);
+            tone.p.resOn = false;
+            tone.run(0.1025, x);
+            for (int k = 0; k < 8; ++k)
+            {
+                tone.p.resOn = !tone.p.resOn;
+                tone.run(0.0525, x);
+            }
+            float jump = 0;
+            for (size_t i = 1; i < tone.left.size(); ++i)
+                jump = std::max(jump, std::abs(tone.left[i] - tone.left[i - 1]));
+            // The steepest slope of the tone at the largest gain, and what the crossfade of 5 ms adds at most.
+            const double gain = std::max(1.0, 1 - mix + 3 * 1.32 * mix);
+            INFO("mix " << mix << ", tone " << f << " Hz");
+            CHECK(jump < 0.5 * gain * 2 * std::numbers::pi * f / 48000 + 0.5 * (1 + gain) / (0.005 * 48000));
+        }
 
     Rig r;
     r.set("a.res.on", 1).set("a.res.depth", 1).set("a.res.rate", 1).set("a.res.mix", 1).start();

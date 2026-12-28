@@ -417,6 +417,15 @@ void StereoDelay::process(float* audio, int n, bool on, double seconds, double f
 
 // ---- Chain -------------------------------------------------------------------------------------------------------
 
+namespace
+{
+// Resonator board of the PS-3300 (R-E18). The high-pass is a unity-gain Sallen-Key stage: two capacitors of
+// 33 nF, 150 kOhm from the output to the point between them, 68 kOhm to ground.
+constexpr double highCapacitor = 33e-9, highFeedback = 150e3, highGround = 68e3;
+// Each band-pass is fed through a divider (1 kOhm, 27 Ohm) and has the gain C105 / (2 C108) = 50 at its peak.
+constexpr float resonatorGain = 50.0f * 27.0f / 1027.0f;
+} // namespace
+
 void LayerEffects::prepare(double sampleRate)
 {
     fs = sampleRate;
@@ -429,6 +438,11 @@ void LayerEffects::prepare(double sampleRate)
     ringStage = 0;
     ringFade = resFade = 0;
     ringLast = 0;
+    const double r = std::sqrt(highFeedback * highGround);
+    const double g = std::tan(1.0 / (2.0 * r * highCapacitor * fs)), damp = 2.0 * r / highGround;
+    highG = static_cast<float>(g);
+    highDamp = static_cast<float>(damp);
+    highH = static_cast<float>(1.0 / (1.0 + g * (damp + g)));
     reset();
 }
 
@@ -437,14 +451,20 @@ void LayerEffects::reset()
     for (auto& s : slots)
         s.reset();
     delay.reset();
-    std::memset(resState, 0, sizeof(resState));
-    resPrimed = false;
+    clearResonators();
     ringDepthRamp = {};
     resMixRamp = {};
     levelLeft = {};
     levelRight = {};
     quiet = 0;
     idle = true;
+}
+
+void LayerEffects::clearResonators()
+{
+    std::memset(resState, 0, sizeof(resState));
+    std::memset(highState, 0, sizeof(highState));
+    resPrimed = false;
 }
 
 void LayerEffects::processRing(float* audio, int n, const EffectParams& p)
@@ -500,8 +520,7 @@ void LayerEffects::processResonators(float* audio, int n, const EffectParams& p)
     if (fadeFrom <= 0 && resFade <= 0)
     {
         if (resPrimed)
-            std::memset(resState, 0, sizeof(resState));
-        resPrimed = false;
+            clearResonators();
         return;
     }
 
@@ -522,6 +541,7 @@ void LayerEffects::processResonators(float* audio, int n, const EffectParams& p)
     const F4 gStep = F4::load(step);
     const F4 damp(0.2f), one(1.0f); // Q = 5
     F4 s1[2], s2[2];
+    float *h1 = highState[0], *h2 = highState[1];
     for (int ch = 0; ch < 2; ++ch)
     {
         const float a[4] = { resState[0][ch][0], resState[0][ch][1], resState[0][ch][2], 0 };
@@ -537,10 +557,16 @@ void LayerEffects::processResonators(float* audio, int n, const EffectParams& p)
         g += gStep;
         const F4 h = one / (one + g * (damp + g));
         fade += fadeStep;
-        const float m = mix.next() * fade;
+        const float m = mix.next();
         for (int ch = 0; ch < 2; ++ch)
         {
-            const F4 x(audio[2 * i + ch]);
+            const float in = audio[2 * i + ch];
+            const float high = (in - (highDamp + highG) * h1[ch] - h2[ch]) * highH;
+            const float w1 = highG * high, band = w1 + h1[ch], w2 = highG * band;
+            h1[ch] = band + w1;
+            h2[ch] += w2 + w2;
+
+            const F4 x(high);
             const F4 hp = (x - (damp + g) * s1[ch] - s2[ch]) * h;
             const F4 v1 = g * hp, bp = v1 + s1[ch];
             s1[ch] = bp + v1;
@@ -548,7 +574,9 @@ void LayerEffects::processResonators(float* audio, int n, const EffectParams& p)
             s2[ch] = v2 + v2 + s2[ch];
             float lane[4];
             (damp * bp).store(lane);
-            audio[2 * i + ch] = (1.0f - m) * audio[2 * i + ch] + 1.5f * m * (lane[0] + lane[1] + lane[2]);
+            // Both sides of the intensity control are taken behind the high-pass.
+            const float out = (1.0f - m) * high + resonatorGain * m * (lane[0] + lane[1] + lane[2]);
+            audio[2 * i + ch] = in + fade * (out - in);
         }
     }
     for (int ch = 0; ch < 2; ++ch)
