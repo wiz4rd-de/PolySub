@@ -407,7 +407,7 @@ TEST_CASE("AC-E5.4 a style change leaves the phase alone")
 TEST_CASE("AC-E5.5 levels of the waveforms")
 {
     static const std::array<std::string, 4> names { "saw", "pulse", "tri", "sine" };
-    const int m12 = static_cast<int>(Style::M12);
+    const int m12 = static_cast<int>(Style::M12), ob = static_cast<int>(Style::OB);
     const auto patch = [&](Rig& r, int oscillator, int style, unsigned waveforms)
     {
         const auto id = "a.osc" + std::to_string(oscillator) + ".";
@@ -417,7 +417,10 @@ TEST_CASE("AC-E5.5 levels of the waveforms")
     };
 
     // Matrix-12: about 36, 19 and 56 mV peak to peak of sawtooth, pulse and triangle at the filter.
-    const std::array<double, 4> millivolts { 35.7, 18.6, 56.3, 35.7 };
+    // OB-Xa: 10 V of sawtooth, 7.6 to 7.8 V of pulse behind its divider.
+    const std::array<double, 4> millivolts { 35.7, 18.6, 56.3, 35.7 }, volts { 10, 7.7, 10, 10 };
+    const auto ratio = [&](int style, size_t w)
+    { return style == m12 ? millivolts[w] / millivolts[0] : style == ob ? volts[w] / volts[0] : 1.0; };
     for (size_t w = 0; w < names.size(); ++w)
     {
         double first = 0;
@@ -430,9 +433,8 @@ TEST_CASE("AC-E5.5 levels of the waveforms")
             r.run(1);
             const double output = decibels(rms(r.left, 9600));
             first = style == 0 ? output : first;
-            const double expected = style == m12 ? decibels(millivolts[w] / millivolts[0]) : 0.0;
             CAPTURE(names[w], style);
-            CHECK(output - first == Approx(expected).margin(0.1));
+            CHECK(output - first == Approx(decibels(ratio(style, w))).margin(0.1));
         }
     }
 
@@ -449,14 +451,18 @@ TEST_CASE("AC-E5.5 levels of the waveforms")
     };
     for (size_t w = 0; w < names.size(); ++w)
     {
-        const auto full = oscillator(0, 1u << w), scaled = oscillator(m12, 1u << w);
-        const auto level = static_cast<float>(millivolts[w] / millivolts[0]);
-        float error = 0;
-        for (size_t i = 0; i < full.size(); ++i)
-            error = std::max(error, std::abs(scaled[i] - level * full[i]));
-        CAPTURE(names[w]);
+        const auto full = oscillator(0, 1u << w);
         CHECK(peak(full) > 0.9);
-        CHECK(error < 0.01f);
+        for (const int style : { ob, m12 })
+        {
+            const auto scaled = oscillator(style, 1u << w);
+            const auto level = static_cast<float>(ratio(style, w));
+            float error = 0;
+            for (size_t i = 0; i < full.size(); ++i)
+                error = std::max(error, std::abs(scaled[i] - level * full[i]));
+            CAPTURE(names[w], style);
+            CHECK(error < 0.01f);
+        }
     }
 
     // Cross-modulation takes the waveforms in front of the levels: the modulated oscillator stays the same.
@@ -475,7 +481,9 @@ TEST_CASE("AC-E5.5 levels of the waveforms")
         for (unsigned waveforms = 1; waveforms < 16; ++waveforms)
         {
             CAPTURE(waveforms, linear);
-            CHECK(modulated(m12, waveforms, linear) == modulated(0, waveforms, linear));
+            const auto plain = modulated(0, waveforms, linear);
+            CHECK(modulated(m12, waveforms, linear) == plain);
+            CHECK(modulated(ob, waveforms, linear) == plain);
         }
 }
 

@@ -625,7 +625,7 @@ Symbols used throughout: `fs` host sample rate; `OS` oversampling factor (2 or 4
 | Sawtooth, pulse, triangle | −11 / −1 / +3 | −4 / +5 / +10 |
 | All four | −7 / +2 / +6 | +1 / +10 / +15 |
 
-The output factor stays at 0.25: one oscillator with sawtooth, pulse and triangle leaves the limiter alone up to about four notes, and eight notes make it take about 4 dB. With three such oscillators it takes up to about 6 dB for four notes and 10 dB for eight, with all four waveforms up to about 16 dB (D). The limiter does that without cutting peaks off (AC-E19.2). The levels of the M12 oscillator (R-E5) move these peaks by about −5 to +2 dB; its triangle alone reaches −13 / −2 / +2 with one and −5 / +2 / +6 with three oscillators.
+The output factor stays at 0.25: one oscillator with sawtooth, pulse and triangle leaves the limiter alone up to about four notes, and eight notes make it take about 4 dB. With three such oscillators it takes up to about 6 dB for four notes and 10 dB for eight, with all four waveforms up to about 16 dB (D). The limiter does that without cutting peaks off (AC-E19.2). The levels of the M12 oscillator (R-E5) move these peaks by about −5 to +2 dB, the pulse of the OB oscillator by up to about −2 dB; the triangle of M12 alone reaches −13 / −2 / +2 with one and −5 / +2 / +6 with three oscillators.
 
 **R-E3 Pitch.** For oscillator n of a voice, in semitones:
 
@@ -659,7 +659,7 @@ f_n  = fi / (1 + v·τh·fi)        clamped to 0.01 Hz … 0.45·fo
 | Triangle | `1 − 4·abs(p − 0.5)` |
 | Sine | `−cos(2πp)` |
 
-- The oscillator's signal `w_n` is the plain sum of its enabled waveforms, each times its level in R-E5 (1 in every style but M12). Each one keeps its level however many are on, so a further waveform drives the filter harder, and deepens the cross-modulation if the oscillator is its source (R-E7; Memorymoog SM printed p.18: "all the waveforms are summable"; Prophet-5 SM drawing SD431; Juno-60 SN p.9). This holds for every style. With none enabled the oscillator is silent. At equal levels a sawtooth and a pulse of 50 % together are a sawtooth of the same level, half a cycle later; at other pulse widths and with the other waveforms the sum is louder.
+- The oscillator's signal `w_n` is the plain sum of its enabled waveforms, each times its level in R-E5 (1 in every style but M12 and OB). Each one keeps its level however many are on, so a further waveform drives the filter harder, and deepens the cross-modulation if the oscillator is its source (R-E7; Memorymoog SM printed p.18: "all the waveforms are summable"; Prophet-5 SM drawing SD431; Juno-60 SN p.9). This holds for every style. With none enabled the oscillator is silent. At equal levels a sawtooth and a pulse of 50 % together are a sawtooth of the same level, half a cycle later; at other pulse widths and with the other waveforms the sum is louder.
 - **Pulse width:** `duty = clamp(0.5 + (pwMax − 0.5)·(pw + pwmDepth·s + xpw + mpw), 1 − pwMax, pwMax)`. `s` is the PWM source: 0 for Off, the LFO output (R-E12) for LFO 1 or LFO 2, e1 for Env 1. With an LFO waveform that only pushes upwards the width therefore moves from `pw` towards `pwMax` instead of around `pw`, and stays at `pwMax` where the sum is above 1. `xpw` is the cross-modulation term (R-E7), `mpw` the matrix term. `pwMax` comes from the style (R-E5). Pulse-width modulation depth is linear in its position in every style (D; the owner's two earlier plugins use a linear law here).
 - **Band-limiting:** every step and slope discontinuity (sawtooth reset, pulse edges, triangle corners, sync resets of all waveforms) is band-limited, with the level of its waveform. With sync and cross-modulation off, the alias components below 20 kHz of a sawtooth at note 84 (1046.5 Hz) are at least 60 dB below its fundamental at `fs` = 48 kHz, OS = 2, and at least 70 dB below at `fs` = 96 kHz, OS = 2.
 - **Start phase:** oscillators behave as free-running. When a note starts on a voice that was free, each oscillator phase is drawn from the voice's start-phase generator (R-E20), in the order Oscillator 1 to 3. When a note starts on a voice that is still sounding, the phases continue. The PS style differs (R-E5).
@@ -678,11 +678,13 @@ f_n  = fi / (1 + v·τh·fi)        clamped to 0.01 Hz … 0.45·fo
 | P6 | 2.5 | 2.0 | 0.6 | 1.00 | OM: at the top of the knob the pulse disappears. Rest D |
 | PS | 3.0 | 2.0 | 0 | 0.95 | Divider oscillators (OM p.44). Values D |
 
-- **Levels of the waveforms:** the sawtooth is the reference in every style. In M12 the pulse has the level 0.52 (−5.7 dB) and the triangle 1.58 (+4.0 dB); all other levels are 1. The M12 levels follow from the voice schematic (SM Matrix-12 PDF p.4, sheet 3 of 4) and are about 36 mV for the sawtooth, 19 mV for the pulse and 56 mV for the triangle, peak to peak, across the 680 Ω at the input of the CEM3372:
+- **Levels of the waveforms:** the sawtooth is the reference in every style. In M12 the pulse has the level 0.52 (−5.7 dB) and the triangle 1.58 (+4.0 dB), in OB the pulse 0.77 (−2.3 dB); all other levels are 1. The M12 levels follow from the voice schematic (SM Matrix-12 PDF p.4, sheet 3 of 4) and are about 36 mV for the sawtooth, 19 mV for the pulse and 56 mV for the triangle, peak to peak, across the 680 Ω at the input of the CEM3372:
   - Sawtooth: 8 V through 100 kΩ and 10 kΩ to ground, then 47 kΩ to ground and 3.3 kΩ in series.
   - Triangle: 4 V through 47 kΩ.
   - Pulse: the comparator (TL082 at ±12 V) through a diode and 360 kΩ. The schematic gives no voltage for it; 10 V behind the diode is an estimate and good for about ±0.5 dB. The resistance of the 4016 switches is left out (up to about 0.5 dB more for pulse and triangle).
   - The original has no sine; it keeps the level of the sawtooth (D).
+
+  The OB level follows from the voice schematic (SM OB-Xa PDF p.44, sheet 1520C). The switch behind each CEM3340 (a 4053) passes either the sawtooth straight from the chip, 0 to 10 V, or the pulse through 7.5 kΩ and 10 kΩ to ground. At +15 V the pulse of the chip reaches about 13.7 V (one diode drop below the supply; the schematic gives no voltage), which makes 7.8 V behind the divider and 7.6 V with the mixer resistors (220 and 470 kΩ) as its load. The estimate is good for about ±0.2 dB. The original has no triangle and no sine at this point; both keep the level of the sawtooth (D).
 - **Spread:** a fixed offset `σ·v·g` cents per voice and oscillator, g drawn once at `prepare` (R-E20).
 - **Drift:** per voice and oscillator, a value that moves in straight segments of 2 s from its current value to a new target drawn uniformly in ± drift·v cents.
 - With pwMax = 1.00 the pulse becomes a constant at `pw` = 1 and vanishes behind the DC blocker of R-E6. That is intended.
@@ -693,7 +695,7 @@ f_n  = fi / (1 + v·τh·fi)        clamped to 0.01 Hz … 0.45·fo
 **R-E6 Sub-oscillator, noise, mixer.**
 
 - **Sub-oscillator:** a square wave (±1) that toggles at every wrap of Oscillator 1's phase for `sub.oct` = −1 and at every second wrap for −2, band-limited like the pulse. It is therefore phase-locked to Oscillator 1 in every style (OM Juno-60, Polysix).
-- **Noise:** one generator per voice. White: uniform samples scaled to an RMS of 0.4, one new value per host-rate sample, held for the oversampled samples in between. Pink: the same through a filter with a slope of −3 dB ± 0.5 dB per octave between 100 Hz and 10 kHz, scaled to an RMS of 0.4 (OM Memorymoog: pink noise; others white).
+- **Noise:** one generator per voice. White: uniform samples scaled to an RMS of 0.4, one new value per host-rate sample, held for the oversampled samples in between. Pink: the same through a filter with a slope of −3 dB ± 0.5 dB per octave between 100 Hz and 10 kHz, scaled to an RMS of 0.4 (OM Memorymoog, SM OB-Xa printed p.1 and OM OB-Xa printed p.27: pink noise; others white). `noise.color` is a setting of its own that no style changes; it starts as White.
 - **Mixer:** `x = Σ g_n·w_n + g_sub·sub + g_noise·noise`, each g the `GAIN` value of its level plus the matrix term of R-M2, clamped to 0…1. Then a one-pole DC blocker at 5 Hz. The mixer does not limit: three oscillators at full level reach ±3 with one waveform each, more with several, and drive the filter into saturation (OM Memorymoog: mixer levels above about 5 overdrive the filter).
 
 **R-E7 Sync and cross-modulation.**
@@ -1354,7 +1356,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E5.2 | Given Oscillator 1 in style PS, v = 1, notes 48 and 60 held for 10 s, then the phase relation between the two voices' oscillators changes by less than 0.001 cycles; in style J8 it changes by more than 0.01 cycles |
 | AC-E5.3 | Given `osc1.style` J6, `osc2.style` OB, `osc3.style` PS and v = 1, then Oscillator 1 has zero deviation, Oscillator 2 has its own per-voice deviation and Oscillator 3 the pitch-class deviation; with sync on, Oscillator 2's waveform repeats with Oscillator 1's period |
 | AC-E5.4 | Given a held note, when an oscillator style changes, then the oscillator's phase is continuous across the change (no jump greater than one sample's advance) |
-| AC-E5.5 | Given each waveform alone at a low level in every style, then the output in M12 differs from J8 by the ratio of 35.7 mV (sawtooth), 18.6 mV (pulse) and 56.3 mV (triangle) to 35.7 mV within ±0.1 dB, and in all other styles, as with the sine, by less than 0.1 dB; with sync on, Oscillator 2 in M12 is the signal of J8 times that ratio within 0.01; given Oscillator 2 as the source of cross-modulation with each combination of waveforms, Oscillator 1 is the same with M12 and with J8 |
+| AC-E5.5 | Given each waveform alone at a low level in every style, then the output in M12 differs from J8 by the ratio of 35.7 mV (sawtooth), 18.6 mV (pulse) and 56.3 mV (triangle) to 35.7 mV within ±0.1 dB, the pulse in OB by −2.3 ± 0.1 dB, and everything else by less than 0.1 dB; with sync on, Oscillator 2 in M12 and in OB is the signal of J8 times that ratio within 0.01; given Oscillator 2 as the source of cross-modulation with each combination of waveforms, Oscillator 1 is the same with M12, OB and J8 |
 | AC-E6.1 | Given `sub.oct` −1 and −2, then the sub-oscillator's frequency is f1/2 and f1/4 and its edges fall within one oversampled sample of Oscillator 1's wraps |
 | AC-E6.2 | Given noise alone, then its RMS before the filter is 0.4 ± 0.5 dB for both colours, and the pink spectrum falls by 3 dB ± 0.5 dB per octave between 100 Hz and 10 kHz |
 | AC-E6.3 | Given the sine of three oscillators at level 1 with identical phase, then the mixer output peaks at 3.0 ± 0.1 before the filter; a level position of 0.5 gives a gain of 0.25 |
@@ -1480,7 +1482,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-U11.5 | Given a layer whose slots use only Ramp 2 and LFO 4, then the strip shows Env 1, Env 2, LFO 1, LFO 2, Velocity, Pressure, Mod wheel, Key, Ramp 2, LFO 4 and the button "17 more", and the chips of Ramp 2 and LFO 4 show their counts |
 | AC-U11.6 | Given `flt.envSrc` Env 2 and `amp.envMode` Env 2, then Envelope 1 is captioned "Free source" and Envelope 2 "Filter and amp"; with `amp.envMode` Gate, Envelope 2 is captioned "Filter" |
 | AC-U11.7 | Given `flt.style` J8, then the mode list reads "Low-pass 12 dB/oct", "Low-pass 24 dB/oct", a divider and the thirteen other modes; with M12 it has all fifteen and no divider. Given `flt.mode` HP3 and style CS, then the list reads "Low-pass 12 dB/oct", a divider, "High-pass 12 dB/oct", "Band-pass 6 dB/oct per side", "Notch", the selector shows "High-pass 12 dB/oct" and the display "Closest to High-pass 18 dB/oct"; with PS the list has the one entry "Low-pass 12 dB/oct"; with P6 the selector shows "High-pass 18 dB/oct" again |
-| AC-U11.8 | Given `osc1.style` M12 and one waveform at a time, then the drawing of the pulse is 0.52 ± 0.02 and that of the triangle 1.58 ± 0.03 times as high as that of the sawtooth; every combination of waveforms in every style stays inside the drawing area |
+| AC-U11.8 | Given `osc1.style` M12 and one waveform at a time, then the drawing of the pulse is 0.52 ± 0.02 and that of the triangle 1.58 ± 0.03 times as high as that of the sawtooth; with OB the pulse is 0.77 ± 0.02 times as high; every combination of waveforms in every style stays inside the drawing area |
 | AC-U11.9 | Given the waveform Square, then the drawing of the LFO box and the cards of the LFO chooser show it on both sides of the zero line for J8, J6, M12, CS, P6 and PS and standing on that line for P5, OB and MM, all inside the drawing; a change of the style redraws the box. Given `osc.lfoDepth` at 300 cents and `flt.lfoDepth` at 1 octave with style MM, then "Set on the panel" reads "0 to +6.00 st" and "0 to +2.00 oct"; with style J8 or the waveform Triangle "±3.00 st" and "±1.00 oct" |
 
 ### 13.7 Presets and state
@@ -1654,7 +1656,7 @@ Each cell says what the reference has at that stage and where its values are def
 | Oscillator character | R-E5 row J8 | R-E5 row J6 | R-E5 row P5 | R-E5 row OB | R-E5 row M12 | R-E5 row CS | R-E5 row MM | R-E5 row P6 | R-E5 row PS and the divider rule |
 | Waveforms on the reference | tri, saw, pulse, square; sine and noise on VCO 2 | saw, pulse | saw, pulse; tri on B | saw, pulse | tri, saw, pulse | saw, pulse, sine after the filter | tri, saw, pulse | saw, pulse | six waveform modes |
 | Sub-oscillator | — | square −1 octave | — | — | — | — | — | square −1 or −2 octaves | — |
-| Noise | white (as VCO 2 waveform) | white | white | white | white | white | pink | — | white and pink (in MG-1) |
+| Noise | white (as VCO 2 waveform) | white | white | pink | white | white | pink | — | white and pink (in MG-1) |
 | Sync | 2 to 1 | — | A to B | 2 to 1 | 2 to 1 | — | 2 to 1 | — | — |
 | Cross-modulation | VCO 2 → VCO 1 | — | Poly-Mod | F-ENV → Osc 2 | FM → VCO 1 or filter | — | Voice Modulation | — | — |
 | High-pass | 6 dB | 6 dB, 4 steps | — | — | modes of the filter | 12 dB resonant | — | — | — |
@@ -1738,7 +1740,7 @@ Project files, read for this spec. Page numbers are PDF pages unless marked "pri
 | Jupiter-8 | Owner's manual; Service notes, 2nd edition | OM p.30–31 (specifications). SN p.12, 33–37, 46 (as analysed for the owner's VSX-8) |
 | Juno-6/60/106 | Owner's manuals; Juno-60 service notes | Juno-60 OM p.34–35 (specifications); SN p.9 |
 | Prophet-5 | Operation manual CM1000D (2/82); Service manual TM1000D.2 | OM printed p.17–20, 24–25, 38; SM p.2-8, 2-9, 3-17 |
-| OB-Xa | Owner's manual, 3rd edition; Service manual, 3rd edition | OM p.15–19; SM printed p.20, PDF p.44 |
+| OB-Xa | Owner's manual, 3rd edition; Service manual, 3rd edition | OM p.15–19, printed p.27; SM printed p.1, 20, PDF p.44 |
 | Matrix-12 | Owner's manual, 1st edition; Service manual; Xpander owner's manual (the same voice); Xpander service manual | OM printed p.10, 108–146; OM Xpander printed p.30, 32, 45; SM Xpander printed p.18–28; SM Matrix-12 PDF p.4 |
 | CS-80 | Owner's manual; Service manual | OM p.17, 19, 36, 43, 53 (specifications); SM p.41–42 |
 | Memorymoog | Owner's manual; Service information; Memorymoog Plus sequencer operation | OM specifications and panel chapters; SM p.18–24; sequencer manual p.2–6 |
