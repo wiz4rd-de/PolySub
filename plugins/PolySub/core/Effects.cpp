@@ -32,6 +32,9 @@ constexpr float silence = 1.0e-6f; // -120 dBFS
     low-pass of the R and C in its feedback: 10 MOhm with 0.15 uF and 3.3 MOhm with 0.022 uF (KLM-368: R206-208,
     C88-90; R200/202/204, C85-87). They swing where a stage turns by 60 degrees: sqrt(3)/(2*pi*R*C). */
 constexpr double ensembleRatio = (10.0e6 * 0.15e-6) / (3.3e6 * 0.022e-6);
+/** Its depth in ms against the 1.5 ms of the slow one: they reach the clock through 1.2 MOhm (R221-223) and
+    100 kOhm (R218-220). */
+constexpr double ensembleFastDepth = 1.5 * 100.0e3 / 1.2e6;
 /** Level of the three lines without the dry signal, as loud as with it in 1.1.0 (D). */
 constexpr float ensembleGain = 1.14f;
 } // namespace
@@ -254,7 +257,8 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
             for (int i = 0; i < 3; ++i)
                 ms[i] = 5.0
                         + 2.0 * depth
-                              * (1.5 * sine(advancePhase(phase, i / 3.0)) + 0.25 * sine(advancePhase(fastPhase, i / 3.0)));
+                              * (1.5 * sine(advancePhase(phase, i / 3.0))
+                                 + ensembleFastDepth * sine(advancePhase(fastPhase, i / 3.0)));
             taps = 3;
             break;
         case FxCsChorus:

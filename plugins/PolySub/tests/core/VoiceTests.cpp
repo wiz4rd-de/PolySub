@@ -602,7 +602,7 @@ TEST_CASE("AC-E18.3 rates and delays of the slot effects")
     {
         double rate, low, high;
     };
-    const double fast = 0.25 * std::sqrt(1.0);
+    const double fast = 1.5 / 12;
     const Expected table[numFxTypes] = { {},
                                          { 0.513, 3.3 - 1.9, 3.3 + 1.9 },
                                          { 0.863, 3.3 - 1.9, 3.3 + 1.9 },
@@ -941,11 +941,13 @@ TEST_CASE("AC-E18.10 P6 Ensemble: three delayed lines, no dry signal")
                     at = f;
                 }
             }
-            return at;
+            return std::pair { at, best };
         };
+        const auto slow = strongest(0.05, 1), fast = strongest(2, 8);
         CHECK(mean == Approx(5).epsilon(0.05));
-        CHECK(strongest(0.05, 1) == Approx(0.184).epsilon(0.03));
-        CHECK(strongest(2, 8) == Approx(3.8).epsilon(0.03));
+        CHECK(slow.first == Approx(0.184).epsilon(0.03));
+        CHECK(fast.first == Approx(3.8).epsilon(0.03));
+        CHECK(slow.second / fast.second == Approx(12).epsilon(0.1));
     }
 
     // Loudness: x + 0.7·(w1 + 0.5·w2) had 2.1 dB more power than x.
@@ -985,7 +987,7 @@ TEST_CASE("AC-E18.10 P6 Ensemble: three delayed lines, no dry signal")
             c.run(2, c.sine(f));
             constexpr size_t size = 65536;
             const auto m = spectrum(c.left, static_cast<size_t>(0.1 * rate), size);
-            const double sweep = 2 * std::numbers::pi * (3e-3 * 0.183 + 0.5e-3 * 3.79) * f + 50;
+            const double sweep = 2 * std::numbers::pi * (3e-3 * 0.183 + 0.25e-3 * 3.79) * f + 50;
             double outside = 0;
             for (size_t i = 1; i < m.size(); ++i)
                 if (std::abs(static_cast<double>(i) * rate / size - f) > sweep)
