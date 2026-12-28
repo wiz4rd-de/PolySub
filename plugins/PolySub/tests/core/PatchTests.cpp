@@ -2,6 +2,7 @@
 
 #include "Patch.h"
 #include "Rig.h"
+#include "Scenarios.h"
 #include "Upgrade.h"
 
 using namespace polysub;
@@ -47,23 +48,45 @@ double sideBySide(const Patch& p)
 }
 } // namespace
 
-TEST_CASE("AC-P3.1 the factory bank holds the sixteen presets")
+TEST_CASE("AC-P3.1 the factory bank holds the seventeen presets")
 {
-    const char* names[16] = { "Init",    "J8 Pure", "J6 Pure", "P5 Pure",      "OB Pure",  "M12 Pure",
+    const char* names[17] = { "Init",    "J8 Pure", "J6 Pure", "P5 Pure",      "OB Pure",  "M12 Pure",
                               "CS Pure", "MM Pure", "P6 Pure", "PS Pure",      "Juno into OB", "Twin DCO",
-                              "Three makers", "Moog ensemble", "Prophet sync delay", "PS resonator pad" };
-    const char* categories[16] = { "Other", "Brass", "Pad",   "Keys", "Brass",   "Pad",  "Strings", "Bass",
-                                   "Strings", "Organ", "Pad", "Keys", "Lead", "Strings", "Lead", "Pad" };
-    REQUIRE(factoryBank().size() == 16);
-    for (size_t i = 0; i < 16; ++i)
+                              "Three makers", "Moog ensemble", "Prophet sync delay", "PS resonator pad", "CPU stress test" };
+    const char* categories[17] = { "Other", "Brass", "Pad",   "Keys", "Brass",   "Pad",  "Strings", "Bass",
+                                   "Strings", "Organ", "Pad", "Keys", "Lead", "Strings", "Lead", "Pad", "Effect" };
+    REQUIRE(factoryBank().size() == 17);
+    for (size_t i = 0; i < 17; ++i)
     {
         const auto& p = factoryBank()[i];
         CHECK(p.name == names[i]);
         CHECK(p.category == categories[i]);
         CHECK(p.author == "PolySub");
-        CHECK(p.comment.empty());
+        CHECK(p.comment.empty() == (i < 16));
     }
     CHECK(factoryBank()[0].sound.positions == EnginePatch::init().positions);
+
+    // The stress test is the benchmark apart from what makes it playable, and nothing in it is switched off.
+    const auto benchmark = bench::fullLoad(Style::P6).patch;
+    const std::vector<std::string> playable { "noise.level", "env2.sustain", "env2.release", "ring.depth", "res.mix", "dly.mix",
+                                              "volume" };
+    for (int i = 0; i < static_cast<int>(benchmark.positions.size()); ++i)
+    {
+        const std::string id = paramInfo(i).id;
+        if (std::none_of(playable.begin(), playable.end(), [&](const std::string& p) { return id.ends_with(p); }))
+        {
+            CAPTURE(i, id);
+            CHECK(factoryBank()[16].sound.positions[static_cast<size_t>(i)] == Approx(benchmark.positions[static_cast<size_t>(i)]));
+        }
+    }
+    Rig stress;
+    stress.patch = factoryBank()[16].sound;
+    stress.start();
+    for (int i = 0; i < 16; ++i)
+        stress.on(36 + 3 * i);
+    stress.run(0.5);
+    CHECK(stress.engine->numSounding() == 32);
+    CHECK(peak(stress.left) < 0.9);
     const auto value = [](int preset, const char* id) { return valueOf(factoryBank()[static_cast<size_t>(preset)], id); };
     CHECK(value(1, "a.flt.cutoff") == Approx(800));
     CHECK(value(2, "a.env2.sustain") == Approx(0.6));
