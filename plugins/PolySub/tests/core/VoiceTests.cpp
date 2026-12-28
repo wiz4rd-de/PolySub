@@ -557,13 +557,82 @@ TEST_CASE("AC-E18.2 resonators")
             at = f;
         }
     CHECK(at == Approx(1000).epsilon(0.02));
-    CHECK(top == Approx(1.5).epsilon(0.03));
+    CHECK(top == Approx(1.31).epsilon(0.03));
     double from = 1000, to = 1000;
     while (response(from, 0, 1000, false) > top / std::sqrt(2.0))
         from -= 4;
     while (response(to, 0, 1000, false) > top / std::sqrt(2.0))
         to += 4;
     CHECK(to - from == Approx(200).epsilon(0.1));
+
+    // The high-pass in front, seen through three resonators at 60 Hz.
+    const auto level = [](double sampleRate, double f, double mix, double resonators)
+    {
+        Chain c(sampleRate);
+        c.p.resOn = true;
+        c.p.resMix = mix;
+        c.p.resDepth = 0;
+        c.p.resF[0] = c.p.resF[1] = c.p.resF[2] = resonators;
+        c.run(1.2, c.sine(f));
+        return decibels(toneLevel(c.left, f, c.fs, static_cast<size_t>(sampleRate * 0.6)) / 0.5);
+    };
+    using Complex = std::complex<double>;
+    for (double sampleRate : { 44100.0, 48000.0, 192000.0 })
+        for (double f : { 20.0, 30.0, 48.0, 100.0, 126.0, 200.0, 400.0 })
+        {
+            const Complex h(0, f / 47.75), b(0, f / 60);
+            const Complex highPass = h * h / (h * h + h / 0.337 + 1.0), bandPass = b / 5.0 / (b * b + b / 5.0 + 1.0);
+            INFO(sampleRate << " Hz, tone " << f << " Hz");
+            const double expected = decibels(std::abs(highPass * bandPass) * 3 * 1.3145);
+            CHECK(level(sampleRate, f, 1, 60) == Approx(expected).margin(0.3));
+            // It is in front of the other end of the intensity control too.
+            CHECK(level(sampleRate, f, 0, 60) == Approx(decibels(std::abs(highPass))).margin(0.3));
+        }
+
+    // Off and on again: no jump, and the filters start empty as they do the first time.
+    const auto pass = [](Chain& c)
+    {
+        const auto start = c.left.size();
+        c.p.resOn = true;
+        c.run(0.2, c.sine(100));
+        c.p.resOn = false;
+        c.run(0.1, c.sine(100));
+        return std::vector<float>(c.left.begin() + static_cast<std::ptrdiff_t>(start), c.left.end());
+    };
+    {
+        Chain c;
+        c.p.resMix = 1;
+        c.p.resDepth = 0;
+        c.p.resF[0] = c.p.resF[1] = c.p.resF[2] = 100;
+        c.run(0.01, c.sine(100)); // resonators off
+        const auto first = pass(c), second = pass(c);
+        CHECK(std::ranges::equal(first, second));
+        CHECK(allFinite(first));
+        CHECK(std::equal(first.end() - 4000, first.end(), c.in.end() - 4000)); // off: the input
+    }
+    for (const double mix : { 0.0, 0.5, 1.0 })
+        for (const double f : { 30.0, 100.0 })
+        {
+            Chain tone;
+            tone.p.resMix = mix;
+            tone.p.resDepth = 0;
+            tone.p.resF[0] = tone.p.resF[1] = tone.p.resF[2] = 100;
+            const auto x = tone.sine(f);
+            tone.p.resOn = false;
+            tone.run(0.1025, x);
+            for (int k = 0; k < 8; ++k)
+            {
+                tone.p.resOn = !tone.p.resOn;
+                tone.run(0.0525, x);
+            }
+            float jump = 0;
+            for (size_t i = 1; i < tone.left.size(); ++i)
+                jump = std::max(jump, std::abs(tone.left[i] - tone.left[i - 1]));
+            // The steepest slope of the tone at the largest gain, and what the crossfade of 5 ms adds at most.
+            const double gain = std::max(1.0, 1 - mix + 3 * 1.32 * mix);
+            INFO("mix " << mix << ", tone " << f << " Hz");
+            CHECK(jump < 0.5 * gain * 2 * std::numbers::pi * f / 48000 + 0.5 * (1 + gain) / (0.005 * 48000));
+        }
 
     Rig r;
     r.set("a.res.on", 1).set("a.res.depth", 1).set("a.res.rate", 1).set("a.res.mix", 1).start();
@@ -850,7 +919,7 @@ TEST_CASE("AC-E18.9 filters of the slot effects")
     CHECK(level(96000, FxP6Chorus, 9000) == Approx(-3).margin(0.2));
 }
 
-TEST_CASE("AC-E18.10 P6 Ensemble: three delayed lines, no dry signal")
+TEST_CASE("AC-E18.11 P6 Ensemble: three delayed lines, no dry signal")
 {
     const auto ensemble = [](double depth, double rate = 48000)
     {
@@ -996,6 +1065,91 @@ TEST_CASE("AC-E18.10 P6 Ensemble: three delayed lines, no dry signal")
             // The window spreads a sine over bins with 1.5 times its power.
             CHECK(10 * std::log10(outside / 1.5 / 0.25) < -35);
         }
+}
+
+TEST_CASE("AC-E18.10 J6 Chorus I+II moves both channels apart or together")
+{
+    const auto start = [](Chain& c, int slot, int type, bool together)
+    {
+        c.p.fxType[slot] = type;
+        c.p.fxSpeed[slot] = 0.5;
+        c.p.fxDepth[slot] = 1;
+        c.p.fxTogether[slot] = together;
+    };
+    for (int slot = 0; slot < 2; ++slot)
+        for (const bool together : { false, true })
+        {
+            Chain c;
+            start(c, slot, FxJ6Chorus12, together);
+            double low = 1e9, high = 0, apart = 0, wrong = 0;
+            c.run(1, c.sine(300),
+                  [&]
+                  {
+                      const auto* ms = c.effects.slots[slot].currentDelayMs;
+                      low = std::min(low, ms[1]);
+                      high = std::max(high, ms[1]);
+                      apart = std::max(apart, std::abs(ms[0] - ms[1]));
+                      wrong = std::max(wrong, together ? std::abs(ms[0] - ms[1]) : std::abs(ms[0] + ms[1] - 6.6));
+                  });
+            CAPTURE(slot, together);
+            CHECK(c.effects.slots[slot].currentRate == Approx(9.5).epsilon(0.01));
+            CHECK(low == Approx(2.9).epsilon(0.02));
+            CHECK(high == Approx(3.7).epsilon(0.02));
+            CHECK(wrong < 1e-9);
+            CHECK((c.left == c.right) == together);
+            if (!together)
+                CHECK(apart == Approx(0.8).epsilon(0.02));
+        }
+
+    for (int type = 1; type < numFxTypes; ++type)
+        if (type != FxJ6Chorus12)
+        {
+            Chain apart, together;
+            start(apart, 0, type, false);
+            start(together, 0, type, true);
+            apart.run(0.5, apart.sine(300));
+            together.run(0.5, together.sine(300));
+            CAPTURE(type);
+            CHECK(apart.left == together.left);
+            CHECK(apart.right == together.right);
+        }
+
+    // Switched while it sounds: no step of the right line is larger than those of the modulation and the glide.
+    Chain c;
+    start(c, 0, FxJ6Chorus12, false);
+    double last = 0, largest = 0;
+    const auto watch = [&]
+    {
+        const double now = c.effects.slots[0].currentDelayMs[1];
+        largest = std::max(largest, last > 0 ? std::abs(now - last) : 0.0);
+        last = now;
+    };
+    const auto tone = c.sine(300);
+    for (const double seconds : { 0.513, 0.2, 0.231, 0.2, 0.217 })
+    {
+        c.run(seconds, tone, watch);
+        c.p.fxTogether[0] = !c.p.fxTogether[0];
+    }
+    const double step = 16 / 48000.0;
+    CHECK(largest < step * (0.4 * 2 * std::numbers::pi * 9.5 + 0.8 / 0.05));
+    CHECK(c.effects.slots[0].currentDelayMs[0] + c.effects.slots[0].currentDelayMs[1] == Approx(6.6).margin(1e-9));
+
+    Rig r; // the parameter of each layer and slot reaches its slot
+    r.set("p.keyMode", 1);
+    for (const auto* id : { "a.fx1", "a.fx2", "b.fx1", "b.fx2" })
+        r.set(std::string(id) + ".type", FxJ6Chorus12);
+    r.set("a.fx2.j6Motion", 1).set("b.fx1.j6Motion", 1).start();
+    r.on(60);
+    r.run(0.03);
+    const auto isTogether = [&r](size_t layer, int slot)
+    {
+        const auto* ms = r.engine->layer(static_cast<int>(layer)).effects.slots[slot].currentDelayMs;
+        return std::abs(ms[0] - ms[1]) < 1e-9;
+    };
+    CHECK_FALSE(isTogether(0, 0));
+    CHECK(isTogether(0, 1));
+    CHECK(isTogether(1, 0));
+    CHECK_FALSE(isTogether(1, 1));
 }
 
 // ================================ Output, variation, macros ================================
