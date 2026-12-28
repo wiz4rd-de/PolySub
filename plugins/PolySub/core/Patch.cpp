@@ -330,8 +330,8 @@ Patch ob()
     LayerWriter a { p, "a." };
     a.styles(Style::OB).set("osc1.level", 0.8).set("osc2.level", 0.8).set("osc2.fine", 10);
     a.set("flt.mode", ModeLP2).set("flt.cutoff", 1500).set("flt.reso", 0.3).set("flt.envAmt", 3).set("flt.keyTrack", 100);
-    a.x("env1.attack", 0.05).x("env1.decay", 0.55).set("env1.sustain", 0.5).x("env1.release", 0.5);
-    a.x("env2.attack", 0.02).x("env2.decay", 0.55).x("env2.release", 0.5);
+    a.x("env1.attack", 0).x("env1.decay", 0.3985).set("env1.sustain", 0.5).x("env1.release", 0.3518);
+    a.x("env2.attack", 0).x("env2.decay", 0.3985).x("env2.release", 0.3518);
     a.set("amp.spread", 0.6).set("lfo1.wave", 1).set("glide.curve", Linear).set("voice.count", 8);
     return p;
 }
