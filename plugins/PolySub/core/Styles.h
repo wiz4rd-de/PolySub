@@ -82,6 +82,8 @@ struct FilterStyleData
     double kLimit; ///< after the voice variation
     double c;      ///< bass compensation g_in = 1 + c k
     double tuneA, tuneB;
+    double biasS = 0, biasF = 0; ///< asymmetry of the sections and of the feedback, relative to Vs and Vf
+    double clip = 0;             ///< clipping level of the output; 0: none
 };
 const FilterStyleData& filterStyle(int style);
 
