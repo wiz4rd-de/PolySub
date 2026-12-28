@@ -203,6 +203,17 @@ TEST_CASE("AC-P1.2 a state of version 1 keeps its times, rates and speeds")
     const auto saved = saveState(*i.processor);
     loadState(*i.processor, saved);
     CHECK(i.positions() == positions);
+
+    // The whole range of the CS LFO rate and of the ring modulator speed
+    for (const double x : { 0.0, 0.3, 0.8, 1.0 })
+    {
+        CAPTURE(x);
+        const juce::String at(x);
+        loadState(*i.processor, stateFromXml(R"(<PolySub stateVersion="1"><PARAM id="b.lfo2.style" value="5"/><PARAM id="b.lfo2.rate" value=")"
+                                             + at + R"("/><PARAM id="b.ring.speed" value=")" + at + R"("/></PolySub>)"));
+        CHECK(lfoRateHz(5, i.pos("b.lfo2.rate")) == Approx(0.7 * std::pow(60 / 0.7, x)).epsilon(1e-4));
+        CHECK(i.value("b.ring.speed") == Approx(0.5 * std::pow(6000.0, x)).epsilon(1e-4));
+    }
 }
 
 TEST_CASE("R-P2 a state set or read by another thread")

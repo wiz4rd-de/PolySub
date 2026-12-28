@@ -323,7 +323,7 @@ void addLayer(std::vector<ParamInfo>& out, const std::string& scope, int base)
     t.panel = "Effects";
     t.sw("ring.on", "Ring modulator", false);
     t.lin("ring.depth", "Ring modulator depth", 0, 1, 0.5, Unit::Percent);
-    t.exp("ring.speed", "Ring modulator speed", 0.5, 3000, 100, Unit::Hertz);
+    t.exp("ring.speed", "Ring modulator speed", 0.2, 3000, 100, Unit::Hertz);
     t.lin("ring.envDepth", "Ring modulator envelope", 0, 4, 0, Unit::Octaves);
     t.pow("ring.attack", "Ring modulator attack", 2, 0.001, 2, 0.001, Unit::Seconds);
     t.pow("ring.decay", "Ring modulator decay", 2, 0.01, 5, 0.5, Unit::Seconds);
