@@ -238,7 +238,12 @@ FilterModes filterModes(int style)
 double filterResonance(int style, FilterCore core, double r)
 {
     if (core == FilterCore::Svf)
-        return 0.5 * std::pow(static_cast<Style>(style) == Style::OB ? 24.0 : 10.0, r);
+    {
+        // OB: 24^r with a rise at the top, up to Q = 48, just below self-oscillation.
+        if (static_cast<Style>(style) == Style::OB)
+            return 0.5 * std::pow(24.0, r) * std::exp2(2.0 * std::pow(r, 6.0));
+        return 0.5 * std::pow(10.0, r);
+    }
     const auto& d = filterStyle(style);
     return d.kMax * (d.kPow == 1.0 ? r : std::pow(r, d.kPow));
 }
@@ -279,7 +284,7 @@ double filterMagnitude(int style, int mode, double fc, double r, double f)
         switch (filter.mode)
         {
             case ModeHP2: return std::abs(s * s / den);
-            case ModeBP2: return std::abs(s / q / den);
+            case ModeBP2: return std::abs(s / std::min(q, bandpassQ) / den);
             case ModeNotch: return std::abs((s * s + 1.0) / den);
             default: return std::abs(1.0 / den);
         }

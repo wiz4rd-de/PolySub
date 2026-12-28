@@ -113,6 +113,8 @@ FilterModes filterModes(int style);
 
 /** Core A: k(r). Core B: Q(r). Core C: K(r). */
 double filterResonance(int style, FilterCore core, double r);
+/** Above this Q the band-pass of Core B is no longer turned down further. */
+inline constexpr double bandpassQ = 12.0;
 /** Correction of the self-oscillation pitch of Core A; 1 for the other cores and for three sections. */
 double filterTune(int style, const ResolvedFilter& filter, double k);
 /** Mode weights a0..a4 of Core A, already scaled: the input node and the sections that are in the circuit. */
