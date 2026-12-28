@@ -37,6 +37,8 @@ constexpr double ensembleRatio = (10.0e6 * 0.15e-6) / (3.3e6 * 0.022e-6);
 constexpr double ensembleFastDepth = 1.5 * 100.0e3 / 1.2e6;
 /** Level of the three lines without the dry signal, as loud as with it in 1.1.0 (D). */
 constexpr float ensembleGain = 1.14f;
+/** P6 Chorus: level of the delayed signal against the dry one (service manual, fig. 8; KLM-368: R91, R100) */
+constexpr float chorusWet = 0.5f;
 } // namespace
 
 // ---- Low-pass ---------------------------------------------------------------------------------------------
@@ -177,7 +179,6 @@ void EffectSlot::reset()
         std::fill(std::begin(states), std::end(states), LowPass {});
     phase = fastPhase = 0;
     fade = 0;
-    feedback = 0;
     primed = false;
     mixRamp = {};
     tremLeft = {};
@@ -251,7 +252,7 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
             break;
         }
         case FxP6Chorus:
-            ms[0] = std::max(1.0, 6.0 + 6.0 * depth * tri);
+            ms[0] = 3.8 + 1.8 * depth * tri;
             taps = 1;
             break;
         case FxP6Phase:
@@ -302,8 +303,7 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
     {
         const float xl = audio[2 * i], xr = audio[2 * i + 1];
         const float mono = 0.5f * (xl + xr);
-        const float input = ownChannel ? xl : (active == FxP6Phase ? mono + 0.3f * feedback : mono);
-        lines[0][static_cast<size_t>(writeAt)] = before.process(input, beforeLine[0]);
+        lines[0][static_cast<size_t>(writeAt)] = before.process(ownChannel ? xl : mono, beforeLine[0]);
         if (ownChannel)
             lines[1][static_cast<size_t>(writeAt)] = before.process(xr, beforeLine[1]);
 
@@ -321,11 +321,10 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
         switch (active)
         {
             case FxP6Chorus:
-                yl += w[0];
-                yr -= w[0];
+                yl += chorusWet * w[0];
+                yr -= chorusWet * w[0];
                 break;
             case FxP6Phase:
-                feedback = w[0];
                 yl += w[0];
                 yr += w[0];
                 break;

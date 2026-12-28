@@ -121,7 +121,6 @@ private:
     double phase = 0, fastPhase = 0;
     double fade = 0;      ///< 0..1, share of the effect
     double together = 0;  ///< 0..1, J6 Chorus I+II: from opposite to equal motion
-    float feedback = 0;
     float delayFrom[3] {};
     bool primed = false;
     StepRamp mixRamp, tremLeft, tremRight;
