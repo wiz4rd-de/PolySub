@@ -305,8 +305,11 @@ the simplest behaviour that fits the spec where the spec leaves room.
 
 ## Factory presets of 1.2.0
 
-184. **Loudness set with the patch volume** (Appendix A.12): `p.volume` stands behind filter, amplifier and effects, so the sounds stay as they are. The nine buttons take only the layer from a recipe, so they are as loud as before. The factory presets were between −22.0 and −13.9 LUFS and are within 0.5 dB of −18 LUFS now.
-185. **Loudest 0.4 s instead of the mean** (Appendix A.12): it treats a pluck and a pad alike, whatever the length of the note.
-186. **`Init` is not matched** (Appendix A.12): it is all defaults, the starting point for own sounds.
+184. **Loudness set with the patch volume** (Appendix A.13): `p.volume` stands behind filter, amplifier and effects, so the sounds stay as they are. The nine buttons take only the layer from a recipe, so they are as loud as before. The factory presets were between −22.0 and −13.9 LUFS and are within 0.5 dB of −18 LUFS now.
+185. **Loudest 0.4 s instead of the mean** (Appendix A.13): it treats a pluck and a pad alike, whatever the length of the note.
+186. **`Init` is not matched** (Appendix A.13): it is all defaults, the starting point for own sounds.
 187. **More voices than the original** in `Juno pluck`, `Juno strings`, `Juno organ` and `Prophet clav` (Appendix A.11): these are sounds of PolySub, not recipes, so long releases do not cut notes off.
 188. **Tuning of `Cross-mod bell`** (Appendix A.11): exponential modulation raises the mean pitch by the same ratio on every key, so a fixed offset of Oscillator 1 puts the bell in tune. A turn of the Amount knob changes the pitch too, as on the Jupiter-8.
+189. **Four sounds per original** (Appendix A.12): the well-known sounds follow published descriptions of the settings where there are any. Name and comment give only loose hints until the owner has clarified whether the source may be named.
+190. **A file of its own for the bank**: with 65 presets the bank moved from `core/Patch.cpp` to `core/FactoryBank.cpp`.
+191. **`Tokyo sparks` stays 4 dB quieter** (Appendix A.13): with eight notes at full velocity its first milliseconds would reach the limiter.
