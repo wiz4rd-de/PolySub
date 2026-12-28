@@ -843,8 +843,10 @@ struct Chain
             for (size_t i = 0; i < 16; ++i)
             {
                 x[2 * i] = x[2 * i + 1] = static_cast<float>(f());
+                if (onRight)
+                    x[2 * i + 1] = static_cast<float>(onRight());
                 in.push_back(x[2 * i]);
-                silent = silent && x[2 * i] == 0;
+                silent = silent && x[2 * i] == 0 && x[2 * i + 1] == 0;
             }
             effects.process(x.data(), 16, p, silent);
             for (size_t i = 0; i < 16; ++i)
@@ -868,6 +870,7 @@ struct Chain
     double fs;
     LayerEffects effects;
     EffectParams p;
+    std::function<double()> onRight; ///< the right input; none: the same as the left one
     std::vector<float> in, left, right;
 };
 double silence() { return 0; }
@@ -1644,6 +1647,186 @@ TEST_CASE("AC-E18.10 J6 Chorus I+II moves both channels apart or together")
     CHECK(isTogether(0, 1));
     CHECK(isTogether(1, 0));
     CHECK_FALSE(isTogether(1, 1));
+}
+
+TEST_CASE("AC-E18.14 the P6 effects in mono")
+{
+    const auto effect = [](int type, bool mono, double rate = 48000, int slot = 0)
+    {
+        Chain c(rate);
+        c.p.fxType[slot] = type;
+        c.p.fxSpeed[slot] = 0.5;
+        c.p.fxDepth[slot] = 1;
+        c.p.fxMono[slot] = mono;
+        return c;
+    };
+    constexpr std::array<int, 3> p6 { FxP6Chorus, FxP6Phase, FxP6Ensemble };
+    const auto largest = [](const std::vector<float>& a, const std::function<double(size_t)>& b)
+    {
+        double most = 0;
+        for (size_t i = 0; i < a.size(); ++i)
+            most = std::max(most, std::abs(a[i] - b(i)));
+        return most;
+    };
+
+    // Different tones on both sides
+    for (const auto type : p6)
+        for (int slot = 0; slot < 2; ++slot)
+            for (const double mix : { 1.0, 0.5 })
+            {
+                auto mono = effect(type, true, 48000, slot), stereo = effect(type, false, 48000, slot),
+                     centre = effect(type, false, 48000, slot);
+                for (auto* c : { &mono, &stereo, &centre })
+                    c->p.fxMix[slot] = mix;
+                mono.onRight = mono.sine(470);
+                mono.run(1, mono.sine(300));
+                stereo.onRight = stereo.sine(470);
+                stereo.run(1, stereo.sine(300));
+                centre.run(1, [a = centre.sine(300), b = centre.sine(470)] { return 0.5 * (a() + b()); });
+                CAPTURE(type, slot, mix);
+                CHECK(peak(mono.left) > 0.4);
+                CHECK(mono.left == mono.right);
+                CHECK(stereo.left != stereo.right);
+                if (type == FxP6Chorus)
+                    CHECK(largest(mono.left, [&](size_t i) { return centre.left[i]; }) < 1e-6);
+                else
+                    CHECK(largest(mono.left,
+                                  [&](size_t i) { return 0.5 * (stereo.left[i] + stereo.right[i]); }) < 1e-6);
+            }
+
+    for (int type = 1; type < numFxTypes; ++type)
+        if (std::find(p6.begin(), p6.end(), type) == p6.end())
+        {
+            auto off = effect(type, false), on = effect(type, true);
+            off.run(0.5, off.sine(300));
+            on.run(0.5, on.sine(300));
+            CAPTURE(type);
+            CHECK(off.left == on.left);
+            CHECK(off.right == on.right);
+        }
+
+    // The delayed click of the chorus has the sign of the dry one.
+    {
+        auto c = effect(FxP6Chorus, true);
+        c.run(0.1, [i = 0]() mutable { return i++ == 960 ? 1.0 : 0.0; });
+        CHECK(c.left[960] == Approx(1).margin(1e-4));
+        for (const auto* side : { &c.left, &c.right })
+            CHECK(std::accumulate(side->begin() + 961, side->end(), 0.0) == Approx(0.5).epsilon(0.02));
+    }
+
+    // Loudness of a side, mono against stereo
+    for (const auto type : p6)
+    {
+        double level[2] {};
+        for (const bool mono : { false, true })
+        {
+            auto c = effect(type, mono);
+            std::vector<std::function<double()>> sines;
+            for (int i = 0; i < 12; ++i)
+                sines.push_back(c.sine(200 * std::pow(2, i / 6.0) + i, 0.05));
+            c.run(20,
+                  [&] {
+                      return std::accumulate(sines.begin(), sines.end(), 0.0,
+                                             [](double x, auto& f) { return x + f(); });
+                  });
+            level[mono] =
+                decibels(std::sqrt(0.5 * (rms(c.left) * rms(c.left) + rms(c.right) * rms(c.right))));
+        }
+        CAPTURE(type, level[0], level[1]);
+        if (type == FxP6Ensemble)
+            CHECK(level[1] - level[0] == Approx(-2.2).margin(0.5));
+        else
+            CHECK(level[1] - level[0] == Approx(0).margin(0.3));
+    }
+
+    // Switched while a loud bass sounds: every click would be a jump of the third difference.
+    const auto bend = [](const std::vector<float>& x)
+    {
+        double most = 0;
+        for (size_t i = 963; i < x.size(); ++i)
+            most = std::max(most,
+                            std::abs(static_cast<double>(x[i]) - 3.0 * x[i - 1] + 3.0 * x[i - 2] - x[i - 3]));
+        return most;
+    };
+    for (const auto type : p6)
+    {
+        auto stereo = effect(type, false), mono = effect(type, true);
+        for (auto* each : { &stereo, &mono })
+            each->onRight = each->sine(50, 0.7);
+        stereo.run(0.45, stereo.sine(50, 1));
+        mono.run(0.45, mono.sine(50, 1));
+        double hard =
+            0; // for comparison: cut from one to the other, at two places a quarter of a period apart
+        for (const std::ptrdiff_t at : { 5000, 5240 })
+        {
+            auto cut = stereo.right;
+            std::copy(mono.right.begin() + at, mono.right.end(), cut.begin() + at);
+            hard = std::max(hard, bend(cut));
+        }
+        CHECK(hard > 0.1);
+
+        // The second row switches back during the crossfade, which turns its slope around.
+        for (const auto& [moments, most] :
+             { std::pair { std::vector { 0.113, 0.063, 0.071, 0.067, 0.1 }, 1e-4 },
+               { std::vector { 0.113, 0.02, 0.013, 0.031, 0.1 }, 1e-3 } })
+        {
+            auto c = effect(type, false);
+            c.onRight = c.sine(50, 0.7);
+            const auto tone = c.sine(50, 1);
+            for (const double seconds : moments)
+            {
+                c.run(seconds, tone);
+                c.p.fxMono[0] = !c.p.fxMono[0];
+            }
+            CAPTURE(type, most, bend(stereo.right), bend(c.left), bend(c.right), hard);
+            CHECK(bend(c.left) < most);
+            CHECK(bend(c.right) < most);
+        }
+    }
+
+    // Images of the interpolation: all that lies outside the sweep of the tone.
+    for (const auto type : p6)
+        for (const double rate : { 44100.0, 48000.0 })
+            for (const double f : { 3000.0, 6000.0, 10000.0, 14000.0, 17000.0 })
+            {
+                auto c = effect(type, true, rate);
+                double low = 1e9, high = 0;
+                c.run(2, c.sine(f),
+                      [&]
+                      {
+                          low = std::min(low, c.effects.slots[0].currentDelayMs[0]);
+                          high = std::max(high, c.effects.slots[0].currentDelayMs[0]);
+                      });
+                constexpr size_t size = 65536;
+                const auto m = spectrum(c.left, static_cast<size_t>(0.1 * rate), size);
+                const double lfo = fxRateHz(type, 0.5),
+                             sweep = type == FxP6Ensemble
+                                         ? 2 * std::numbers::pi * (3e-3 * 0.183 + 0.25e-3 * 3.79) * f + 50
+                                         : 2 * (high - low) * 1e-3 * lfo * f + 50 + 40 * lfo;
+                double outside = 0;
+                for (size_t i = 1; i < m.size(); ++i)
+                    if (std::abs(static_cast<double>(i) * rate / size - f) > sweep)
+                        outside += m[i] * m[i];
+                CAPTURE(type, rate, f);
+                // The window spreads a sine over bins with 1.5 times its power.
+                CHECK(10 * std::log10(outside / 1.5 / 0.25) < (type == FxP6Ensemble ? -35 : -30));
+            }
+
+    // The parameter of each layer and slot reaches its slot. In Layer both layers play the same sound.
+    for (const auto* id : { "a.fx1", "a.fx2", "b.fx1", "b.fx2" })
+        for (const auto* chosen : { "a.fx1", "a.fx2", "b.fx1", "b.fx2" })
+        {
+            Rig r;
+            r.set("p.keyMode", 1)
+                .set(std::string(id) + ".type", FxP6Chorus)
+                .set(std::string(chosen) + ".p6Output", 1)
+                .start();
+            r.on(60);
+            r.run(0.3);
+            CAPTURE(id, chosen);
+            CHECK(peak(r.left) > 0.01);
+            CHECK((r.left == r.right) == (std::string(id) == chosen));
+        }
 }
 
 TEST_CASE("AC-E18.13 the Juno high-pass on the sum of the voices")

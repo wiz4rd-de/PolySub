@@ -242,6 +242,8 @@ void EffectSlot::reset()
     mixRamp = {};
     tremLeft = {};
     tremRight = {};
+    dryMonoRamp = {};
+    wetMonoRamp = {};
 }
 
 float EffectSlot::read(int line, float delaySamples) const
@@ -271,7 +273,8 @@ float EffectSlot::readFine(int line, float delaySamples) const
            + abt * (e * f * at(1) * (1.0f / 12) - d * f * at(2) * (1.0f / 24) + de * at(3) * (1.0f / 120));
 }
 
-void EffectSlot::process(float* audio, int n, int type, double speed, double depth, double mix, bool moveTogether)
+void EffectSlot::process(float* audio, int n, int type, double speed, double depth, double mix,
+                         bool moveTogether, bool toMono)
 {
     const double dt = n / fs;
     if (type != active && type != FxOff)
@@ -284,6 +287,9 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
         return;
 
     fade = moveFade(fade, on, on ? 0.02 : switchFade, dt);
+
+    // Changed while it sounds, the output crossfades.
+    monoShare = primed ? moveFade(monoShare, toMono, 0.05, dt) : (toMono ? 1.0 : 0.0);
 
     // ---- Modulation at the end of this control step ----
     const double rate = fxRateHz(active, speed);
@@ -354,13 +360,17 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
 
     auto wetShare = mixRamp.to(mix * fade, n);
     auto left = tremLeft.to(gainL, n), right = tremRight.to(gainR, n);
+    const bool isP6 = active == FxP6Chorus || active == FxP6Phase || active == FxP6Ensemble;
+    const double share = monoShare * monoShare * (3.0 - 2.0 * monoShare); // without corners
+    auto dryMono = dryMonoRamp.to(share * fade, n), wetMono = wetMonoRamp.to(share, n);
+    const auto blend = [](float a, float b, float part) { return (1.0f - part) * a + part * b; };
     const bool ownChannel = active == FxCsChorus || active == FxCsTremolo;
     // Filtering in front of the line also keeps the interpolation from aliasing.
     const auto& [before, after] = filters[active];
 
     for (int i = 0; i < n; ++i)
     {
-        const float xl = audio[2 * i], xr = audio[2 * i + 1];
+        float xl = audio[2 * i], xr = audio[2 * i + 1];
         const float mono = 0.5f * (xl + xr);
         lines[0][static_cast<size_t>(writeAt)] = before.process(ownChannel ? xl : mono, beforeLine[0]);
         if (ownChannel)
@@ -376,21 +386,24 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
         }
         writeAt = (writeAt + 1) & (length - 1);
 
-        float yl = xl, yr = xr;
+        float yl = xl, yr = xr, both = 0; // both: what the P6 effects give on either side in mono
         switch (active)
         {
             case FxP6Chorus:
                 yl += chorusWet * w[0];
                 yr -= chorusWet * w[0];
+                both = mono + chorusWet * w[0];
                 break;
             case FxP6Phase:
                 yl += w[0];
                 yr += w[0];
+                both = mono + w[0];
                 break;
             case FxP6Ensemble:
                 // No dry signal. The three lines have equal parts in (yl + yr) / 2, as in the mono original.
                 yl = ensembleGain * (w[0] + 0.5f * w[1]);
                 yr = ensembleGain * (w[2] + 0.5f * w[1]);
+                both = 0.5f * ensembleGain * (w[0] + w[1] + w[2]);
                 break;
             case FxCsChorus:
             case FxCsTremolo:
@@ -402,9 +415,17 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
                 yr += 1.12f * w[1];
                 break;
         }
-        const float share = wetShare.next();
-        audio[2 * i] = (1.0f - share) * xl + share * yl;
-        audio[2 * i + 1] = (1.0f - share) * xr + share * yr;
+        if (isP6)
+        {
+            const float dry = dryMono.next(), wet = wetMono.next();
+            xl = blend(xl, mono, dry);
+            xr = blend(xr, mono, dry);
+            yl = blend(yl, both, wet);
+            yr = blend(yr, both, wet);
+        }
+        const float effect = wetShare.next();
+        audio[2 * i] = blend(xl, yl, effect);
+        audio[2 * i + 1] = blend(xr, yr, effect);
     }
 
     if (!on && fade <= 0)
@@ -703,7 +724,8 @@ void LayerEffects::process(float* audio, int n, const EffectParams& p, bool inpu
     processResonators(audio, n, p);
     for (int k = 0; k < 2; ++k)
         if (slots[k].isActive(p.fxType[k]))
-            slots[k].process(audio, n, p.fxType[k], p.fxSpeed[k], p.fxDepth[k], p.fxMix[k], p.fxTogether[k]);
+            slots[k].process(audio, n, p.fxType[k], p.fxSpeed[k], p.fxDepth[k], p.fxMix[k], p.fxTogether[k],
+                             p.fxMono[k]);
     if (delay.isActive(p.dlyOn))
         delay.process(audio, n, p.dlyOn, p.dlySeconds, p.dlyFeedback, p.dlyDecay, p.dlyMix);
     else
