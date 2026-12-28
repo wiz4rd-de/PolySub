@@ -105,3 +105,9 @@ the simplest behaviour that fits the spec where the spec leaves room.
 62. **Output factor stays at 0.25** (R-E2, R-E4): waveforms add up at full level now, so an oscillator with several of them is 3 dB (two), 5 dB (three) or 6 dB (four) louder than in 1.1.0 as long as the filter does not saturate. Lowering the output factor instead would have made every other sound quieter. The limiter takes the peaks of large chords; the table in R-E2 says how much that is.
 63. **Factory presets with sawtooth and pulse** ("J6 Pure", "CS Pure", "Juno into OB") keep their recipes and are 1 to 3 dB louder, as the owner decided for existing presets. With four notes at velocity 127 they stay below the limiter. With more notes it takes up to about 1 dB in the first two and up to about 3 dB in "Juno into OB".
 64. **Drawing of the oscillator** (§5.3) stays divided by the number of waveforms: it shows the shape, and four waveforms at full level would not fit.
+
+## Envelope times of the OB-Xa
+
+65. **Calculated times, rounded** (R-E11): the parts give 1.13 ms to 16.6 s for the time constant, so an attack of 1.65 ms to 24.3 s and a release of 5.6 to 83 s. The table uses 1.7 ms to 25 s and 6 ms to 85 s, the values of the issue; the difference is far below the part tolerances. The spacing in between is even in octaves, as in the chip, if the knob moves the control voltage evenly.
+66. **Attack target stays 1.3** (R-E11): the data sheet of the AS3310 names 7.0 V behind a peak of 5 V, which would be 1.4 and an attack of 1.4 ms to 21 s. The times of the issue are calculated with 1.3, and changing the target would change the shape of every existing attack with this style.
+67. **Shortest times are longer than in 1.1.0** (R-E11): attack 1.7 instead of 1 ms, decay and release 6 instead of 2 ms. Stored shorter times go to the new shortest one. `OB Pure` (Appendix A.4) had attacks of 1.6 and 1.2 ms and starts at 1.7 ms now; its other times are the same.
