@@ -1406,6 +1406,7 @@ void Layer::render(float* out, const StepClock& clock)
         p.fxSpeed[k] = value(lp::fx(k, lp::FxSpeed));
         p.fxDepth[k] = value(lp::fx(k, lp::FxDepth));
         p.fxMix[k] = clamp01(value(lp::fx(k, lp::FxMix)) + macro8);
+        p.fxTogether[k] = choice(lp::fxJ6Motion(k)) == 1;
     }
     p.dlyOn = on(lp::dlyOn);
     p.dlySeconds = delaySeconds(on(lp::dlySync), targetValue(lp::dlyTime), choice(lp::dlyNote), choice(lp::dlyFeel),

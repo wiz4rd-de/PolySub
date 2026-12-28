@@ -187,7 +187,7 @@ float EffectSlot::read(int line, float delaySamples) const
     return b + t * (c1 + t * (c2 + t * c3));
 }
 
-void EffectSlot::process(float* audio, int n, int type, double speed, double depth, double mix)
+void EffectSlot::process(float* audio, int n, int type, double speed, double depth, double mix, bool moveTogether)
 {
     const double dt = n / fs;
     if (type != active && type != FxOff)
@@ -218,9 +218,14 @@ void EffectSlot::process(float* audio, int n, int type, double speed, double dep
             ms[1] = std::max(0.5, 3.3 - 3.8 * depth * tri);
             break;
         case FxJ6Chorus12:
-            ms[0] = 3.3 + 0.4 * depth * sin;
-            ms[1] = 3.3 - 0.4 * depth * sin;
+        {
+            // Changed while it sounds, the right line glides to its new course instead of jumping.
+            together = primed ? moveFade(together, moveTogether, 0.05, dt) : (moveTogether ? 1.0 : 0.0);
+            const double swing = 0.4 * depth * sin;
+            ms[0] = 3.3 + swing;
+            ms[1] = 3.3 + (2.0 * together - 1.0) * swing;
             break;
+        }
         case FxP6Chorus:
             ms[0] = std::max(1.0, 6.0 + 6.0 * depth * tri);
             taps = 1;
@@ -579,7 +584,7 @@ void LayerEffects::process(float* audio, int n, const EffectParams& p, bool inpu
     processResonators(audio, n, p);
     for (int k = 0; k < 2; ++k)
         if (slots[k].isActive(p.fxType[k]))
-            slots[k].process(audio, n, p.fxType[k], p.fxSpeed[k], p.fxDepth[k], p.fxMix[k]);
+            slots[k].process(audio, n, p.fxType[k], p.fxSpeed[k], p.fxDepth[k], p.fxMix[k], p.fxTogether[k]);
     if (delay.isActive(p.dlyOn))
         delay.process(audio, n, p.dlyOn, p.dlySeconds, p.dlyFeedback, p.dlyDecay, p.dlyMix);
     else

@@ -294,6 +294,7 @@ The heading of each table, and the column **Panel** in §4.3, name the place in 
 | `fx{k}.speed` | Speed | `LIN(0, 1)` (law per effect, R-E18) | 0.5 |
 | `fx{k}.depth` | Depth | `LIN(0, 1)` (law per effect) | 0.5 |
 | `fx{k}.mix` | Mix | `LIN(0, 1)` | 1 |
+| `fx{k}.j6Motion` | J6 Chorus I+II: motion of the left and the right side (R-E18) | `CHOICE(Opposite, Together)` | Opposite |
 | `dly.on` | Delay on | `SW` | off |
 | `dly.sync` | Delay time follows the tempo | `SW` | off |
 | `dly.time` | Delay time in free mode | `EXP(1 ms, 2000 ms)` | 350 ms |
@@ -313,7 +314,7 @@ The heading of each table, and the column **Panel** in §4.3, name the place in 
 | `layer.detune` | Detune | `BIP(2; 100 cents)` | 0 |
 | `layer.channel` | MIDI channel | `CHOICE(All, 1, …, 16)` | All |
 
-A layer has 393 parameters: oscillators 57, cross-modulation 11, filters 14, amplifier 8, envelopes 65, LFOs 60, vibrato and touch 16, voices and glide 14, modifiers 34, matrix 80, effects 29, layer output 5. Two layers make 786.
+A layer has 395 parameters: oscillators 57, cross-modulation 11, filters 14, amplifier 8, envelopes 65, LFOs 60, vibrato and touch 16, voices and glide 14, modifiers 34, matrix 80, effects 31, layer output 5. Two layers make 790.
 
 ### 4.3 Patch parameters
 
@@ -336,7 +337,7 @@ A layer has 393 parameters: oscillators 57, cross-modulation 11, filters 14, amp
 | `p.arp.latch` | Latch | `SW` | off | Play |
 | `p.arp.target` | Layers played by the arpeggiator | `CHOICE(A, B, Both)` | Both | Play |
 
-The patch has 34 parameters of its own. The plugin has 820 parameters in total, in this order: all `a.` parameters in the order of §4.2, all `b.` parameters, then the `p.` parameters in the order of this table.
+The patch has 34 parameters of its own. The plugin has 824 parameters in total. First come the 820 of the first release: all `a.` parameters in the order of §4.2, all `b.` parameters, then the `p.` parameters in the order of this table. Behind them stand the parameters added since (§4.7), first those of layer A, then those of layer B, each in this order: `fx1.j6Motion`, `fx2.j6Motion`.
 
 ### 4.4 Patch data that are not parameters
 
@@ -474,7 +475,7 @@ Shows the selected layer. From top to bottom: the Set all row, the top area, the
 - **Effects.** Five boxes in signal order from left to right, each with its on switch or type selector at the top; the controls of a box are dimmed while it is off.
   - Ring modulator: the knobs Speed, Depth, Envelope, Attack, Decay.
   - Resonators: the knobs Peak 1, Peak 2, Peak 3, Intensity, Rate, Depth.
-  - Effect 1 and Effect 2: the type selector as one list (Off, J6 Chorus I, J6 Chorus II, J6 Chorus I+II, P6 Chorus, P6 Phase, P6 Ensemble, CS Chorus, CS Tremolo); one line that describes the chosen type, in the same order: "Nothing in this slot", "Juno chorus, slow", "Juno chorus, faster", "Both buttons: a quick shimmer", "Polysix chorus", "Polysix phaser", "Polysix ensemble, three voices", "CS-80 chorus", "CS-80 tremolo, left and right"; the knobs Speed, Depth, Mix.
+  - Effect 1 and Effect 2: the type selector as one list (Off, J6 Chorus I, J6 Chorus II, J6 Chorus I+II, P6 Chorus, P6 Phase, P6 Ensemble, CS Chorus, CS Tremolo); one line that describes the chosen type, in the same order: "Nothing in this slot", "Juno chorus, slow", "Juno chorus, faster", "Both buttons: a quick shimmer", "Polysix chorus", "Polysix phaser", "Polysix ensemble, three voices", "CS-80 chorus", "CS-80 tremolo, left and right"; the caption "I+II sides" with the two-way switch Opposite, Together (`fx{k}.j6Motion`, dimmed unless the type is J6 Chorus I+II); the knobs Speed, Depth, Mix.
   - Delay: the two-way switch Free, Synced (`dly.sync`); the resulting delay time as "<n> ms", in Synced followed by " at <tempo> BPM"; a drawing of the repeats (one bar for the direct sound and one per repeat at its time within 2.5 s, as high as its level and darker with each repeat according to Decay; repeats below 1.5 % of the direct level are not drawn); the caption "Note, when synced" with the three-way switches 1/4, 1/8, 1/16 and Straight, Triplet, Dotted (both dimmed in Free); the knobs Time (dimmed in Synced), Feedback, Decay, Mix.
 - **Cross-mod.** "From": the two-way switch Osc 2, Osc 3 and the knobs Oscillator (`xmod.oscAmt`) and Env 1 (`xmod.envAmt`). "Behaviour": the switches "Shaped by Env 1", "Invert", "Linear FM". "To": the switches "Osc 1 pitch", "Osc 2 pitch", "Osc 1 pulse width", "Osc 2 pulse width", "Filter cutoff". Below them one sentence: "<Osc 2 or Osc 3> and Env 1 move: <the switched-on targets, separated by commas>." or, with no target on, "Nothing connected yet. Switch on at least one target." At the right a drawing captioned "Osc 1 with this setting": five cycles of Oscillator 1's first switched-on waveform (in the order pulse, triangle, sine, sawtooth) with its pitch or pulse width moved by a sine of the oscillator amount, as far as "Osc 1 pitch" or "Osc 1 pulse width" are on. The drawing is an illustration; it is not computed from the engine.
 - **Perform.** Four groups. "Vibrato": the knobs Rate, "Always on" (`vib.depth`), "From wheel", "From pressure", "Rise time", the selector Waveform, and the note "The three depths share one fader curve. Right-click a depth to change it." "Pitch bend": the knobs Up, Down, "To cutoff". "Pressure": the knobs "To cutoff", "To level". "Across the keyboard": the knobs "Cutoff low", "Cutoff high", "Level low", "Level high" and the note "Tilts cutoff and level toward the low and the high keys."
@@ -952,12 +953,14 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
 | --- | --- | --- | --- | --- |
 | J6 Chorus I | triangle, `0.513·4^(s − 0.5)` Hz | L: `3.3 + 3.8·d·tri` ms, R: `3.3 − 3.8·d·tri` ms, floor 0.5 ms | `yL = x_L + 1.12·wet_L`, `yR = x_R + 1.12·wet_R`, both wet paths fed with m | OM Juno-60: chorus I. Values from the owner's VJN6 |
 | J6 Chorus II | triangle, `0.863·4^(s − 0.5)` Hz | as Chorus I | as Chorus I | as above |
-| J6 Chorus I+II | sine, `9.5·4^(s − 0.5)` Hz | L: `3.3 + 0.4·d·sin` ms, R: `3.3 − 0.4·d·sin` ms | as Chorus I | as above |
+| J6 Chorus I+II | sine, `9.5·4^(s − 0.5)` Hz | L: `3.3 + 0.4·d·sin` ms, R: `3.3 − 0.4·d·sin` ms with `fx{k}.j6Motion` Opposite, the same as L with Together | as Chorus I | as above; direction see below |
 | P6 Chorus | triangle, `EXP(0.2, 8)` Hz over s | `6 + 6·d·tri` ms, floor 1 ms, one line fed with m | `yL = x_L + wet`, `yR = x_R − wet` | OM Polysix: effects chorus, phase, ensemble with SPEED/INTENSITY. Values D |
 | P6 Phase | triangle, `EXP(0.1, 10)` Hz | `1 + 1.6·d·tri` ms, floor 0.2 ms, one line fed with m plus 0.3 × its own output | `yL = x_L + wet`, `yR = x_R + wet` | as above |
 | P6 Ensemble | three phases i at 0°, 120°, 240°; slow sine `0.6·4^(s − 0.5)` Hz and fast sine `6·4^(s − 0.5)` Hz | line i: `5 + 2·d·(1.5·sin_slow,i + 0.25·sin_fast,i)` ms, each fed with m | `yL = x_L + 0.7·(w1 + 0.5·w2)`, `yR = x_R + 0.7·(w3 + 0.5·w2)` | as above |
 | CS Chorus | sine, `EXP(0.15, 3)` Hz | L: `4 + 4·d·sin` ms, R: `4 − 4·d·sin` ms, floor 0.5 ms | `yL = (x_L + wet_L)·(1 − 0.2·d·(1 + sin)/2)`, `yR = (x_R + wet_R)·(1 − 0.2·d·(1 − sin)/2)` | OM CS-80 p.17, 43: chorus and tremolo are the same circuit, which varies level and phase of left and right against each other; chorus is "very slow". The manual gives no figures; values D |
 | CS Tremolo | sine, `EXP(0.75, 30)` Hz | L: `2 + d·sin` ms, R: `2 − d·sin` ms | `yL = 0.6·(x_L + wet_L)·(1 − d·(1 + sin)/2)`, `yR = 0.6·(x_R + wet_R)·(1 − d·(1 − sin)/2)` | OM CS-80 p.17: "moderate to fast", with a wider speed range than the chorus, level and phase as above. Values D |
+
+  *Direction of J6 Chorus I+II.* The sources disagree, so the player chooses. In SM Juno-60 p. 7 (panel board B, chorus LFO) the stage in front of the second delay line (IC1a) inverts the modulation as long as the transistor TR2 conducts; with both buttons pressed TR2 is off and the stage no longer inverts, so both lines move together. A published analysis (TillySynth, chorus) says that they move in opposite directions, which stays the default. With Together the wet sound is the same on both sides, so a mono source stays mono. A change while the effect sounds takes 50 ms, in which the right line glides to its new course.
 
   The rates of the two CS effects are estimates, so the Speed knob reaches well beyond them on both sides (the owner's decision: estimated, but adjustable): its centre gives 0.67 Hz for the chorus and 4.74 Hz for the tremolo. For the two CS effects each wet path is fed with its own channel. At s = 0.5 and d = 0.5 the three J6 effects have their reference rates and depths. A change of type clears the slot's delay lines and fades y in over 20 ms.
 
@@ -1249,7 +1252,7 @@ Set through the template's variables before the first build and never changed af
 - **Base:** this repository, which is the AudioPluginsTemplate (JUCE 9, CMake, C++20, AudioPluginsCore 2.0.0, Catch2, pluginval). The plugin is created with `scripts/new-plugin.sh PolySub Psub instrument`; the two example plugins are removed afterwards. The tests that the script copies from ExampleSynth are replaced: PolySub has no auxiliary outputs, starts notes on the control grid (R-E1) instead of on the exact sample, and has its own aliasing limits (AC-E4.2, AC-E7.1, AC-E9.8) instead of the template's −90 dB. The template's tests for state, bus layouts, odd block sizes and silence without notes are kept in adapted form. No source code is taken from any other project.
 - **Engine library:** everything of §7.1 to §7.4 except host and file access lives in one static library `polysub_core` that does not include or link JUCE, so that it can later be compiled for other targets (a web version). The plugin target wraps it.
 - **Interface:** native JUCE components. No web view.
-- **One parameter table:** a single table in the code defines ID, name, law, default, discreteness and panel for all 820 parameters. The host parameter layout, the engine, the interface, the preset reader and the generated file `docs/PARAMETERS.md` all come from it.
+- **One parameter table:** a single table in the code defines ID, name, law, default, discreteness and panel for all 824 parameters. The host parameter layout, the engine, the interface, the preset reader and the generated file `docs/PARAMETERS.md` all come from it.
 - **Threads:** the engine is called only from the audio thread. The editor and the host talk to it through the parameter tree and through lock-free, allocation-free queues (the template's `tmpl::SpscQueue`). Patch data that are not parameters (the chords) are exchanged as whole immutable blocks.
 - **No audio running:** the editor, presets, undo, MIDI learn and state calls work the same when the host does not call the audio callback.
 - **Numerics:** no fast-math compiler options. With voice variation 0 and no modulation, every oscillator frequency is within ±0.2 cents of R-E3.
@@ -1316,7 +1319,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 
 | ID | Criterion |
 | --- | --- |
-| AC-D1.1 | Given the built plugin, when its parameters are listed, then the processor has exactly 820 (parameters that a format wrapper adds by itself do not count), with the IDs, order, discreteness and defaults of §4.2 and §4.3, and `docs/PARAMETERS.md` lists the same |
+| AC-D1.1 | Given the built plugin, when its parameters are listed, then the processor has exactly 824 (parameters that a format wrapper adds by itself do not count), with the IDs, order, discreteness and defaults of §4.2 and §4.3, and `docs/PARAMETERS.md` lists the same |
 | AC-D1.2 | Given every parameter with a law in §4, when its position is 0, 0.5 and 1, then its value is the law's value within 0.01 % (for example `flt.cutoff`: 20 Hz, 632.5 Hz, 20 kHz; `osc1.fine` at 0.75: +25 cents) |
 | AC-D1.3 | Given a patch with name, category, author, comment and chords at their limits (§4.4), when it is saved as a preset and loaded, then all of them are restored unchanged; a 33-character name is cut to 32 |
 
@@ -1397,6 +1400,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E18.7 | Given a sounding repeat, when `dly.time` changes from 250 to 300 ms, then the pitch of the repeats does not change (the measured frequency of a sine in the line stays within 1 cent) and the change completes in 50 ms ± one control step |
 | AC-E18.8 | Given All styles set to each of the nine styles, then `ring.on`, `res.on`, `fx1.type`, `fx2.type` and `dly.on` have the values of the table in R-E18 and every `osc`, `flt`, `env` and `lfo` style of the layer is that style; no other parameter changed |
 | AC-E18.9 | Given each of the three J6 effects at speed 0.5 and depth 0.5 and a sine at its input, at host rates of 44.1, 48, 96 and 192 kHz, then the level of the wet path from 1 to 15 kHz is within 2 dB of the filters in R-E18, −11 dB at 10 kHz and −36 dB at 15 kHz; given J6 Chorus II at depth 1, at 44.1 and 48 kHz, then the images of the interpolation are at least 33 dB below a full-level sine of 3 to 20 kHz at its input; given P6 Chorus, then its wet path is 3 dB down at 9 kHz |
+| AC-E18.10 | Given J6 Chorus I+II at speed 0.5 and depth 1 on a mono source, then with `fx{k}.j6Motion` Opposite the two delays always add up to 6.6 ms and the sides differ; with Together both delays are equal, each runs from 2.9 to 3.7 ms at 9.5 Hz, and left equals right sample for sample; the other effects give the same samples with both settings; a change while it sounds makes no step in the delay |
 | AC-E19.1 | Given 32 loud voices, then no output sample exceeds 0.966; `p.volume` −6 dB halves the output; a mono bus carries (L + R)/2 |
 | AC-E19.2 | Given a 997 Hz sine at the limiter at 44.1, 48 and 192 kHz, then below the ceiling the output is the input delayed by 1 ms, sample for sample; 8 and 16 dB above it no sample exceeds 0.966, both channels keep their ratio and harmonics 2, 3, 5 and 7 are at least 60 dB below the tone; once the peaks are over it is a pure delay again |
 | AC-E20.1 | Given v = 0 and two voices playing the same note with forced equal phases and noise off, then their outputs are identical; given v = 1, the drawn deviations equal those of a reference implementation of R-E20's generator in the test |
@@ -1441,7 +1445,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-U1.1 | Given the editor, when every view and tab is visited (all three pages of Envelopes and LFOs, Routing off and on, the key modes Single, Layer and Split, the Tuning and Fader curve dialogs), then every parameter ID has exactly one control (for `trk{n}.p{j}` its point, for the curve parameters the control named in §5.12), in the place named in §4 and §5, fully inside the 1280 × 800 area, at least 24 × 24 px, with a label; and the areas of the measurement table in §5 have their sizes within ± 8 px |
 | AC-U2.1 | Given a knob at position 0.5: a 100 px upward drag gives 1.0; with Shift 0.55; a wheel notch +0.01 (its gesture ends 500 ms later); a double click the default; Page Up +0.1; "Enter value…" with "440 Hz" on `flt.cutoff` sets 440 Hz; an unreadable entry changes nothing; each gesture sends one begin and one end to the host |
 | AC-U3.1 | Given the Sound view, when every style selector and `flt.mode` is stepped through all its values, then the number, IDs and bounds of all controls and the positions of all other parameters stay the same |
-| AC-U3.2 | Given `hpf.mode` 6 dB, then `hpf.reso` is drawn dimmed and still changes when operated |
+| AC-U3.2 | Given `hpf.mode` 6 dB, then `hpf.reso` is drawn dimmed and still changes when operated; `fx{k}.j6Motion` likewise with every effect type but J6 Chorus I+II |
 | AC-U3.3 | Given the key mode Single, then the header shows neither Split nor A/B; in Layer it shows A/B; in Split it shows both; with Routing lit each oscillator column shows its routing switches in place of its waveform drawing and all other controls keep their bounds |
 | AC-U3.4 | Given the Sound view with each of the nine filter styles, then the block "High-pass" holds the controls of `hpf.cutoff`, `hpf.reso`, `hpf.mode` and `hpf.link` and no other, and its switch sets 6 dB and 12 dB |
 | AC-U4.1 | Given `env1.attack` at position 0.5, then the status line shows the time of the envelope's current style (77.5 ms for J8, 31.6 ms for CS) and changes when the style changes |

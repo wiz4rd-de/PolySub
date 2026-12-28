@@ -844,6 +844,91 @@ TEST_CASE("AC-E18.9 filters of the slot effects")
     CHECK(level(96000, FxP6Chorus, 9000) == Approx(-3).margin(0.2));
 }
 
+TEST_CASE("AC-E18.10 J6 Chorus I+II moves both channels apart or together")
+{
+    const auto start = [](Chain& c, int slot, int type, bool together)
+    {
+        c.p.fxType[slot] = type;
+        c.p.fxSpeed[slot] = 0.5;
+        c.p.fxDepth[slot] = 1;
+        c.p.fxTogether[slot] = together;
+    };
+    for (int slot = 0; slot < 2; ++slot)
+        for (const bool together : { false, true })
+        {
+            Chain c;
+            start(c, slot, FxJ6Chorus12, together);
+            double low = 1e9, high = 0, apart = 0, wrong = 0;
+            c.run(1, c.sine(300),
+                  [&]
+                  {
+                      const auto* ms = c.effects.slots[slot].currentDelayMs;
+                      low = std::min(low, ms[1]);
+                      high = std::max(high, ms[1]);
+                      apart = std::max(apart, std::abs(ms[0] - ms[1]));
+                      wrong = std::max(wrong, together ? std::abs(ms[0] - ms[1]) : std::abs(ms[0] + ms[1] - 6.6));
+                  });
+            CAPTURE(slot, together);
+            CHECK(c.effects.slots[slot].currentRate == Approx(9.5).epsilon(0.01));
+            CHECK(low == Approx(2.9).epsilon(0.02));
+            CHECK(high == Approx(3.7).epsilon(0.02));
+            CHECK(wrong < 1e-9);
+            CHECK((c.left == c.right) == together);
+            if (!together)
+                CHECK(apart == Approx(0.8).epsilon(0.02));
+        }
+
+    for (int type = 1; type < numFxTypes; ++type)
+        if (type != FxJ6Chorus12)
+        {
+            Chain apart, together;
+            start(apart, 0, type, false);
+            start(together, 0, type, true);
+            apart.run(0.5, apart.sine(300));
+            together.run(0.5, together.sine(300));
+            CAPTURE(type);
+            CHECK(apart.left == together.left);
+            CHECK(apart.right == together.right);
+        }
+
+    // Switched while it sounds: no step of the right line is larger than those of the modulation and the glide.
+    Chain c;
+    start(c, 0, FxJ6Chorus12, false);
+    double last = 0, largest = 0;
+    const auto watch = [&]
+    {
+        const double now = c.effects.slots[0].currentDelayMs[1];
+        largest = std::max(largest, last > 0 ? std::abs(now - last) : 0.0);
+        last = now;
+    };
+    const auto tone = c.sine(300);
+    for (const double seconds : { 0.513, 0.2, 0.231, 0.2, 0.217 })
+    {
+        c.run(seconds, tone, watch);
+        c.p.fxTogether[0] = !c.p.fxTogether[0];
+    }
+    const double step = 16 / 48000.0;
+    CHECK(largest < step * (0.4 * 2 * std::numbers::pi * 9.5 + 0.8 / 0.05));
+    CHECK(c.effects.slots[0].currentDelayMs[0] + c.effects.slots[0].currentDelayMs[1] == Approx(6.6).margin(1e-9));
+
+    Rig r; // the parameter of each layer and slot reaches its slot
+    r.set("p.keyMode", 1);
+    for (const auto* id : { "a.fx1", "a.fx2", "b.fx1", "b.fx2" })
+        r.set(std::string(id) + ".type", FxJ6Chorus12);
+    r.set("a.fx2.j6Motion", 1).set("b.fx1.j6Motion", 1).start();
+    r.on(60);
+    r.run(0.03);
+    const auto isTogether = [&r](size_t layer, int slot)
+    {
+        const auto* ms = r.engine->layer(static_cast<int>(layer)).effects.slots[slot].currentDelayMs;
+        return std::abs(ms[0] - ms[1]) < 1e-9;
+    };
+    CHECK_FALSE(isTogether(0, 0));
+    CHECK(isTogether(0, 1));
+    CHECK(isTogether(1, 0));
+    CHECK_FALSE(isTogether(1, 1));
+}
+
 // ================================ Output, variation, macros ================================
 
 TEST_CASE("AC-E19.1 limiter, volume and mono")

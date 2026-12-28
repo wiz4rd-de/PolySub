@@ -22,7 +22,8 @@ TEST_CASE("AC-D1.1 the host sees the parameters of the table")
     Folders folders;
     Instance i;
     const auto& list = i.processor->getParameters();
-    REQUIRE(list.size() == numParams);
+    REQUIRE(list.size() == 824);
+    REQUIRE(numParams == 824);
     for (int n = 0; n < numParams; ++n)
     {
         const auto& info = paramInfo(n);
@@ -37,6 +38,15 @@ TEST_CASE("AC-D1.1 the host sees the parameters of the table")
         if (info.isDiscrete())
             CHECK(p->getNumSteps() == info.numSteps());
     }
+    // Later parameters stand behind those of the first release, first layer A, then layer B.
+    CHECK(paramInfo(819).id == "p.arp.target");
+    for (const auto& [n, id] : { std::pair { 820, "a.fx1.j6Motion" }, { 821, "a.fx2.j6Motion" }, { 822, "b.fx1.j6Motion" }, { 823, "b.fx2.j6Motion" } })
+    {
+        CHECK(paramInfo(n).id == id);
+        CHECK(layerParam(layerOf(n), localOf(n)) == n);
+        CHECK(layerOf(n) == (n < 822 ? 0 : 1));
+    }
+    CHECK(list[822]->getName(100) == "B Effect 1 chorus I+II motion");
     CHECK(list[0]->getName(100) == "A " + juce::String(paramInfo(0).name));
 
     const juce::File docs(juce::String(POLYSUB_SOURCE_DIR) + "/docs/PARAMETERS.md");
@@ -128,6 +138,18 @@ TEST_CASE("AC-P1.1 states with missing, unknown and damaged content")
     CHECK(i.pos("a.flt.reso") == 0);
     CHECK(i.session().chords()[0] == makeChord({ 0, 7 }));
     CHECK(i.session().settings() == Settings());
+}
+
+TEST_CASE("AC-P1.1 a state of 1.1.0 gets the defaults of later parameters")
+{
+    Folders folders;
+    Instance i;
+    i.set("a.fx1.j6Motion", 1);
+    i.set("b.fx2.j6Motion", 1);
+    loadState(*i.processor, stateFromXml(R"(<PolySub stateVersion="1"><PARAM id="a.fx1.type" value="3"/></PolySub>)"));
+    CHECK(i.value("a.fx1.type") == 3);
+    CHECK(i.value("a.fx1.j6Motion") == 0);
+    CHECK(i.value("b.fx2.j6Motion") == 0);
 }
 
 TEST_CASE("AC-P1.2 a state of version 1 keeps its times, rates and speeds")
