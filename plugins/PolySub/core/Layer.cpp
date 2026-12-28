@@ -1375,6 +1375,9 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
         static_cast<Style>(activeStyle) == Style::OB && activeFilter.core == FilterCore::Svf ? 2.0 : data.vs);
     kernel.vf = static_cast<float>(data.vf);
     kernel.compensation = static_cast<float>(data.c);
+    kernel.biasS = static_cast<float>(data.biasS);
+    kernel.biasF = static_cast<float>(data.biasF);
+    kernel.clip = static_cast<float>(data.clip);
     kernel.svfMode = activeFilter.mode;
     const auto& weights = modeWeights(activeStyle, activeFilter.mode);
     for (size_t i = 0; i < weights.size(); ++i)

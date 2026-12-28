@@ -258,17 +258,21 @@ void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 
     const F4 vs(p.vs), ivs(1.0f / p.vs), vf(p.vf), ivf(1.0f / p.vf), one(1.0f), comp(p.compensation);
     const F4 a0(p.weights[0]), a1(p.weights[1]), a2(p.weights[2]), a3(p.weights[3]), a4(p.weights[4]);
     const F4 limit(stateLimit);
+    // Asymmetric cells: tanh(z + bias) - tanh(bias). The constant parts are added to the states and to u.
+    const F4 biasS(p.biasS), biasF(p.biasF), restS(p.vs * std::tanh(p.biasS)), restF(p.vf * std::tanh(p.biasF));
 
     for (int i = 0; i < p.numSamples; ++i)
     {
         k += kStep;
         const F4 g = gs[i];
-        const F4 u = (one + comp * k) * in[i];
+        const F4 u = (one + comp * k) * in[i] + k * restF;
+        const F4 idle = g * restS;
+        const F4 e1 = s1 - idle, e2 = s2 - idle, e3 = s3 - idle, e4 = s4 - idle;
         F4 y0;
 
         for (int iteration = 0; iteration < 2; ++iteration)
         {
-            const F4 tf = tanh(y4 * ivf);
+            const F4 tf = tanh(y4 * ivf + biasF);
             const F4 df = one - tf * tf;
             const F4 fb = vf * tf;
             y0 = u - k * fb;
@@ -294,16 +298,17 @@ void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 
             else
             {
                 const F4 d1 = y0 - y1, d2 = y1 - y2, d3 = y2 - y3, d4 = y3 - y4;
-                const F4 t1 = tanh(d1 * ivs), t2 = tanh(d2 * ivs), t3 = tanh(d3 * ivs), t4 = tanh(d4 * ivs);
+                const F4 t1 = tanh(d1 * ivs + biasS), t2 = tanh(d2 * ivs + biasS), t3 = tanh(d3 * ivs + biasS),
+                         t4 = tanh(d4 * ivs + biasS);
                 const F4 gvs = g * vs;
                 slope1 = drive1 = g * (one - t1 * t1);
                 slope2 = drive2 = g * (one - t2 * t2);
                 slope3 = drive3 = g * (one - t3 * t3);
                 slope4 = drive4 = g * (one - t4 * t4);
-                b1 = s1 + gvs * t1 - slope1 * d1;
-                b2 = s2 + gvs * t2 - slope2 * d2;
-                b3 = s3 + gvs * t3 - slope3 * d3;
-                b4 = s4 + gvs * t4 - slope4 * d4;
+                b1 = e1 + gvs * t1 - slope1 * d1;
+                b2 = e2 + gvs * t2 - slope2 * d2;
+                b3 = e3 + gvs * t3 - slope3 * d3;
+                b4 = e4 + gvs * t4 - slope4 * d4;
             }
 
             // y_i = (drive_i * y_(i-1) + b_i) / (1 + slope_i), and y0 = u - k (fb + df (y4 - y4 old))
@@ -325,8 +330,8 @@ void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 
         }
 
         // The current of a section cannot exceed its saturation, whatever the iteration has left over.
-        const F4 most = g * vs * F4(Ladder ? 2.0f : 1.0f);
-        const F4 least = F4(0.0f) - most;
+        const F4 range = g * vs * F4(Ladder ? 2.0f : 1.0f);
+        const F4 least = F4(0.0f) - range - idle, most = range - idle;
         const F4 c1 = clamp(y1 - s1, least, most), c2 = clamp(y2 - s2, least, most),
                  c3 = clamp(y3 - s3, least, most), c4 = clamp(y4 - s4, least, most);
         y1 = s1 + c1;
@@ -480,6 +485,31 @@ void runSallenKey(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F
     v.f[VoiceDsp::FsS1] = s1;
     v.f[VoiceDsp::FsS2] = s2;
     v.f[VoiceDsp::FsY1] = d;
+}
+
+/** Output of the filters that clip (R-E9): a little second harmonic and a smooth bend that starts at 0.72 of the
+    clipping level and ends flat at that level. The DC that comes with the second harmonic is taken out again. */
+void runOutputStage(const KernelParams& p, Lanes& v, F4* x)
+{
+    constexpr float kneeAt = 0.72f, square = 0.0028f;
+    const F4 knee(kneeAt * p.clip), width(2.0f * (1.0f - kneeAt) * p.clip), perWidth(0.5f / ((1.0f - kneeAt) * p.clip));
+    const F4 curve(square / p.clip), a(p.dcCoefficient), zero(0.0f), one(1.0f), half(0.5f);
+    const I4 signBit(0x80000000u);
+    F4 dc = v.f[VoiceDsp::FsOutputDc];
+    for (int i = 0; i < p.numSamples; ++i)
+    {
+        const F4 in = x[i] + curve * x[i] * x[i];
+        const F4 size = abs(in);
+        // Slope 1 - 3 t^2 + 2 t^3 across the bend
+        const F4 t = clamp((size - knee) * perWidth, zero, one);
+        const F4 bent = min(size, knee) + width * t * (one - t * t * (one - half * t));
+        const F4 y = asFloat(asInt(bent) | (asInt(in) & signBit));
+        const F4 d = (y - dc) * a;
+        const F4 low = d + dc;
+        dc = low + d;
+        x[i] = y - low;
+    }
+    v.f[VoiceDsp::FsOutputDc] = dc;
 }
 
 void tap(const KernelGroup& group, float* KernelProbe::*member, const F4* data, int n)
@@ -943,6 +973,8 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
         case FilterCore::Svf: runSvf(p, v, mix, g, value[ChRes], step[ChRes], out); break;
         case FilterCore::SallenKey: runSallenKey(p, v, mix, g, value[ChRes], step[ChRes], out); break;
     }
+    if (p.clip > 0)
+        runOutputStage(p, v, out);
     if (group.anyProbe)
         tap(group, &KernelProbe::filter, out, n);
 

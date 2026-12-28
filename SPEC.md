@@ -742,6 +742,7 @@ Resonance position: `r = clamp(flt.reso + matrix Resonance + 0.5·m2, 0, 1)`, m2
 - **Core A, four-section cascade** with section outputs y1…y4 and the input node y0:
   - OTA form: `yi' = ω·Vs·tanh((y(i−1) − yi)/Vs)`. Ladder form: `yi' = ω·Vs·(tanh(y(i−1)/Vs) − tanh(yi/Vs))`.
   - `y0 = g_in·x − k·Vf·tanh(y4/Vf)`, `g_in = 1 + c·k`.
+  - P5 and OB have slightly asymmetric cells: each tanh(z) in these equations is `tanh(z + b) − tanh(b)`, with b = 0.03 in the sections and −0.03 in the feedback (D, below).
   - Output `y = Σ a_i·y_i` with the mode's coefficients below.
   - Band limit (D): for this core x first passes an elliptic low-pass of the sixth order at `fo`: flat within 0.1 dB up to 20 kHz, 60 dB down from 28 kHz at `fo` = 96 kHz. The saturation turns everything it is fed into new overtones, and what lies above the hearing range would fold back into it. The low-pass stands in front of the feedback loop, so cutoff, resonance and self-oscillation are not affected.
   - Small-signal response, with `X = 1/(1 + s)`, s = jf/fc: `H = g_in · Σ a_i·X^i / (1 + k·X^4)`. It self-oscillates at fc when k ≥ 4.
@@ -756,8 +757,9 @@ Resonance position: `r = clamp(flt.reso + matrix Resonance + 0.5·m2, 0, 1)`, m2
     The 100 pF themselves are left out (D): their corner matters only for cutoffs below about 60 Hz.
 - **Core B, two-pole state-variable:** `hp = x − bp/Q − (bp − Vs·tanh(bp/Vs)) − lp`, `bp' = ω·hp`, `lp' = ω·bp`. The bracket is 0 for small signals and adds damping above Vs, so the resonance peak is limited for loud inputs. (A saturated damping term in its place would take the damping away when it is needed: the filter would grow without limit.) Outputs: LP2 = lp, HP2 = hp, BP2 = bp/Q, Notch = lp + hp. It does not self-oscillate.
 - **Core C, Sallen-Key low-pass:** `y1' = ω·(x + K·Vs·tanh((y1 − y2)/Vs) − y1)`, `y2' = ω·(y1 − y2)`, output y2. Small-signal: `H = 1/(s² + (2 − K)·s + 1)`.
+- **Output stage** (P5 and OB, every mode, Cores A and B): the output of the core passes a curve that is nearly straight at first and then bends into the clipping level C = 3. With `z = y + 0.0028·y²/C`: z stays as it is for |z| ≤ 0.72·C; above that `|z| → 0.72·C + 0.56·C·(t − t³ + t⁴/2)` with `t = min(1, (|z| − 0.72·C)/(0.56·C))`, which reaches C at |z| = 1.28·C with a continuous slope and curvature. A one-pole high-pass at 5 Hz behind it removes the DC that the asymmetry makes out of a signal, so that neither a note start nor a moving cutoff shifts the output. The stage runs at `fo`, behind the feedback loop.
 - White noise with an RMS of 10⁻⁵ from the voice's own generator (R-E20) is added to x in every core, so that a self-oscillating filter starts without an input signal.
-- **Aliasing of Core A** (LP4, 48 kHz): for one sawtooth at notes 60, 84 and 96 with the cutoff at 2 and 20 kHz and r = 0.3, every alias component below 20 kHz is at least 60 dB below the fundamental at OS = 2 and at least 85 dB at OS = 4. For three oscillators at full level with fc = 12 kHz and r = 0.65 the limits are 45 and 75 dB, both with the sawtooth alone and with sawtooth, pulse and triangle.
+- **Aliasing of Core A** (LP4, 48 kHz; for OB also LP2 through Core B): for one sawtooth at notes 60, 84 and 96 with the cutoff at 2 and 20 kHz and r = 0.3, every alias component below 20 kHz is at least 60 dB below the fundamental at OS = 2 and at least 85 dB at OS = 4. For three oscillators at full level with fc = 12 kHz and r = 0.65 the limits are 45 and 75 dB, both with the sawtooth alone and with sawtooth, pulse and triangle.
 - All cores are solved as zero-delay-feedback systems at `fo` (§14 gives the latitude for the solver). The stated small-signal responses hold for inputs of 0.01 peak within ±0.5 dB from 20 Hz to `fo`/24 and within ±1.5 dB up to `fo`/12 (4 and 8 kHz at `fo` = 96 kHz); above that the frequency warping of the discrete filter is accepted. Where the formula gives less than −50 dB, the result only has to be below −45 dB.
 
 *Modes of Core A* (derived from the pole-mixing network of the Matrix-12, SM Xpander p.26–27: the output is a weighted sum of the input node and the four section outputs, which gives fifteen responses from one four-pole filter; the weights are D, computed from the transfer functions). The powers of X are those of the small-signal response: with three sections a0 weighs the input node and a1…a3 the outputs of sections 2 to 4:
@@ -792,8 +794,8 @@ The a_i are multiplied by Scale. The scales set the peak of the band-pass respon
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | J8 | A | OTA | 2.8 | 1.55 | k = 3.6·r | 0.13 | never | SM Jupiter-8: four OTA sections, taps at sections 2 and 4, no oscillation in normal use. Vs, Vf and c calculated from the circuit (below); k from the calibration of the resonance (below) |
 | J6 | A | OTA | 3.0 | 1.6 | k = 4.35·r^1.5 | 0.31 | from r = 0.95 | OM Juno-60: resonance up to self-oscillation. Vs, Vf and c calculated from the circuit (below); k from the owner's VJN6 |
-| P5 | A | OTA | 1.0 | 1.0 | k = 5.7·r | 0 | from r = 0.70 | OM Prophet-5: 4-pole low-pass that oscillates above about 7 on the knob. SM p.2-9: CEM3320. Rest D |
-| OB | A, or B for LP2, HP2, BP2, Notch | OTA | 1.0 (A), 2.0 (B) | 1.0 | A: k = 4.3·r. B: Q = 0.5·24^r | 0 | A: from r = 0.93. B: never | OM OB-Xa: 2-pole and 4-pole switch; resonance raises the level in 2-pole and lowers it in 4-pole. Rest D |
+| P5 | A | OTA | 6.0 | 0.55 | k = 5.7·r | 0 | from r = 0.70 | OM Prophet-5: 4-pole low-pass that oscillates above about 7 on the knob. SM p.2-9: CEM3320. Distortion from its data sheet (below). Rest D |
+| OB | A, or B for LP2, HP2, BP2, Notch | OTA | 6.0 (A), 2.0 (B) | 0.76 | A: k = 4.3·r. B: Q = 0.5·24^r | 0 | A: from r = 0.93. B: never | OM OB-Xa: 2-pole and 4-pole switch; resonance raises the level in 2-pole and lowers it in 4-pole. Distortion from the data sheet of the CEM3320 (below). Rest D |
 | M12 | A | OTA | 1.5 | 1.5 | k = 4.06·r | 0.15 | from r = 0.985; never with three sections | OM Matrix-12 p.113: oscillates at resonance 63; 15 modes. SM Xpander p.21, 23: CEM3372; p.26–27: three sections in seven modes. Rest D |
 | CS | B | — | 3.0 | — | Q = 0.5·10^r | — | never | OM CS-80: 12 dB low-pass with its own resonance. SM p.42: Q 0.5–5 |
 | MM | A | Ladder | 0.8 | 2.0 | k = 5.0·r | 0 | from r = 0.80 | OM Memorymoog: 24 dB ladder, emphasis up to oscillation. Rest D |
@@ -809,12 +811,27 @@ The a_i are multiplied by Scale. The scales set the peak of the band-pass respon
 
 *Largest resonance of J8.* The service sets the resonance with a trimmer so that a pulse wave makes the filter ring as in a drawing: from 8 divisions at the edge down to 2 at the next edge (SN Jupiter-8 p.27, item 17). The drawing shows 8 to 9 cycles in between; read off a sketch, so an estimate within ±1. In the small-signal response the ringing falls by `exp(−2π·(1 − w)/w)` per cycle with `w = (k/4)^¼`, that is to a quarter in 7 cycles at k = 3.53, in 8.3 at 3.6 and in 9 at 3.63. At r = 1 the resonance peak is 11 dB above the input gain.
 
+*Distortion of P5 and OB.* Both references use the CEM3320. The data sheet of the V3320, a clone of this chip, (p. 4) gives a clipping level of 12 V peak to peak (10 to 14 V) and, as typical (maximum) values:
+
+| Condition | Data sheet | P5 | OB |
+| --- | --- | --- | --- |
+| Pass band, output 3 dB below clipping | 0.1 % (0.3 %), mostly second harmonic | 0.11 % | 0.11 %, two-pole 0.10 % |
+| Band-reject, output 6 dB below clipping | 0.3 % (1 %), mostly second harmonic | 0.56 % | 0.56 %, two-pole 0.33 % |
+| Self-oscillation | 0.5 % (1.5 %) | 0.36 % at r = 0.8, 0.74 % at r = 1 | 0.29 % at r = 1 |
+
+(Pass band: sine of 220 Hz, fc = 4 kHz, r = 0. Band-reject: sine at fc, 12 or 6 dB down, r = 0. Self-oscillation: fc = 1 kHz.) The second harmonic is the strongest in all of them but one: the damping of Core B, which is symmetrical, leads near the cutoff of the two-pole filter.
+
+- C = 3 is an estimate; the level at the filter cannot be read from the schematics. It is what three oscillators at full level reach with one waveform each (R-E6). Two oscillators at full level stay in the straight part up to 2.16, apart from the overshoot of the band limit at their edges. Three oscillators, several waveforms per oscillator and the resonance of the two-pole filter reach the bend.
+- The bend begins as low as the 0.1 % at 3 dB below clipping permits. A sharper one would only add overtones that alias.
+- Vs = 2·C and the asymmetry of 3 % are chosen to give the values of the table (D). Vf sets the level of the self-oscillation (D): with these values it peaks at 0.78 in P5 and 0.42 in OB.
+
 *Tuning of the self-oscillation* (Core A, `tune(k)`):
 
 | Styles | A | B |
 | --- | --- | --- |
 | J8, J6 | 0.281 | 0.26 |
-| P5, OB | 0.626 | 0.861 |
+| P5 | 0.011 | 0 |
+| OB | 0.0188 | 0 |
 | M12 | 0.851 | 2.49 |
 | MM | 0.062 | 0.512 |
 | P6 | 0.547 | 0.88 |
@@ -1434,10 +1451,11 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E9.5 | Given a held note with `flt.cutoff` 500 Hz, when the style changes from J8 to CS, then the voice output falls to 0 and returns within 10 ms ± one control step, and no two successive output samples differ by more than 0.05; when it changes from J8 to P5, there is no fade and the filter state is continuous; given M12, when `flt.mode` changes from LP4 to LP3 and back, both of which take the fourth section, then the output has no jump |
 | AC-E9.6 | Given style OB and a 110 Hz sawtooth with fc = 2 kHz: in LP2 the output RMS at r = 0.8 is higher than at r = 0; in LP4 it is lower. Given style MM, fc = 5 kHz, r = 0 and a 110 Hz sine injected at the filter input, the total harmonic distortion at the filter output exceeds 5 % for an amplitude of 3 and is below 0.5 % for an amplitude of 0.05 |
 | AC-E9.7 | Given each style, then the original and the additional modes together are exactly the modes it plays without a fallback, each once and in the order of the table; the original modes are those of "Modes per style" |
-| AC-E9.8 | Given J8, J6, P5, OB, M12, MM and P6 in LP4, then the aliasing limits of R-E9 hold; given M12 in HP1 with fc = 20 Hz at 44.1 to 192 kHz, then a small sine from 500 Hz to 19.9 kHz passes within ±0.1 dB and one of 34 kHz is at least 55 dB down |
+| AC-E9.8 | Given J8, J6, P5, OB, M12, MM and P6 in LP4 and OB in LP2, then the aliasing limits of R-E9 hold; given M12 in HP1 with fc = 20 Hz at 44.1 to 192 kHz, then a small sine from 500 Hz to 19.9 kHz passes within ±0.1 dB and one of 34 kHz is at least 55 dB down |
 | AC-E9.9 | Given J6, r = 1 and fc = 1 kHz without an input signal, then the filter output peaks at the level of the pulse wave of one oscillator at level 1 (width 50 %, r = 0, filter open) within ±1 dB; the same holds at the output of the voice. Given a sine of amplitude 1 at the filter input in LP4 with fc = 1 kHz and r set for k = 3, then the gain is −3.0 dB at fc and −9.0 dB at fc/8 for J8, −1.5 and −6.0 dB for J6; with amplitude 2 it is −7.0 dB (J8) and −6.0 dB (J6) at fc, all ±0.5 dB (from an integration of the equations of R-E9 with small steps) |
 | AC-E9.10 | Given M12 with fc = 1 kHz in Phase and in Phase+LP1, then at r = 0 a sine at √3·fc leaves the filter more than 45 dB down, at fc/8 it is 8.8 dB down within ±0.5 dB, and at fc/2, fc and 4·fc the level is that of `s·(s² + 3)/(1 + s)³`, with Phase+LP1 also times `1/(1 + s)`, within ±0.5 dB; the notch is at the same place at r = 0.5; given J8, J6, P5, OB, MM and P6 in Phase at r = 0, then every one of these frequencies passes within ±0.5 dB |
 | AC-E9.11 | Given J8 in LP4 at r = 1 and a short, quiet click at the filter input (peak 0.05, a quarter of a cycle long), then the ringing falls to a quarter in 7 to 9 cycles at fc = 200 Hz, 1 kHz and 4 kHz and at each combination of host rates 44.1, 48, 96 and 192 kHz with OS = 2 and 4 |
+| AC-E9.12 | Given P5 and OB in LP4 and OB in LP2 with r = 0 and a sine of 220 Hz, 3 dB below the clipping level C of R-E9, at the filter input (fc = 4 kHz), then the total harmonic distortion at the filter output is 0.05 to 0.3 % and the second harmonic is the strongest; with a sine at fc = 1 kHz that leaves the filter 6 dB below C or up to 2 dB less, it is at most 1 %, in LP4 with the second harmonic as the strongest. Given P5 at r = 0.8 and 1 and OB in LP4 at r = 1 without an input signal (fc = 1 kHz), then it is 0.2 to 1.5 % and the second harmonic is the strongest. Given the sine of 220 Hz at 2·C, then the distortion exceeds 15 %, and at 2·C and 10·C the output stays within ±1.05·C. In all these cases the mean of the output is below 0.001. Given a sine of 440 Hz and amplitude 1.5, r = 0 and 0.7, when the cutoff moves from 100 Hz to 10 kHz in 0.1 s, then what lies below 15 Hz stays more than 45 dB below the peak |
 | AC-E10.1 | Given `amp.velAmt` 0.5 and velocity 64 (Linear curve), then the gain factor is 0.752 ± 0.002; given `amp.lfoDepth` at depth 0.5, the level swings between 0.5 and 1 in every LFO style and with each of the five shapes from Triangle to Square; `kbd.levelHigh` +1 at note 96 gives +12 dB ± 0.1; `press.level` 1 without pressure gives −12 dB ± 0.1 |
 | AC-E10.2 | Given `amp.pan` −1, 0, +1, then left/right gains are (1, 0), (0.707, 0.707), (0, 1) ± 0.001; with `amp.spread` 1 voices 0 and 1 sit at −1/8 and +1/8 |
 | AC-E10.3 | Given `amp.sine` at 1 and the filter closed (cutoff 20 Hz, all levels 0), then the output is a sine at Oscillator 1's pitch; given a square of Oscillator 1 through the open filter in style CS and then the sine alone, both at 1, both at 0.5 or both at 0.25, then the fundamental of the sine is π/4·1.25 times that of the square within 0.1 dB, and the sine has the same level in every style; given `amp.envMode` Gate, the level rises and falls in 2 ms ramps |
@@ -1814,6 +1832,7 @@ Project files, read for this spec. Page numbers are PDF pages unless marked "pri
 | Jupiter-8 | Owner's manual; Service notes, 2nd edition | OM p.30–31 (specifications). SN p.12 (voice circuit), 33–37, 46 (as analysed for the owner's VSX-8) |
 | Juno-6/60/106 | Owner's manuals; Juno-60 and Juno-6 service notes | Juno-60 OM p.34–35 (specifications); SN p.9, 23–24; Juno-6 SN p.9 |
 | Prophet-5 | Operation manual CM1000D (2/82); Service manual TM1000D.2 | OM printed p.17–20, 24–25, 38; SM p.2-8, 2-9, 3-17 |
+| CEM3320 (Prophet-5, OB-Xa) | Data sheet of the V3320, a clone of the chip (https://akizukidenshi.com/goodsaffix/v3320.pdf) | p.3–4 (electrical characteristics) |
 | OB-Xa | Owner's manual, 3rd edition; Service manual, 3rd edition | OM p.15–19, printed p.27; SM printed p.1, 20, PDF p.44 |
 | Matrix-12 | Owner's manual, 1st edition; Service manual; Xpander owner's manual (the same voice); Xpander service manual | OM printed p.10, 108–146; OM Xpander printed p.30, 32, 45; SM Xpander printed p.18–28; SM Matrix-12 PDF p.4 |
 | CS-80 | Owner's manual; Service manual; Adjustment Procedures | OM p.17, 19, 36, 43, 53 (specifications); SM p.41–42; Adjustment Procedures printed p.15, 17, 19 |
