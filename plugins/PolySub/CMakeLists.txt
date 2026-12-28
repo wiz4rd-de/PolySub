@@ -123,6 +123,7 @@ if(TEMPLATE_BUILD_TESTS)
     # Links the engine library and Catch2 only: the engine works without JUCE (AC-N4.1).
     add_executable(PolySubCoreTests
         tests/core/ArpMidiTests.cpp
+        tests/core/CalibrationTests.cpp
         tests/core/FilterTests.cpp
         tests/core/ModulatorTests.cpp
         tests/core/OscillatorTests.cpp
