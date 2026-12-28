@@ -401,7 +401,7 @@ Patch ps()
     LayerWriter a { p, "a." };
     a.styles(Style::PS).set("osc1.level", 0.8).set("osc2.feet", feet4).set("osc2.level", 0.5);
     a.set("flt.mode", ModeLP2).set("flt.cutoff", 1200).set("flt.reso", 0.4).set("flt.keyTrack", 100);
-    a.x("flt.lfoDepth", 0.15).x("env2.attack", 0.2).x("env2.release", 0.35).set("voice.count", 16);
+    a.x("flt.lfoDepth", 0.15).x("lfo1.rate", 0.6816).x("env2.attack", 0.2).x("env2.release", 0.35).set("voice.count", 16);
     a.set("voice.assign", 2).set("res.f1", 400).set("res.f2", 1200).set("res.f3", 2800).set("res.mix", 0.5);
     a.set("res.rate", 0.5).set("res.depth", 0.3);
     return p;

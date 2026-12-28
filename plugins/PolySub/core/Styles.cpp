@@ -56,7 +56,7 @@ struct RateLaw
 // J8: 30 Hz at the top, 9.8 octaves down to the bottom. M12: one cycle in 30 s at the bottom.
 const RateLaw rateLaws[numStyles] = { { 30.0 * std::pow(2.0, -9.8), 30 }, { 0.3, 20 },      { 0.04, 20 },
                                       { 0.1, 20 },                        { 1.0 / 30, 25 }, { 0.7, 60 },
-                                      { 0.1, 100 },                       { 0.033, 50 },    { 0.1, 100 } };
+                                      { 0.1, 100 },                       { 0.033, 50 },    { 0.1, 200 } };
 constexpr double lfoDelayMax[numStyles] = { 4, 2, 5, 5, 5, 5, 5, 8, 5 };
 
 /** Course of the LFO delay as fractions of the set time. */
@@ -97,6 +97,11 @@ constexpr std::array<std::array<double, 5>, numFilterModes> weights { {
     scaled(1, 0, 1, -2, 2, 0),      // Notch+LP1
     scaled(1, 0, 1, -6, 12, -8),    // Phase+LP1
 } };
+
+/** The Matrix-12 mixes the all-pass with the dry signal in equal parts: 100 kOhm over its summing resistors of 100,
+    33.2, 16.5 and 24.9 kOhm. That leaves nothing at 0 Hz and at sqrt(3) times the cutoff. */
+constexpr std::array<double, 5> matrixPhase = scaled(1, 1, -3, 6, -4, 0);
+constexpr std::array<double, 5> matrixPhaseLP1 = scaled(1, 0, 1, -3, 6, -4);
 } // namespace
 
 const StyleTexts& styleTexts(int style)
@@ -134,20 +139,35 @@ const StyleTexts& styleTexts(int style)
 const OscStyleData& oscStyle(int style)
 {
     static constexpr OscStyleData data[numStyles] = {
-        { 1.5, 1.0, 0.4, 0.992 }, { 0.0, 0.0, 0.0, 0.95 }, { 3.0, 2.5, 1.0, 0.99 },
-        { 5.0, 3.0, 1.0, 0.99 },  { 0.7, 0.5, 0.2, 0.98, { 1.0f, 0.52f, 1.58f, 1.0f } },
-        { 6.0, 3.0, 0.8, 0.90 },  { 4.0, 5.0, 1.5, 1.00 }, { 2.5, 2.0, 0.6, 1.00 },
+        { 1.5, 1.0, 0.4, 0.992 },
+        { 0.0, 0.0, 0.0, 0.95 },
+        { 3.0, 2.5, 1.0, 0.99 },
+        { 5.0, 3.0, 1.0, 0.99, { 1.0f, 0.77f, 1.0f, 1.0f } },
+        { 0.7, 0.5, 0.2, 0.98, { 1.0f, 0.52f, 1.58f, 1.0f } },
+        { 6.0, 3.0, 0.8, 0.90 },
+        { 4.0, 5.0, 1.5, 1.00 },
+        { 2.5, 2.0, 0.6, 1.00 },
         { 3.0, 2.0, 0.0, 0.95 },
     };
     return data[static_cast<size_t>(style)];
+}
+
+double lowRangeSemitones(int style)
+{
+    switch (static_cast<Style>(style))
+    {
+        case Style::P5: return 90; // -7.5 V at 1 V per octave
+        case Style::MM: return 60; // a second capacitor, about 32 times lower
+        default: return 84;        // Jupiter-8
+    }
 }
 
 const FilterStyleData& filterStyle(int style)
 {
     static constexpr double none = 1.0e9;
     static constexpr FilterStyleData data[numStyles] = {
-        { 1.27, 0.70, 3.80, 1.0, 3.95, 0.23, 0.281, 0.260 }, // J8
-        { 1.27, 0.70, 4.35, 1.5, none, 0.23, 0.281, 0.260 }, // J6
+        { 2.80, 1.55, 3.80, 1.0, 3.95, 0.13, 0.281, 0.260 }, // J8
+        { 3.00, 1.60, 4.35, 1.5, none, 0.31, 0.281, 0.260 }, // J6
         { 1.00, 1.00, 5.70, 1.0, none, 0.00, 0.626, 0.861 }, // P5
         { 1.00, 1.00, 4.30, 1.0, none, 0.00, 0.626, 0.861 }, // OB (Core A)
         { 1.50, 1.50, 4.06, 1.0, none, 0.15, 0.851, 2.490 }, // M12
@@ -234,7 +254,14 @@ double filterTune(int style, const ResolvedFilter& filter, double k)
     return 1.0 + d.tuneA * delta / (1.0 + d.tuneB * delta);
 }
 
-const std::array<double, 5>& modeWeights(int mode) { return weights[static_cast<size_t>(mode)]; }
+const std::array<double, 5>& modeWeights(int style, int mode)
+{
+    if (static_cast<Style>(style) == Style::M12 && mode == ModePhase)
+        return matrixPhase;
+    if (static_cast<Style>(style) == Style::M12 && mode == ModePhaseLP1)
+        return matrixPhaseLP1;
+    return weights[static_cast<size_t>(mode)];
+}
 
 double filterMagnitude(int style, int mode, double fc, double r, double f)
 {
@@ -259,7 +286,7 @@ double filterMagnitude(int style, int mode, double fc, double r, double f)
     }
 
     const C x = 1.0 / (1.0 + s);
-    const auto& a = modeWeights(filter.mode);
+    const auto& a = modeWeights(style, filter.mode);
     const C x2 = x * x;
     const C sum = a[0] + a[1] * x + a[2] * x2 + a[3] * x2 * x + a[4] * x2 * x2;
     const C loop = filter.threeSections ? x2 * x : x2 * x2;
@@ -319,6 +346,46 @@ double lfoShape(int wave, double phase, double peak)
         case 3: return 1 - 2 * phase;
         case 4: return phase < 0.5 ? 1.0 : -1.0;
         default: return 0;
+    }
+}
+
+namespace
+{
+/** Distance from `phase` to the event at `at` in control steps, below 0 before it. */
+double stepsFrom(double at, double phase, double step)
+{
+    const double d = phase - at;
+    return (d - std::round(d)) / step;
+}
+/** What a jump of height 1 needs when it is spread with a triangle of one control step on each side. */
+double jumpRest(double steps)
+{
+    const double left = std::max(0.0, 1.0 - std::abs(steps));
+    return (steps < 0 ? 0.5 : -0.5) * left * left;
+}
+/** The same for a corner that changes the slope by 1 per control step. */
+double cornerRest(double steps)
+{
+    const double left = std::max(0.0, 1.0 - std::abs(steps));
+    return left * left * left / 6.0;
+}
+} // namespace
+
+double lfoShapeSmoothed(int wave, double phase, double step, double peak)
+{
+    const double s = lfoShape(wave, phase, peak);
+    if (step <= 0)
+        return s;
+    const auto jump = [&](double at) { return jumpRest(stepsFrom(at, phase, step)); };
+    const auto corner = [&](double at) { return cornerRest(stepsFrom(at, phase, step)); };
+    const double height = peak > 0 ? peak : 2.0;
+    switch (wave)
+    {
+        case 0: return s + 4 * height * step * (corner(0.75) - corner(0.25));
+        case 2: return s - height * jump(0);
+        case 3: return s + height * jump(0);
+        case 4: return s + height * (jump(0) - jump(0.5));
+        default: return s;
     }
 }
 
