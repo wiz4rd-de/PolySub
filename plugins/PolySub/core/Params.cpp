@@ -373,6 +373,9 @@ void addLayerAdditions(std::vector<ParamInfo>& out, const std::string& scope, in
     t.panel = "Effects";
     for (int k = 1; k <= 2; ++k)
         t.choice("fx" + std::to_string(k) + ".p6Output", "Effect " + std::to_string(k) + " Polysix output", p6OutputLabels, 0);
+
+    t.panel = "Oscillators";
+    t.sw("osc.constantSum", "Constant oscillator sum", false);
 }
 
 void addPatch(std::vector<ParamInfo>& out, int base)

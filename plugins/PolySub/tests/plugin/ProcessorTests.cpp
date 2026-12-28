@@ -22,8 +22,8 @@ TEST_CASE("AC-D1.1 the host sees the parameters of the table")
     Folders folders;
     Instance i;
     const auto& list = i.processor->getParameters();
-    REQUIRE(list.size() == 830);
-    REQUIRE(numParams == 830);
+    REQUIRE(list.size() == 832);
+    REQUIRE(numParams == 832);
     for (int n = 0; n < numParams; ++n)
     {
         const auto& info = paramInfo(n);
@@ -41,15 +41,15 @@ TEST_CASE("AC-D1.1 the host sees the parameters of the table")
     // Later parameters stand behind those of the first release, first layer A, then layer B.
     CHECK(paramInfo(819).id == "p.arp.target");
     for (const auto& [n, id] : { std::pair { 820, "a.fx1.j6Motion" }, { 821, "a.fx2.j6Motion" }, { 822, "a.hpf.j6Step" },
-                                { 823, "a.fx1.p6Output" }, { 824, "a.fx2.p6Output" }, { 825, "b.fx1.j6Motion" },
-                                { 826, "b.fx2.j6Motion" }, { 827, "b.hpf.j6Step" }, { 828, "b.fx1.p6Output" },
-                                { 829, "b.fx2.p6Output" } })
+                                { 823, "a.fx1.p6Output" }, { 824, "a.fx2.p6Output" }, { 825, "a.osc.constantSum" },
+                                { 826, "b.fx1.j6Motion" }, { 827, "b.fx2.j6Motion" }, { 828, "b.hpf.j6Step" },
+                                { 829, "b.fx1.p6Output" }, { 830, "b.fx2.p6Output" }, { 831, "b.osc.constantSum" } })
     {
         CHECK(paramInfo(n).id == id);
         CHECK(layerParam(layerOf(n), localOf(n)) == n);
-        CHECK(layerOf(n) == (n < 825 ? 0 : 1));
+        CHECK(layerOf(n) == (n < 826 ? 0 : 1));
     }
-    CHECK(list[825]->getName(100) == "B Effect 1 chorus I+II motion");
+    CHECK(list[826]->getName(100) == "B Effect 1 chorus I+II motion");
     CHECK(list[0]->getName(100) == "A " + juce::String(paramInfo(0).name));
 
     const juce::File docs(juce::String(POLYSUB_SOURCE_DIR) + "/docs/PARAMETERS.md");

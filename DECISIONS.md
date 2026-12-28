@@ -284,3 +284,8 @@ the simplest behaviour that fits the spec where the spec leaves room.
 169. **6 octaves at the top** (R-E7): the manual names only the centre. A linear slider and an amplifier whose gain is proportional to its control current give twice as much at the top. Up to the centre of the knob the depth is below the 4 octaves that every other style reaches at its top.
 170. **Cross-modulation integrates the pitch exactly** (R-E7): the greater depth of J8 first brought much more aliasing, −36 dB for two sawtooths at note 60 and the centre of the knob at 2×. Nearly all of it came from taking the frequency once per sample. With the mean over the sample it is −73 dB, and −96 instead of −48 dB at 4×. The other styles gain in the same way. What is left comes from the edges of the modulated oscillator itself and grows with pitch and depth: at note 84 and the top of the knob −25 dB at 2× and −54 dB at 4×.
 171. **The noise follows Oscillator 1** (R-E6): noise has no style of its own, and the sub-oscillator follows Oscillator 1 too. Pink noise gets the same gain, so that the colour switch does not change the level.
+
+## Constant oscillator sum
+
+172. **A switch instead of a mix knob** (R-E6): the owner keeps the levels that add up and gets the steady drive of the Jupiter-8 as an option for all three oscillators. The three level knobs and their modulation stay as they are.
+173. **Divided by the sum, not by its power** (R-E6): the drive of the filter follows the peak, and the sum of the Jupiter-8 stays about the same too. Two detuned oscillators are then about 3 dB quieter than one.

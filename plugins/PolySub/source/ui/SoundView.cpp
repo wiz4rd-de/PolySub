@@ -89,6 +89,7 @@ public:
                               ui.session.touch();
                           });
         routing->setTooltip("Which modulation each oscillator follows");
+        toggle(added(lp::oscConstantSum), "Constant sum", { x, 40, 128, 26 });
         toggle(lp::oscSync, "Sync 2 to 1", { x, 71, 128, 26 });
         selector(lp::subOct, "Sub octave", { x, 130, 62, 26 });
         selector(lp::noiseColor, "Noise colour", { x + 66, 130, 62, 26 });
