@@ -97,6 +97,11 @@ constexpr std::array<std::array<double, 5>, numFilterModes> weights { {
     scaled(1, 0, 1, -2, 2, 0),      // Notch+LP1
     scaled(1, 0, 1, -6, 12, -8),    // Phase+LP1
 } };
+
+/** The Matrix-12 mixes the all-pass with the dry signal in equal parts: 100 kOhm over its summing resistors of 100,
+    33.2, 16.5 and 24.9 kOhm. That leaves nothing at 0 Hz and at sqrt(3) times the cutoff. */
+constexpr std::array<double, 5> matrixPhase = scaled(1, 1, -3, 6, -4, 0);
+constexpr std::array<double, 5> matrixPhaseLP1 = scaled(1, 0, 1, -3, 6, -4);
 } // namespace
 
 const StyleTexts& styleTexts(int style)
@@ -249,7 +254,14 @@ double filterTune(int style, const ResolvedFilter& filter, double k)
     return 1.0 + d.tuneA * delta / (1.0 + d.tuneB * delta);
 }
 
-const std::array<double, 5>& modeWeights(int mode) { return weights[static_cast<size_t>(mode)]; }
+const std::array<double, 5>& modeWeights(int style, int mode)
+{
+    if (static_cast<Style>(style) == Style::M12 && mode == ModePhase)
+        return matrixPhase;
+    if (static_cast<Style>(style) == Style::M12 && mode == ModePhaseLP1)
+        return matrixPhaseLP1;
+    return weights[static_cast<size_t>(mode)];
+}
 
 double filterMagnitude(int style, int mode, double fc, double r, double f)
 {
@@ -274,7 +286,7 @@ double filterMagnitude(int style, int mode, double fc, double r, double f)
     }
 
     const C x = 1.0 / (1.0 + s);
-    const auto& a = modeWeights(filter.mode);
+    const auto& a = modeWeights(style, filter.mode);
     const C x2 = x * x;
     const C sum = a[0] + a[1] * x + a[2] * x2 + a[3] * x2 * x + a[4] * x2 * x2;
     const C loop = filter.threeSections ? x2 * x : x2 * x2;

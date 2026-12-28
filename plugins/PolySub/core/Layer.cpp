@@ -1282,7 +1282,7 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
     kernel.vf = static_cast<float>(data.vf);
     kernel.compensation = static_cast<float>(data.c);
     kernel.svfMode = activeFilter.mode;
-    const auto& weights = modeWeights(activeFilter.mode);
+    const auto& weights = modeWeights(activeStyle, activeFilter.mode);
     for (size_t i = 0; i < weights.size(); ++i)
         kernel.weights[i] = static_cast<float>(weights[i]);
     const double tune =
