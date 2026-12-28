@@ -506,6 +506,7 @@ void runSvf(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 damp
 {
     F4 s1 = v.f[VoiceDsp::FsS1], s2 = v.f[VoiceDsp::FsS2], bp = v.f[VoiceDsp::FsY1];
     const F4 vs(p.vs), ivs(1.0f / p.vs), one(1.0f), limit(stateLimit);
+    const F4 leastBandpass(static_cast<float>(1.0 / bandpassQ));
     for (int i = 0; i < p.numSamples; ++i)
     {
         damp += dampStep;
@@ -526,7 +527,7 @@ void runSvf(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 damp
         switch (p.svfMode)
         {
             case ModeHP2: out[i] = hp; break;
-            case ModeBP2: out[i] = damp * bp; break;
+            case ModeBP2: out[i] = max(damp, leastBandpass) * bp; break;
             case ModeNotch: out[i] = lp + hp; break;
             default: out[i] = lp; break;
         }
