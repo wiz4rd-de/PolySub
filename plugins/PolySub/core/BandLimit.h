@@ -9,10 +9,12 @@
 
 namespace polysub
 {
+inline namespace POLYSUB_ISA
+{
 
 inline constexpr int blepTaps = 8;
 
-/** Pending corrections of one signal for four lanes: ring[slot][lane]. The signal runs blepTaps / 2 oversampled
+/** Pending corrections of one signal for all lanes: ring[slot][lane]. The signal runs blepTaps / 2 oversampled
     samples behind, so as many samples before and after a discontinuity are corrected. */
 using Ring = float[blepTaps][simd::lanes];
 inline constexpr int ringMask = blepTaps - 1;
@@ -149,14 +151,14 @@ inline void addCurve(Ring& ring, int position, int lane, float t, float curvatur
 }
 
 /** Takes the sample `position` out of the ring, after `now` has been added to the end of the delay. */
-inline simd::F4 passRing(Ring& ring, int position, simd::F4 now)
+inline simd::Floats passRing(Ring& ring, int position, simd::Floats now)
 {
-    using simd::F4;
+    using simd::Floats;
     float* const entry = ring[(position + blepTaps / 2) & ringMask];
-    (F4::load(entry) + now).store(entry);
+    (Floats::load(entry) + now).store(entry);
     float* const exit = ring[position & ringMask];
-    const F4 out = F4::load(exit);
-    F4(0.0f).store(exit);
+    const Floats out = Floats::load(exit);
+    Floats(0.0f).store(exit);
     return out;
 }
 
@@ -170,11 +172,11 @@ inline constexpr int numUpStates = 7, numDownStates = 14;
 inline constexpr int doubledDelay = 7;
 
 /** `x` starts with numUpStates earlier samples, followed by n new ones; writes 2 n samples. */
-inline void doubleRate(const simd::F4* x, int n, simd::F4* out)
+inline void doubleRate(const simd::Floats* x, int n, simd::Floats* out)
 {
-    using simd::F4;
+    using simd::Floats;
     static constexpr float c[4] = { 0.614992099f, -0.154213106f, 0.049689558f, -0.011446178f };
-    const F4 c0(c[0]), c1(c[1]), c2(c[2]), c3(c[3]);
+    const Floats c0(c[0]), c1(c[1]), c2(c[2]), c3(c[3]);
     for (int i = 0; i < n; ++i, ++x)
     {
         out[2 * i] = x[3];
@@ -182,13 +184,14 @@ inline void doubleRate(const simd::F4* x, int n, simd::F4* out)
     }
 }
 /** `x` starts with numDownStates earlier samples, followed by 2 n new ones; writes n samples. */
-inline void halveRate(const simd::F4* x, int n, simd::F4* out)
+inline void halveRate(const simd::Floats* x, int n, simd::Floats* out)
 {
-    using simd::F4;
+    using simd::Floats;
     static constexpr float c[4] = { 0.303507941f, -0.068371437f, 0.017470787f, -0.002631511f };
-    const F4 c0(c[0]), c1(c[1]), c2(c[2]), c3(c[3]), half(0.5f);
+    const Floats c0(c[0]), c1(c[1]), c2(c[2]), c3(c[3]), half(0.5f);
     for (int i = 0; i < n; ++i, x += 2)
         out[i] = half * x[8] + c0 * (x[7] + x[9]) + c1 * (x[5] + x[11]) + c2 * (x[3] + x[13]) + c3 * (x[1] + x[15]);
 }
 
+} // namespace POLYSUB_ISA
 } // namespace polysub

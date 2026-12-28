@@ -159,6 +159,7 @@ public:
     bool computeEverything = false;
     bool noiseOff = false; ///< AC-E20.1
     std::array<KernelProbe*, numVoices> probes {};
+    int groupSize = 0; ///< 4 or 8: always this kernel, 0: the one that suits the number of voices
     bool forceSources = false;
     std::array<double, numSources> forced {}; ///< NaN: not forced
 

@@ -63,9 +63,10 @@ double loudestAlias(const std::vector<float>& x, double f0, double ring, double 
     return decibels(alias / wanted);
 }
 
-double measure(const Case& c, int oversampling)
+double measure(const Case& c, int oversampling, int groupSize = 0)
 {
     Rig r(48000, oversampling);
+    r.groupSize = groupSize;
     r.set("a.amp.velAmt", 0).set("a.flt.keyTrack", 0);
     c.set(r);
     r.start();
@@ -233,9 +234,14 @@ void compare(size_t index)
             const auto k = key(name, c, oversampling);
             CAPTURE(k);
             REQUIRE(baseline.count(k) == 1);
-            const double before = baseline[k], now = measure(c, oversampling);
+            const double before = baseline[k];
             CAPTURE(before);
-            CHECK(now <= std::max(before + tolerance, inaudible));
+            // Every kernel that this processor can run
+            for (int size = 4; size <= widestGroup(); size += 4)
+            {
+                CAPTURE(size);
+                CHECK(measure(c, oversampling, size) <= std::max(before + tolerance, inaudible));
+            }
         }
 }
 } // namespace
