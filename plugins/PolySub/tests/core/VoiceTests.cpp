@@ -848,6 +848,7 @@ struct Chain
                 in.push_back(x[2 * i]);
                 silent = silent && x[2 * i] == 0 && x[2 * i + 1] == 0;
             }
+            effects.processSource(x.data(), 16, p);
             effects.process(x.data(), 16, p, silent);
             for (size_t i = 0; i < 16; ++i)
             {
@@ -2112,17 +2113,32 @@ TEST_CASE("AC-E18.13 the Juno high-pass on the sum of the voices")
     REQUIRE(plain.first != plain.second);
     for (int step = 1; step <= 3; ++step)
     {
+        // It runs at the oversampled rate, in front of the decimator, so the reference does as well: the samples in
+        // between come from a windowed sinc.
         auto expected = plain;
-        const double g = std::tan(std::numbers::pi * j6HighpassCutoff(step) / 48000);
+        const double g = std::tan(std::numbers::pi * j6HighpassCutoff(step) / 96000);
         for (auto* side : { &expected.first, &expected.second })
         {
+            const auto original = *side;
+            const auto at = [&](std::ptrdiff_t k)
+            { return k < 0 || k >= std::ssize(original) ? 0.0 : static_cast<double>(original[static_cast<size_t>(k)]); };
             double x1 = 0, y1 = 0;
-            for (auto& s : *side)
+            const auto filter = [&](double x)
             {
-                const double x = s;
                 y1 = (x - x1 + (1 - g) * y1) / (1 + g);
                 x1 = x;
-                s = static_cast<float>(y1);
+                return y1;
+            };
+            for (std::ptrdiff_t k = 0; k < std::ssize(original); ++k)
+            {
+                (*side)[static_cast<size_t>(k)] = static_cast<float>(filter(at(k)));
+                double between = 0;
+                for (int j = 0; j < 64; ++j)
+                {
+                    const double t = std::numbers::pi * (j + 0.5), window = std::cos(t / 129);
+                    between += (at(k - j) + at(k + 1 + j)) * (j % 2 == 0 ? 1 : -1) / t * window * window;
+                }
+                filter(between);
             }
         }
         const auto got = chord(step, 0);

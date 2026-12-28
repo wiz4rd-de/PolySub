@@ -49,6 +49,12 @@ double cyclesToATenth(const std::vector<float>& x, size_t edge, size_t end)
             turns.push_back(static_cast<double>(x[i]));
     if (turns.size() < 3)
         return 0;
+    // What the filter gives out before the edge has passed its delay is not the ringing.
+    double largest = 0;
+    for (size_t i = 1; i < turns.size(); ++i)
+        largest = std::max(largest, std::abs(turns[i] - turns[i - 1]));
+    while (std::abs(turns[1] - turns[0]) < 0.1 * largest)
+        turns.erase(turns.begin());
     const double first = std::abs(turns[1] - turns[0]);
     double before = 1;
     for (size_t i = 1; i + 1 < turns.size(); ++i)

@@ -230,6 +230,8 @@ void J6Highpass::settle(int step)
     gain = gains[step];
 }
 
+bool J6Highpass::hasTail() const { return std::max(std::abs(state[0]), std::abs(state[1])) > silence; }
+
 void J6Highpass::process(float* audio, int n, int step)
 {
     const double dt = n / fs;
@@ -586,7 +588,7 @@ constexpr float resonatorGain = 50.0f * 27.0f / 1027.0f;
 void LayerEffects::prepare(double sampleRate)
 {
     fs = sampleRate;
-    highpass.prepare(fs);
+    setSourceRate(fs);
     for (auto& s : slots)
         s.prepare(fs);
     delay.prepare(fs);
@@ -602,6 +604,12 @@ void LayerEffects::prepare(double sampleRate)
     highDamp = static_cast<float>(damp);
     highH = static_cast<float>(1.0 / (1.0 + g * (damp + g)));
     reset();
+}
+
+void LayerEffects::setSourceRate(double rate)
+{
+    sourceRate = rate;
+    highpass.prepare(rate);
 }
 
 void LayerEffects::reset()
@@ -628,7 +636,7 @@ void LayerEffects::clearResonators()
 
 void LayerEffects::processRing(float* audio, int n, const EffectParams& p)
 {
-    const double dt = n / fs;
+    const double dt = n / sourceRate;
     if (ringStage == 1)
     {
         ringEnvelope += dt / p.ringAttack;
@@ -656,7 +664,7 @@ void LayerEffects::processRing(float* audio, int n, const EffectParams& p)
     for (int i = 0; i < n; ++i)
     {
         frequency += frequencyStep;
-        ringPhase += frequency / fs;
+        ringPhase += frequency / sourceRate;
         if (ringPhase >= 1.0)
             ringPhase -= std::floor(ringPhase);
         const float d = depth.next();
@@ -760,6 +768,15 @@ void LayerEffects::settle(const EffectParams& p)
     resFade = p.resOn ? 1.0 : 0.0;
 }
 
+void LayerEffects::processSource(float* audio, int n, const EffectParams& p)
+{
+    if (idle)
+        settle(p);
+    if (highpass.isActive(p.j6HighpassStep))
+        highpass.process(audio, n, p.j6HighpassStep);
+    processRing(audio, n, p);
+}
+
 void LayerEffects::process(float* audio, int n, const EffectParams& p, bool inputSilent)
 {
     if (idle)
@@ -768,9 +785,6 @@ void LayerEffects::process(float* audio, int n, const EffectParams& p, bool inpu
         return;
     idle = false;
 
-    if (highpass.isActive(p.j6HighpassStep))
-        highpass.process(audio, n, p.j6HighpassStep);
-    processRing(audio, n, p);
     processResonators(audio, n, p);
     for (int k = 0; k < 2; ++k)
         if (slots[k].isActive(p.fxType[k]))

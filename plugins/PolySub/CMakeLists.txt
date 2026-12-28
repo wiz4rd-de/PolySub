@@ -3,6 +3,8 @@
 # =================================================================================================
 add_library(polysub_core STATIC
     core/Arpeggiator.h
+    core/BandLimit.h
+    core/CrossModulation.h
     core/Decimator.h
     core/Effects.cpp
     core/Effects.h

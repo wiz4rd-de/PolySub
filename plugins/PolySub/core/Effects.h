@@ -97,6 +97,8 @@ public:
     void reset();
     void process(float* audio, int n, int step);
     bool isActive(int step) const { return step > 0 || fade > 0; }
+    /** The input has ended, but not the output. */
+    bool hasTail() const;
     /** While nothing sounds, a step is taken over at once. */
     void settle(int step);
 
@@ -184,7 +186,14 @@ public:
     /** A note started while no other key of the layer was held. */
     void startRingEnvelope() { ringStage = 1; }
 
-    /** Processes one control step in place. `inputSilent` tells that the audio is all zero. */
+    /** The rate of processSource(). */
+    void setSourceRate(double rate);
+    /** The part in front of the decimator, for one control step in place: the J6 high-pass and the ring modulator,
+        whose sidebands would fold back at the host rate. */
+    void processSource(float* audio, int n, const EffectParams& p);
+    /** processSource() still gives something out after its input has ended. */
+    bool hasSourceTail() const { return highpass.hasTail(); }
+    /** Processes one control step in place, at the host rate. `inputSilent` tells that the audio is all zero. */
     void process(float* audio, int n, const EffectParams& p, bool inputSilent);
     /** Nothing sounds any more: the block is skipped and the output is exactly zero. */
     bool isIdle() const { return idle; }
@@ -202,7 +211,7 @@ private:
     void processRing(float* audio, int n, const EffectParams& p);
     void processResonators(float* audio, int n, const EffectParams& p);
 
-    double fs = 48000;
+    double fs = 48000, sourceRate = 96000;
     double ringPhase = 0;
     int ringStage = 0; ///< 1 attack, 2 decay
     double ringFade = 0, resFade = 0;

@@ -7,7 +7,7 @@ the simplest behaviour that fits the spec where the spec leaves room.
 
 1. **Order of the parameters inside a layer** (§4.2). The tables list rows such as `osc{n}.style` once per n. They are ordered instance by instance: everything of Oscillator 1, then 2, then 3; the same for envelopes, LFOs, ramps, tracking generators, slots and effect slots. `osc2/3.kbd` and `.low` stand at the end of their oscillator. Reason: hosts then show the controls of one stage together.
 2. **Latency** (R-E1): 16 samples at 2×, 19 at 4×, plus 1 ms for the limiter (48 samples at 48 kHz). The decimators are half-band filters with 63 taps (and 27 taps for the first stage at 4×), attenuation 96 dB.
-3. **Band-limiting** (R-E4): polynomial corrections (polyBLEP and polyBLAMP with four points) with two oversampled samples of delay inside the voice.
+3. **Band-limiting** (R-E4): polynomial corrections (polyBLEP and polyBLAMP) with a delay inside the voice; eight points since item 174.
 4. **A key press in Single trigger while the envelope is releasing** (R-E11): it starts the envelope although the voice is not free, because the note would otherwise be silent.
 5. **"Held" includes keys whose key-up is deferred** by the pedal or Hold (R-E15, R-A1), for the Single condition, Damp, Legato and Latch.
 6. **Keys are identified by their note number.** The MIDI channel decides only which layer takes a note (R-E17). The same key on two channels is one key.
@@ -289,3 +289,13 @@ the simplest behaviour that fits the spec where the spec leaves room.
 
 172. **A switch instead of a mix knob** (R-E6): the owner keeps the levels that add up and gets the steady drive of the Jupiter-8 as an option for all three oscillators. The three level knobs and their modulation stay as they are.
 173. **Divided by the sum, not by its power** (R-E6): the drive of the filter follows the peak, and the sum of the Jupiter-8 stays about the same too. Two detuned oscillators are then about 3 dB quieter than one.
+
+## Aliasing below −90 dB
+
+174. **2× oversampling with the causes removed, not 4×** (R-E1): the owner asked for less than −90 dB. Of the 122 sounds of AC-N1.5, 34 reached it at 2× and 98 at 4×, because modulation at audio rate and the ring modulator aliased at any rate, while 4× costs 1.6 times the load. Now all reach it at both rates.
+175. **Kernel of eight points** (R-E4): the best kernel of four points is 56 dB down where the overtones fold, that of six 75 dB, that of eight 87 dB. The load hardly changes, because the corrections are only computed at edges.
+176. **Cutoff modulation as a waveform** (R-E7): smoothing the modulation signal would not have been enough, because the exponential and the tangent make new overtones out of it. The kernel of the sixth-order B-spline is 6 dB down at 24 kHz for `fo` = 96 kHz; that dulls only the steps of the cutoff, not the sound.
+177. **Only the filter at 4×, with half the Newton steps** (R-E9): so it takes about as many steps per second as before. Starting on the line through the last two samples removes the error that one step leaves: a whistle at 10 kHz was 10 cents flat without it, and is 1 cent flat with it. Whistles gain the most, for example P5 at 12 kHz from −25 to −84 dB. Above 15 kHz two steps stay, or a J8 filter near the edge of oscillation would whistle at 30 kHz.
+178. **Juno high-pass and ring modulator in front of the decimator** (R-E18): the decimator lets the band around `fs`/2 through, and the ring modulator would shift what has folded there into the audible range. The high-pass has to stay in front of the ring modulator, so it moved as well.
+179. **Left as it is:** at 44.1 kHz the decimator ends its stop band at 18 kHz, so above 18 kHz aliases up to about −50 dB remain. A steeper decimator would need about twice the latency.
+180. **Full load up to 40 %** (§9.1, the owner's decision of 28 December 2026): 30 % plus or minus 10 is fine, because most users have a faster processor than the reference machine. The new engine needs 19 to 30 % on the build machine, 2 points more than before. Compiling the kernel a second time for AVX2 and FMA saved another 3 points in a test; it is left out, because it would need a choice at run time on every system.
