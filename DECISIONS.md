@@ -113,3 +113,9 @@ the simplest behaviour that fits the spec where the spec leaves room.
 67. **Cross-modulation without the levels** (R-E7): the FM of the original takes the triangle in front of the level resistors, so the full scales and the FM depth of existing sounds stay as they are. The source is computed twice only while its style has a level other than 1 for a waveform that is on.
 68. **Drawing of the oscillator** (§5.3): also divided by the loudest level of the style, so the triangle of the M12 fits, and switching between waveforms shows how loud they are.
 69. **`M12 Pure`** (Appendix A.5) keeps its recipe: the pulse of Oscillator 2 is 5.7 dB lower beside the sawtooth, as in the original, and the preset is about 3 to 4 dB quieter.
+
+## Envelope times of the OB-Xa
+
+70. **Calculated times, rounded** (R-E11): the parts give 1.13 ms to 16.6 s for the time constant, so an attack of 1.65 ms to 24.3 s and a release of 5.6 to 83 s. The table uses 1.7 ms to 25 s and 6 ms to 85 s, the values of the issue; the difference is far below the part tolerances. The spacing in between is even in octaves, as in the chip, if the knob moves the control voltage evenly.
+71. **Attack target stays 1.3** (R-E11): the data sheet of the AS3310 names 7.0 V behind a peak of 5 V, which would be 1.4 and an attack of 1.4 ms to 21 s. The times of the issue are calculated with 1.3, and changing the target would change the shape of every existing attack with this style.
+72. **Shortest times are longer than in 1.1.0** (R-E11): attack 1.7 instead of 1 ms, decay and release 6 instead of 2 ms. Stored shorter times go to the new shortest one. `OB Pure` (Appendix A.4) had attacks of 1.6 and 1.2 ms and starts at 1.7 ms now; its other times are the same.
