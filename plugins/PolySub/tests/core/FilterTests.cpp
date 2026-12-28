@@ -582,3 +582,66 @@ TEST_CASE("AC-E9.8 the band limit of the four-pole filters leaves the hearing ra
         CHECK(decibels(measure(r, 34000, false)) < -55);
     }
 }
+
+TEST_CASE("AC-E9.9 the Juno whistles as loud as its pulse wave")
+{
+    const auto level = [](bool whistles)
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::J6)).set("a.flt.mode", ModeLP4).set("a.flt.keyTrack", 0);
+        r.set("a.osc1.style", static_cast<double>(Style::J6)).set("a.osc1.saw", 0).set("a.osc1.pulse", 1);
+        r.set("a.osc1.pw", 0).set("a.osc1.level", whistles ? 0 : 1);
+        r.set("a.flt.reso", whistles ? 1 : 0).set("a.flt.cutoff", whistles ? 1000 : 20000).start();
+        r.on(60);
+        auto& t = r.tap();
+        r.run(2);
+        r.clearAudio();
+        r.run(0.5);
+        // The middle of the pulse's flat parts: the band limit adds a ripple at the edges.
+        const auto flat = [whistles](std::vector<float> x)
+        {
+            if (whistles)
+                return decibels(peak(x));
+            for (auto& v : x)
+                v = std::abs(v);
+            const auto middle = x.begin() + static_cast<std::ptrdiff_t>(x.size() / 2);
+            std::nth_element(x.begin(), middle, x.end());
+            return decibels(*middle);
+        };
+        return std::pair { flat(t.filter), flat(t.voice) };
+    };
+    const auto pulse = level(false), whistle = level(true);
+    CAPTURE(pulse.first, whistle.first, pulse.second, whistle.second);
+    CHECK(std::abs(whistle.first - pulse.first) < 1);
+    CHECK(std::abs(whistle.second - pulse.second) < 1);
+}
+
+TEST_CASE("AC-E9.9 J8 and J6 saturate at their own levels")
+{
+    const auto gain = [](Style style, double amplitude, double f)
+    {
+        const int s = static_cast<int>(style);
+        const double reso = std::pow(3.0 / filterStyle(s).kMax, 1 / filterStyle(s).kPow); // k = 3
+        Rig r;
+        r.set("a.flt.style", s).set("a.flt.mode", ModeLP4).set("a.flt.reso", reso).set("a.flt.cutoff", 1000);
+        r.set("a.flt.keyTrack", 0).start();
+        r.on(60);
+        double phase = 0;
+        auto& t = r.injectInto(
+            [&]
+            {
+                phase += f / r.fo();
+                return amplitude * std::sin(2 * std::numbers::pi * phase);
+            });
+        r.run(0.2);
+        r.clearAudio();
+        r.run(0.4);
+        return decibels(toneLevel(t.filter, f, r.fo()) / amplitude);
+    };
+    CHECK(gain(Style::J8, 1, 1000) == Approx(-3.0).margin(0.5));
+    CHECK(gain(Style::J8, 2, 1000) == Approx(-7.0).margin(0.5));
+    CHECK(gain(Style::J8, 1, 125) == Approx(-9.0).margin(0.5));
+    CHECK(gain(Style::J6, 1, 1000) == Approx(-1.5).margin(0.5));
+    CHECK(gain(Style::J6, 2, 1000) == Approx(-6.0).margin(0.5));
+    CHECK(gain(Style::J6, 1, 125) == Approx(-6.0).margin(0.5));
+}

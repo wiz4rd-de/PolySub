@@ -784,8 +784,8 @@ The a_i are multiplied by Scale. The scales set the peak of the band-pass respon
 
 | Style | Core | Form | Vs | Vf | k(r) or Q(r), K(r) | c | Self-oscillation | Source of the choice |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| J8 | A | OTA | 1.27 | 0.70 | k = 3.8·r | 0.23 | never | SM Jupiter-8: four OTA sections, taps at sections 2 and 4, no oscillation in normal use. Constants from the circuit analysis done for the owner's VSX-8 |
-| J6 | A | OTA | 1.27 | 0.70 | k = 4.35·r^1.5 | 0.23 | from r = 0.95 | OM Juno-60: resonance up to self-oscillation. Constants from the owner's VJN6 |
+| J8 | A | OTA | 2.8 | 1.55 | k = 3.8·r | 0.13 | never | SM Jupiter-8: four OTA sections, taps at sections 2 and 4, no oscillation in normal use. Vs, Vf and c calculated from the circuit (below); k from the circuit analysis done for the owner's VSX-8 |
+| J6 | A | OTA | 3.0 | 1.6 | k = 4.35·r^1.5 | 0.31 | from r = 0.95 | OM Juno-60: resonance up to self-oscillation. Vs, Vf and c calculated from the circuit (below); k from the owner's VJN6 |
 | P5 | A | OTA | 1.0 | 1.0 | k = 5.7·r | 0 | from r = 0.70 | OM Prophet-5: 4-pole low-pass that oscillates above about 7 on the knob. SM p.2-9: CEM3320. Rest D |
 | OB | A, or B for LP2, HP2, BP2, Notch | OTA | 1.0 (A), 2.0 (B) | 1.0 | A: k = 4.3·r. B: Q = 0.5·24^r | 0 | A: from r = 0.93. B: never | OM OB-Xa: 2-pole and 4-pole switch; resonance raises the level in 2-pole and lowers it in 4-pole. Rest D |
 | M12 | A | OTA | 1.5 | 1.5 | k = 4.06·r | 0.15 | from r = 0.985; never with three sections | OM Matrix-12 p.113: oscillates at resonance 63; 15 modes. SM Xpander p.21, 23: CEM3372; p.26–27: three sections in seven modes. Rest D |
@@ -793,6 +793,13 @@ The a_i are multiplied by Scale. The scales set the peak of the band-pass respon
 | MM | A | Ladder | 0.8 | 2.0 | k = 5.0·r | 0 | from r = 0.80 | OM Memorymoog: 24 dB ladder, emphasis up to oscillation. Rest D |
 | P6 | A | OTA | 1.1 | 0.9 | k = 4.6·r^1.2 | 0.10 | from r = 0.89 | OM Polysix: 24 dB low-pass, self-oscillating. SM: SSM2044. Rest D |
 | PS | C | — | 0.6 | — | K = 1.85·r | — | never | OM PS-3300: 12 dB low-pass with PEAK. Schematics: one two-transistor Sallen-Key filter per key. Rest D |
+
+*Saturation and bass compensation of J8 and J6.* Calculated from the schematics (SN Jupiter-8 p.12; SM Juno-6 p.9, where the values are easier to read than in the same circuit in SM Juno-60 p.9). 52 mV (twice the thermal voltage) stand for the point where the tanh of an amplifier with an undivided input bends.
+
+- Sections: 68 kΩ from the output before and 68 kΩ from the own output to an input with 560 Ω to ground. That is a division by 123, so a section bends at 6.4 V.
+- Feedback: 100 kΩ and 1.5 kΩ from the fourth output to the resonance amplifier, a division by 68, so it bends at 3.5 V.
+- Vs and Vf are these voltages over the voltage of an oscillator at level 1 behind the filter: about 2.3 V in the Jupiter-8 and 2.15 V in the Juno (derived, an estimate). The Juno's is confirmed by its calibration: the pulse wave and the self-oscillation at full resonance are both set to 4 V peak to peak (SM Juno-60 p.23–24, items 5-1 and 8-1). With the constants above the self-oscillation peaks 0.6 dB below the pulse.
+- c: a part of the input signal goes to the other input of the resonance amplifier. Its share against that of the fourth output, over the gain of the filter, is c. Juno: 47 kΩ/1.5 kΩ from in front of the 10 kΩ input resistor, `c = (1.5/48.5)/(1.5/101.5)·10/68 = 0.31`. Jupiter-8: 150 kΩ and 10 kΩ, then 100 kΩ/1.5 kΩ, beside the 150 kΩ input resistor, `c = 9.1/159.1·150/68 = 0.13`.
 
 *Tuning of the self-oscillation* (Core A, `tune(k)`):
 
@@ -1372,6 +1379,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E9.6 | Given style OB and a 110 Hz sawtooth with fc = 2 kHz: in LP2 the output RMS at r = 0.8 is higher than at r = 0; in LP4 it is lower. Given style MM, fc = 5 kHz, r = 0 and a 110 Hz sine injected at the filter input, the total harmonic distortion at the filter output exceeds 5 % for an amplitude of 3 and is below 0.5 % for an amplitude of 0.05 |
 | AC-E9.7 | Given each style, then the original and the additional modes together are exactly the modes it plays without a fallback, each once and in the order of the table; the original modes are those of "Modes per style" |
 | AC-E9.8 | Given J8, J6, P5, OB, M12, MM and P6 in LP4, then the aliasing limits of R-E9 hold; given M12 in HP1 with fc = 20 Hz at 44.1 to 192 kHz, then a small sine from 500 Hz to 19.9 kHz passes within ±0.1 dB and one of 34 kHz is at least 55 dB down |
+| AC-E9.9 | Given J6, r = 1 and fc = 1 kHz without an input signal, then the filter output peaks at the level of the pulse wave of one oscillator at level 1 (width 50 %, r = 0, filter open) within ±1 dB; the same holds at the output of the voice. Given a sine of amplitude 1 at the filter input in LP4 with fc = 1 kHz and r set for k = 3, then the gain is −3.0 dB at fc and −9.0 dB at fc/8 for J8, −1.5 and −6.0 dB for J6; with amplitude 2 it is −7.0 dB (J8) and −6.0 dB (J6) at fc, all ±0.5 dB (from an integration of the equations of R-E9 with small steps) |
 | AC-E10.1 | Given `amp.velAmt` 0.5 and velocity 64 (Linear curve), then the gain factor is 0.752 ± 0.002; given `amp.lfoDepth` at depth 0.5, the level swings between 0.5 and 1 in every LFO style and with each of the five shapes from Triangle to Square; `kbd.levelHigh` +1 at note 96 gives +12 dB ± 0.1; `press.level` 1 without pressure gives −12 dB ± 0.1 |
 | AC-E10.2 | Given `amp.pan` −1, 0, +1, then left/right gains are (1, 0), (0.707, 0.707), (0, 1) ± 0.001; with `amp.spread` 1 voices 0 and 1 sit at −1/8 and +1/8 |
 | AC-E10.3 | Given `amp.sine` at 1 and the filter closed (cutoff 20 Hz, all levels 0), then the output is a sine at Oscillator 1's pitch; given `amp.envMode` Gate, the level rises and falls in 2 ms ramps |
@@ -1737,8 +1745,8 @@ Project files, read for this spec. Page numbers are PDF pages unless marked "pri
 
 | Reference | Document | Pages used |
 | --- | --- | --- |
-| Jupiter-8 | Owner's manual; Service notes, 2nd edition | OM p.30–31 (specifications). SN p.12, 33–37, 46 (as analysed for the owner's VSX-8) |
-| Juno-6/60/106 | Owner's manuals; Juno-60 service notes | Juno-60 OM p.34–35 (specifications); SN p.9 |
+| Jupiter-8 | Owner's manual; Service notes, 2nd edition | OM p.30–31 (specifications). SN p.12 (voice circuit), 33–37, 46 (as analysed for the owner's VSX-8) |
+| Juno-6/60/106 | Owner's manuals; Juno-60 and Juno-6 service notes | Juno-60 OM p.34–35 (specifications); SN p.9, 23–24; Juno-6 SN p.9 |
 | Prophet-5 | Operation manual CM1000D (2/82); Service manual TM1000D.2 | OM printed p.17–20, 24–25, 38; SM p.2-8, 2-9, 3-17 |
 | OB-Xa | Owner's manual, 3rd edition; Service manual, 3rd edition | OM p.15–19, printed p.27; SM printed p.1, 20, PDF p.44 |
 | Matrix-12 | Owner's manual, 1st edition; Service manual; Xpander owner's manual (the same voice); Xpander service manual | OM printed p.10, 108–146; OM Xpander printed p.30, 32, 45; SM Xpander printed p.18–28; SM Matrix-12 PDF p.4 |
