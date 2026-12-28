@@ -373,14 +373,19 @@ TEST_CASE("AC-E9.6 resonance and level, saturation of the ladder")
 
 namespace
 {
-/** Loudest alias component at the filter output, relative to the fundamental, for sawtooths of one pitch. */
-double filterAlias(int style, int note, double cutoff, double reso, int sawtooths, int oversampling)
+/** Loudest alias component at the filter output, relative to the fundamental, for oscillators of one pitch. */
+double filterAlias(int style, int note, double cutoff, double reso, int oscillators, int oversampling,
+                   bool severalWaves = false)
 {
     Rig r(48000, oversampling);
     r.set("a.flt.style", style).set("a.flt.mode", ModeLP4).set("a.flt.cutoff", cutoff).set("a.flt.reso", reso);
     r.set("a.flt.keyTrack", 0);
-    for (int n = 2; n <= sawtooths; ++n)
-        r.set("a.osc" + std::to_string(n) + ".level", 1);
+    for (int n = 1; n <= oscillators; ++n)
+    {
+        const auto osc = "a.osc" + std::to_string(n);
+        r.set(osc + ".level", 1).set(osc + ".pw", 0.4);
+        r.set(osc + ".pulse", severalWaves).set(osc + ".tri", severalWaves);
+    }
     r.start();
     r.on(note);
     auto& t = r.tap();
@@ -402,8 +407,12 @@ TEST_CASE("AC-E9.8 the saturation of the four-pole filters aliases below the lim
                 CHECK(filterAlias(s, note, cutoff, 0.3, 1, 2) < -60);
                 CHECK(filterAlias(s, note, cutoff, 0.3, 1, 4) < -85);
             }
-            CHECK(filterAlias(s, note, 12000, 0.65, 3, 2) < -45);
-            CHECK(filterAlias(s, note, 12000, 0.65, 3, 4) < -75);
+            for (const bool severalWaves : { false, true })
+            {
+                CAPTURE(severalWaves);
+                CHECK(filterAlias(s, note, 12000, 0.65, 3, 2, severalWaves) < -45);
+                CHECK(filterAlias(s, note, 12000, 0.65, 3, 4, severalWaves) < -75);
+            }
         }
 }
 
