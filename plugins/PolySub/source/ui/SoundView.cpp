@@ -313,7 +313,7 @@ public:
         heading("Effect " + juce::String(k + 1), { 10, 10, 100, 26 });
         selector(fx(lp::FxType), "Type", { 10, 40, 176, 26 });
         text = &keep(std::make_unique<Caption>(ui, juce::String(), Weight::Regular, ui.theme.valueSize), { 10, 69, 176, 20 });
-        // Switches that belong to one type; there is room for another row below the first.
+        // Switches that belong to some of the types, one row each
         const auto option = [this](int row, int parameter, const juce::String& label, const juce::String& name) -> MultiSwitch&
         {
             const int y = 93 + 30 * row;
@@ -321,6 +321,11 @@ public:
             return multiSwitch(parameter, name, { 66, y, 120, 26 });
         };
         option(0, added(lp::fxJ6Motion(k)), "I+II sides", "Chorus I+II motion").isEffective = [this] { return choice(lp::fx(k, lp::FxType)) == FxJ6Chorus12; };
+        option(1, added(lp::fxP6Output(k)), "P6 output", "Polysix effect output").isEffective = [this]
+        {
+            const int type = choice(lp::fx(k, lp::FxType));
+            return type == FxP6Chorus || type == FxP6Phase || type == FxP6Ensemble;
+        };
         int x = 12;
         for (const auto& [field, label] : { std::pair { lp::FxSpeed, "Speed" }, { lp::FxDepth, "Depth" }, { lp::FxMix, "Mix" } })
         {

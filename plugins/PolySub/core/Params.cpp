@@ -33,6 +33,7 @@ const Labels priorityLabels { "Last", "Low", "High" };
 const Labels glideModeLabels { "Off", "On", "Legato" };
 const Labels glideCurveLabels { "Linear", "Exponential", "Equal time" };
 const Labels j6MotionLabels { "Opposite", "Together" };
+const Labels p6OutputLabels { "Stereo", "Mono" };
 const Labels j6StepLabels { "0", "1", "2", "3" };
 const Labels dlyNoteLabels { "1/4", "1/8", "1/16" };
 const Labels dlyFeelLabels { "Straight", "Triplet", "Dotted" };
@@ -322,7 +323,7 @@ void addLayer(std::vector<ParamInfo>& out, const std::string& scope, int base)
     t.panel = "Effects";
     t.sw("ring.on", "Ring modulator", false);
     t.lin("ring.depth", "Ring modulator depth", 0, 1, 0.5, Unit::Percent);
-    t.exp("ring.speed", "Ring modulator speed", 0.5, 3000, 100, Unit::Hertz);
+    t.exp("ring.speed", "Ring modulator speed", 0.2, 3000, 100, Unit::Hertz);
     t.lin("ring.envDepth", "Ring modulator envelope", 0, 4, 0, Unit::Octaves);
     t.pow("ring.attack", "Ring modulator attack", 2, 0.001, 2, 0.001, Unit::Seconds);
     t.pow("ring.decay", "Ring modulator decay", 2, 0.01, 5, 0.5, Unit::Seconds);
@@ -368,6 +369,10 @@ void addLayerAdditions(std::vector<ParamInfo>& out, const std::string& scope, in
 
     t.panel = "Filter";
     t.choice("hpf.j6Step", "Juno high-pass", j6StepLabels, 0);
+
+    t.panel = "Effects";
+    for (int k = 1; k <= 2; ++k)
+        t.choice("fx" + std::to_string(k) + ".p6Output", "Effect " + std::to_string(k) + " Polysix output", p6OutputLabels, 0);
 }
 
 void addPatch(std::vector<ParamInfo>& out, int base)

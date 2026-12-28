@@ -109,6 +109,25 @@ TEST_CASE("AC-E10.3 post-filter sine and the gate contour")
         for (int n = 2; n < 6; ++n)
             CHECK(decibels(toneLevel(r.left, 440 * n, r.fs, 9600) / toneLevel(r.left, 440, r.fs, 9600)) < -60);
     }
+    // On the CS-80 the sine has 1.00 V and the square 0.80 V, peak to peak. The fundamental of a square is 4/pi
+    // times its height.
+    const auto fundamental = [](int style, bool post, double level)
+    {
+        Rig r;
+        r.set("a.flt.style", style).set("a.osc1.style", style).set("a.flt.cutoff", 20000).set("a.flt.reso", 0);
+        r.set("a.osc1.saw", 0).set("a.osc1.pulse", 1).pos("a.osc1.level", post ? 0 : level);
+        r.pos("a.amp.sine", post ? level : 0).start();
+        r.on(57);
+        r.run(1);
+        return decibels(toneLevel(r.left, 220, r.fs, 9600));
+    };
+    const int cs = static_cast<int>(Style::CS);
+    for (const double level : { 0.25, 0.5, 1.0 })
+        CHECK(fundamental(cs, true, level) - fundamental(cs, false, level)
+              == Approx(decibels(1.25 * std::numbers::pi / 4)).margin(0.1));
+    for (int style = 0; style < numStyles; ++style)
+        CHECK(fundamental(style, true, 1) == Approx(fundamental(cs, true, 1)).margin(0.01));
+
     Rig r;
     r.set("a.amp.envMode", 1).set("a.env2.attack", 1).start();
     r.on(60);
@@ -607,7 +626,7 @@ struct LfoRange
     double fadeIn(double td) const { return fade > 0 ? fade * td : std::min(0.15, td); }
 };
 static constexpr LfoRange lfoTable[numStyles] = { { 0.03362, 30, 4, 1, 1 }, { 0.3, 20, 2, 1, 0.5 }, { 0.04, 20, 5 },
-                                                  { 0.1, 20, 5 },           { 1.0 / 30, 25, 5 },    { 0.7, 60, 5 },
+                                                  { 0.1, 20, 5 },           { 1.0 / 30, 25, 5 },    { 0.2, 200, 5 },
                                                   { 0.1, 100, 5 },          { 0.033, 50, 8, 1, 0 }, { 0.1, 200, 5 } };
 
 /** Top of the sawtooths and the square that start at 0 (P5, OB, MM); 0: they swing between -1 and +1. */
@@ -763,6 +782,31 @@ TEST_CASE("AC-E12.8 fast LFOs are in tune and alias little")
                 }
                 CHECK(decibels(worst / lines[carrier]) < -60);
             }
+}
+
+TEST_CASE("AC-E12.9 pulse-width modulation at the speeds of the CS-80")
+{
+    for (const auto& [x, hz] : { std::pair { 0.5, 6.32 }, { 1.0, 200.0 } })
+    {
+        CAPTURE(x);
+        Rig r;
+        r.set("a.lfo2.style", static_cast<double>(Style::CS)).set("a.lfo2.wave", 1).pos("a.lfo2.rate", x);
+        r.set("a.osc1.saw", 0).set("a.osc1.pulse", 1).set("a.osc1.pw", 0.3).set("a.osc1.fine", 1200 * std::log2(1000 / 440.0) - 1400);
+        r.set("a.osc1.pwmSrc", 2).set("a.osc1.pwmDepth", 0.2).set("a.flt.cutoff", 20000).start();
+        r.on(83);
+        r.run(3.2);
+        const size_t size = 131072;
+        const auto lines = spectrum(r.left, 9600, size);
+        const double bin = r.fs / static_cast<double>(size);
+        const auto carrier = static_cast<size_t>(std::lround(1000 / bin));
+        CHECK(lines[carrier] > 0.01);
+        size_t side = carrier + 6; // beyond the window's own width
+        for (size_t i = side; static_cast<double>(i) * bin < 1500; ++i)
+            if (lines[i] > lines[side])
+                side = i;
+        CHECK(decibels(lines[side] / lines[carrier]) > -30);
+        CHECK(std::abs(static_cast<double>(side - carrier) * bin - hz) < std::max(0.01 * hz, bin));
+    }
 }
 
 TEST_CASE("AC-E12.3 scope and retrigger")
@@ -1323,7 +1367,7 @@ TEST_CASE("AC-M2.1 every destination moves by its full scale")
         else if (d == DstHpf || d == DstCutoff)
             CHECK(after - before == Approx(2.5).epsilon(0.005));
         else if (d == DstResonance)
-            CHECK(after - before == Approx(3.8 * 0.5).epsilon(0.005));
+            CHECK(after - before == Approx(3.6 * 0.5).epsilon(0.005));
         else if (d == DstAmp)
             CHECK(after / before == Approx(1.5).epsilon(0.005));
         else if (d == DstLagRate)

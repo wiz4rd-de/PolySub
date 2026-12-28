@@ -38,7 +38,7 @@ enum Channel
     ChRes,     ///< k, 1/Q or K
     ChLeft,
     ChRight,
-    ChSine, ///< gain of the sine added after the filter, relative to the filter output
+    ChSine, ///< gain of the sine added after the filter, before the amplifier
     numChannels
 };
 using Channels = std::array<float, numChannels>;
@@ -61,6 +61,7 @@ struct VoiceDsp
         FsPink = FsDuty + 3,   ///< pink noise filter
         FsNoise = FsPink + numPinkSections, ///< held noise value
         FsDc,
+        FsOutputDc, ///< the same behind the filter, for styles whose filter clips
         FsHpf1,
         FsHpf2,
         FsBand, ///< band limit in front of Core A, two states per section
@@ -172,6 +173,8 @@ struct KernelParams
     float vs = 1, vf = 1, compensation = 0;
     float mixerLimit = 0;         ///< the oscillator sum clips here; 0: never
     float ampVs = 0, ampPeak = 0; ///< saturation and highest output of the amplifier behind the filter; 0: linear
+    float biasS = 0, biasF = 0; ///< asymmetry of the sections and of the feedback of Core A in OTA form
+    float clip = 0;             ///< clipping level of the filter output, 0: none
     float bandG = 0; ///< tan(pi f / fo) of the band limit in front of Core A
     int svfMode = 0; ///< FilterMode of Core B
     std::array<float, 5> weights {};

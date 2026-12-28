@@ -359,7 +359,8 @@ Patch cs()
     {
         LayerWriter l { p, scope };
         l.styles(Style::CS).set("osc1.pulse", 1).set("osc1.pw", 0.6).set("osc1.pwmSrc", 2).set("osc1.pwmDepth", 0.3);
-        l.x("lfo2.rate", 0.1).set("hpf.mode", 1).set("hpf.cutoff", 80).set("hpf.reso", 0.2).set("hpf.link", 1);
+        l.x("lfo2.rate", 0.2458).set("hpf.mode", 1);
+        l.set("hpf.cutoff", 80).set("hpf.reso", 0.2).set("hpf.link", 1);
         l.set("flt.mode", ModeLP2).set("flt.cutoff", 2000).set("flt.reso", 0.3).set("flt.envAmt", 2.5);
         l.set("flt.velAmt", 1.5).set("env1.init", 0.3).x("env1.attack", 0.3).x("env1.decay", 0.5);
         l.set("env1.sustain", 0.23).x("env1.release", 0.4).x("env2.attack", 0.15).x("env2.decay", 0.5);

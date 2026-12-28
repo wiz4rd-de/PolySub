@@ -345,6 +345,57 @@ TEST_CASE("AC-E9.2 three sections never oscillate and stay stable")
     }
 }
 
+TEST_CASE("AC-E9.2 the Jupiter-8 never oscillates at any cutoff and rate")
+{
+    struct Rate
+    {
+        double fs;
+        int os;
+    };
+    for (const auto [fs, os] : { Rate { 44100, 2 }, Rate { 48000, 4 }, Rate { 192000, 2 } })
+        for (const int mode : { ModeLP4, ModeLP2, ModeHP2, ModePhase })
+            for (const double cutoff : { 20.0, 1000.0, 20000.0 })
+            {
+                CAPTURE(fs, os, filterModeLabels()[static_cast<size_t>(mode)], cutoff);
+                Rig r(fs, os);
+                r.set("a.flt.style", static_cast<double>(Style::J8)).set("a.flt.mode", mode).set("a.flt.reso", 1);
+                r.set("a.flt.cutoff", cutoff).set("a.flt.keyTrack", 0).set("a.voice.variation", 100);
+                // on to the ends, 16 Hz and 30 kHz
+                r.set("a.flt.velAmt", cutoff < 100 ? -1 : (cutoff > 10000 ? 1 : 0));
+                r.set("a.osc1.level", 0).set("a.osc2.level", 0).set("a.xmod.toFlt", 1).set("a.xmod.oscAmt", 1).start();
+                r.voice().resonanceDeviation = 3.464;
+                r.on(96);
+                std::uint32_t random = 1;
+                double amplitude = 3;
+                auto& t = r.injectInto(
+                    [&]
+                    {
+                        random = random * 1664525u + 1013904223u;
+                        return amplitude * (static_cast<double>(random) / 2147483648.0 - 1);
+                    });
+                r.run(0.3);
+                CHECK(allFinite(t.filter));
+                CHECK(peak(t.filter) < 50);
+                CHECK(r.voice().resonance < 4);
+
+                amplitude = 0;
+                const auto levelAfter = [&](double seconds)
+                {
+                    r.run(seconds);
+                    r.clearAudio();
+                    r.run(0.25);
+                    return decibels(peak(t.filter));
+                };
+                if (cutoff > 100)
+                    CHECK(levelAfter(0.75) < -65);
+                else
+                {
+                    const double early = levelAfter(0.05);
+                    CHECK(levelAfter(1.0) < early - 2);
+                }
+            }
+}
+
 TEST_CASE("AC-E9.3 every term of the cutoff equation")
 {
     const auto fcWith = [](const std::function<void(Rig&)>& before, const std::function<void(Rig&)>& after, int key = 60)
@@ -573,11 +624,11 @@ TEST_CASE("AC-E9.6 resonance and level, saturation of the ladder")
 namespace
 {
 /** Loudest alias component at the filter output, relative to the fundamental, for oscillators of one pitch. */
-double filterAlias(int style, int note, double cutoff, double reso, int oscillators, int oversampling,
+double filterAlias(int style, int mode, int note, double cutoff, double reso, int oscillators, int oversampling,
                    bool severalWaves = false)
 {
     Rig r(48000, oversampling);
-    r.set("a.flt.style", style).set("a.flt.mode", ModeLP4).set("a.flt.cutoff", cutoff).set("a.flt.reso", reso);
+    r.set("a.flt.style", style).set("a.flt.mode", mode).set("a.flt.cutoff", cutoff).set("a.flt.reso", reso);
     r.set("a.flt.keyTrack", 0);
     for (int n = 1; n <= oscillators; ++n)
     {
@@ -593,24 +644,28 @@ double filterAlias(int style, int note, double cutoff, double reso, int oscillat
 }
 } // namespace
 
-TEST_CASE("AC-E9.8 the saturation of the four-pole filters aliases below the limits")
+TEST_CASE("AC-E9.8 the saturation of the four-pole filters and the clipping alias below the limits")
 {
-    for (const auto style : { Style::J8, Style::J6, Style::P5, Style::OB, Style::M12, Style::MM, Style::P6 })
+    constexpr std::pair<Style, int> filters[] = {
+        { Style::J8, ModeLP4 }, { Style::J6, ModeLP4 },  { Style::P5, ModeLP4 }, { Style::OB, ModeLP4 },
+        { Style::OB, ModeLP2 }, { Style::M12, ModeLP4 }, { Style::MM, ModeLP4 }, { Style::P6, ModeLP4 }
+    };
+    for (const auto& [style, mode] : filters)
         for (const int note : { 60, 84, 96 })
         {
             const int s = static_cast<int>(style);
-            CAPTURE(styleLabels()[static_cast<size_t>(s)], note);
+            CAPTURE(styleLabels()[static_cast<size_t>(s)], mode, note);
             for (const double cutoff : { 2000.0, 20000.0 })
             {
                 CAPTURE(cutoff);
-                CHECK(filterAlias(s, note, cutoff, 0.3, 1, 2) < -60);
-                CHECK(filterAlias(s, note, cutoff, 0.3, 1, 4) < -85);
+                CHECK(filterAlias(s, mode, note, cutoff, 0.3, 1, 2) < -60);
+                CHECK(filterAlias(s, mode, note, cutoff, 0.3, 1, 4) < -85);
             }
             for (const bool severalWaves : { false, true })
             {
                 CAPTURE(severalWaves);
-                CHECK(filterAlias(s, note, 12000, 0.65, 3, 2, severalWaves) < -45);
-                CHECK(filterAlias(s, note, 12000, 0.65, 3, 4, severalWaves) < -75);
+                CHECK(filterAlias(s, mode, note, 12000, 0.65, 3, 2, severalWaves) < -45);
+                CHECK(filterAlias(s, mode, note, 12000, 0.65, 3, 4, severalWaves) < -75);
             }
         }
 }
@@ -695,4 +750,180 @@ TEST_CASE("AC-E9.9 J8 and J6 saturate at their own levels")
     CHECK(gain(Style::J6, 1, 1000) == Approx(-1.5).margin(0.5));
     CHECK(gain(Style::J6, 2, 1000) == Approx(-6.0).margin(0.5));
     CHECK(gain(Style::J6, 1, 125) == Approx(-6.0).margin(0.5));
+}
+
+TEST_CASE("AC-E9.11 the Jupiter-8 rings as long as its calibration asks for")
+{
+    for (const double fs : { 44100.0, 48000.0, 96000.0, 192000.0 })
+        for (const int os : { 2, 4 })
+            for (const double fc : { 200.0, 1000.0, 4000.0 })
+            {
+                Rig r(fs, os);
+                r.set("a.osc1.level", 0).set("a.flt.style", static_cast<double>(Style::J8)).set("a.flt.mode", ModeLP4);
+                r.set("a.flt.reso", 1).set("a.flt.cutoff", fc).set("a.flt.keyTrack", 0).start();
+                r.on(60);
+                r.run(0.05);
+                double left = 0.25 * r.fo() / fc; // samples of the click
+                auto& t = r.injectInto([&] { return left-- > 0 ? 0.05 : 0.0; });
+                r.clearAudio();
+                r.run(30 / fc);
+
+                std::vector<double> peaks { 0 }; // of the half cycles
+                for (size_t i = 1; i < t.filter.size(); ++i)
+                {
+                    if ((t.filter[i] > 0) != (t.filter[i - 1] > 0))
+                        peaks.push_back(0);
+                    peaks.back() = std::max(peaks.back(), static_cast<double>(std::abs(t.filter[i])));
+                }
+                const auto first = std::max_element(peaks.begin(), peaks.end());
+                const auto below = std::find_if(first, peaks.end(), [&](double p) { return p < *first / 4; });
+                CAPTURE(fs, os, fc);
+                REQUIRE(below != peaks.end());
+                const double part = std::log(*(below - 1) / (*first / 4)) / std::log(*(below - 1) / *below);
+                const double cycles = (static_cast<double>(below - 1 - first) + part) / 2;
+                CAPTURE(cycles);
+                CHECK(cycles > 7);
+                CHECK(cycles < 9);
+            }
+}
+
+namespace
+{
+constexpr std::pair<Style, int> clippingFilters[] = { { Style::P5, ModeLP4 },
+                                                      { Style::OB, ModeLP4 },
+                                                      { Style::OB, ModeLP2 } };
+struct Distortion
+{
+    double level;  ///< of the fundamental
+    double total;  ///< of the harmonics, relative to it
+    int strongest; ///< number of the strongest harmonic
+    double mean, peak;
+};
+/** What leaves the filter for a sine of `amplitude` at its input, or of its self-oscillation without one. */
+Distortion distortionOf(Style style, int mode, double amplitude, double f, double cutoff, double reso)
+{
+    Rig r;
+    r.set("a.osc1.level", 0).set("a.flt.style", static_cast<double>(style)).set("a.flt.mode", mode);
+    r.set("a.flt.reso", reso).set("a.flt.cutoff", cutoff).set("a.flt.keyTrack", 0).start();
+    r.on(60);
+    double phase = 0;
+    auto& t = r.tap();
+    if (amplitude > 0)
+        r.injectInto(
+            [&]
+            {
+                phase += f / r.fo();
+                return amplitude * std::sin(2 * std::numbers::pi * phase);
+            });
+    r.run(2);
+    r.clearAudio();
+    r.run(1);
+    if (amplitude <= 0)
+        f = strongest(t.filter, r.fo(), 0, 65536);
+
+    const double fundamental = toneLevel(t.filter, f, r.fo());
+    double sum = 0, most = 0;
+    int number = 0;
+    for (int n = 2; n <= 20; ++n)
+    {
+        const double harmonic = toneLevel(t.filter, n * f, r.fo()) / fundamental;
+        sum += harmonic * harmonic;
+        if (harmonic > most)
+        {
+            most = harmonic;
+            number = n;
+        }
+    }
+    double mean = 0;
+    for (const float x : t.filter)
+        mean += static_cast<double>(x) / static_cast<double>(t.filter.size());
+    return { fundamental, std::sqrt(sum), number, mean, peak(t.filter) };
+}
+} // namespace
+
+TEST_CASE("AC-E9.12 P5 and OB distort like the CEM3320 and clip")
+{
+    constexpr double clip = 3.0;
+    for (const auto& [style, mode] : clippingFilters)
+    {
+        CAPTURE(styleLabels()[static_cast<size_t>(style)], mode);
+        {
+            const auto passed = distortionOf(style, mode, clip / std::numbers::sqrt2, 220, 4000, 0);
+            CAPTURE(passed.total, passed.mean);
+            CHECK(decibels(passed.level / clip) == Approx(-3).margin(0.2));
+            CHECK(passed.total > 0.0005);
+            CHECK(passed.total < 0.003);
+            CHECK(passed.strongest == 2);
+            CHECK(std::abs(passed.mean) < 0.001);
+        }
+        {
+            // At the cutoff the four-pole filter is 12 dB down, the two-pole filter 6 dB.
+            const auto rejected = distortionOf(style, mode, mode == ModeLP4 ? 2 * clip : clip, 1000, 1000, 0);
+            CAPTURE(rejected.total, rejected.mean, rejected.level);
+            CHECK(decibels(rejected.level / clip) > -8);
+            CHECK(decibels(rejected.level / clip) < -6);
+            CHECK(rejected.total < 0.01);
+            if (mode == ModeLP4)
+                CHECK(rejected.strongest == 2);
+            CHECK(std::abs(rejected.mean) < 0.001);
+        }
+        const auto loud = distortionOf(style, mode, 2 * clip, 220, 4000, 0);
+        CHECK(loud.total > 0.15);
+        CHECK(loud.peak < 1.05 * clip);
+        CHECK(std::abs(loud.mean) < 0.001);
+        CHECK(distortionOf(style, mode, 10 * clip, 220, 4000, 0).peak < 1.05 * clip);
+    }
+
+    constexpr std::pair<Style, double> whistles[] = { { Style::P5, 0.8 }, { Style::P5, 1.0 }, { Style::OB, 1.0 } };
+    for (const auto& [style, reso] : whistles)
+    {
+        const auto tone = distortionOf(style, ModeLP4, 0, 0, 1000, reso);
+        CAPTURE(styleLabels()[static_cast<size_t>(style)], reso, tone.level, tone.total, tone.mean);
+        CHECK(tone.level > 0.3);
+        CHECK(tone.total > 0.002);
+        CHECK(tone.total < 0.015);
+        CHECK(tone.strongest == 2);
+        CHECK(std::abs(tone.mean) < 0.001);
+    }
+}
+
+TEST_CASE("AC-E9.12 the asymmetry of P5 and OB does not thump when the cutoff moves")
+{
+    for (const auto& [style, mode] : clippingFilters)
+        for (const double reso : { 0.0, 0.7 })
+        {
+            Rig r;
+            r.set("a.flt.style", static_cast<double>(style)).set("a.flt.mode", mode).set("a.flt.reso", reso);
+            r.set("a.flt.cutoff", 100).set("a.flt.keyTrack", 0).start();
+            r.on(60);
+            double phase = 0;
+            auto& t = r.injectInto(
+                [&]
+                {
+                    phase += 440 / r.fo();
+                    return 1.5 * std::sin(2 * std::numbers::pi * phase);
+                });
+            r.run(1);
+            r.clearAudio();
+            double moved = 0;
+            r.run(0.4,
+                  [&]
+                  {
+                      moved = std::min(1.0, moved + r.dt() / 0.1);
+                      r.set("a.flt.cutoff", 100 * std::pow(100.0, moved));
+                  });
+            // Four one-pole low-passes at 15 Hz
+            const double a = 1 - std::exp(-2 * std::numbers::pi * 15 / r.fo());
+            std::array<double, 4> low {};
+            double slow = 0;
+            for (const float x : t.filter)
+            {
+                double value = x;
+                for (auto& s : low)
+                    value = s += a * (value - s);
+                slow = std::max(slow, std::abs(value));
+            }
+            CAPTURE(styleLabels()[static_cast<size_t>(style)], mode, reso);
+            CHECK(decibels(slow / peak(t.filter)) < -45);
+        }
 }
