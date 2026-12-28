@@ -83,3 +83,8 @@ the simplest behaviour that fits the spec where the spec leaves room.
 52. **Band limit in front of the four-pole filters** (R-E9): most of their aliasing came from the part of the oscillator signal between 20 kHz and half the internal rate, which the saturation mixes down into the hearing range. Removing it first brings more than doubling the internal rate again (typically 28 dB instead of 7 dB for notes 84 and 96), for about one percentage point of load at 32 voices. The two-pole filters of CS, PS and OB alias far less and stay without it.
 53. **Peak of a bright sawtooth** (R-E2): without the part above 20 kHz the corner of the waveform overshoots, so that a single note with an open filter peaks up to 1.4 dB higher than before. RMS and the peaks of the factory presets stay the same. AC-E2.1 therefore checks the RMS as well, and its peak moved from −18.9 to −18.2 dBFS.
 54. **Not covered by the band limit:** the aliasing of a self-oscillating filter comes from its own loop. Below 4 kHz it is at least 64 dB down; higher it can be stronger at 2×.
+
+## Effect filters
+
+55. **Filters of the Juno chorus at 44.1 and 48 kHz** (R-E18): a plain digital filter falls far too fast below half the sample rate (at 44.1 kHz about 27 dB too much at 15 kHz). These filters keep the analog poles and place their zeros so that the curve stays within 2 dB up to 15 kHz.
+56. **Left out on the chorus board** (R-E18): the RC behind the delay chip (1.65 kΩ, 2.2 nF: 44 kHz, 0.5 dB at 15 kHz) and the hold of its clocked output, because the interpolation of the line loses about as much at 44.1 and 48 kHz.
