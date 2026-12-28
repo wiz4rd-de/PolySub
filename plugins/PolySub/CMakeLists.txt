@@ -65,7 +65,7 @@ target_compile_options(polysub_core PRIVATE $<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_
 # =================================================================================================
 add_template_plugin(PolySub
     PRODUCT_NAME  "PolySub"
-    VERSION       1.1.0
+    VERSION       1.2.0
     PLUGIN_CODE   Psub
     TYPE          instrument
     SOURCES

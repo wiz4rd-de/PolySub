@@ -19,6 +19,42 @@ Formats: **VST3** and **Standalone** everywhere, **AU** on macOS, **LV2** on Lin
 | [docs/PARAMETERS.md](docs/PARAMETERS.md) | all 832 parameters (generated) |
 | [docs/LICENSES.md](docs/LICENSES.md) | licences of everything that is shipped |
 
+## New in 1.2.0
+
+**The nine characters are closer to the originals.** Levels, filters, envelopes, LFOs and effects were compared with the
+service manuals and corrected:
+
+- **Oscillators:** several waveforms of one oscillator add up at full level. The pulses of OB-Xa and Matrix-12 are
+  quieter than their sawtooths, the triangle of the Matrix-12 is louder. The cross-modulation of the Jupiter-8 is
+  deeper, the noise of the Juno as loud as its pulse.
+- **Filters:** the Juno and Jupiter-8 filters saturate later, the ones of Prophet-5 and OB-Xa distort like the original
+  chip and clip when driven hard. The Memorymoog clips in the mixer and overdrives its amplifier. The Polysix whistles
+  from 78 % resonance. At full resonance the Jupiter-8 rings as long as the original, the two-pole filter of the OB-Xa
+  right up to the edge of whistling. Eight modes of the Matrix-12 follow its switching.
+- **Envelopes and LFOs** reach the times and rates of the originals, up to 90 s on the Matrix-12 and 200 Hz on CS-80 and
+  PS-3300. Squares and sawtooths of the LFOs in Prophet-5, OB-Xa and Memorymoog only push upwards. The LFO delay of
+  Jupiter-8, Juno and Polysix stays silent for its whole time.
+- **Effects:** the choruses of Juno, Polysix and CS-80, the phaser and the ensemble of the Polysix, the tremolo and the
+  ring modulator of the CS-80 and the resonators of the PS-3300 follow the original circuits.
+
+**New controls:** the voice mode *Shared*, which deals all voices to the held keys like the Unison of the Jupiter-8; the
+four-step high-pass of the Juno; *Constant sum* for the oscillator levels; *I+II sides* for the Juno chorus; the mono
+output of the Polysix effects.
+
+**Less aliasing:** every sound of the aliasing check stays below −90 dB at 2× oversampling and 48 kHz, also with sync and
+deep cross-modulation. In 1.1.0 it could be loud enough to hear. Extreme settings, such as a filter whistling above
+12 kHz or a host at 44.1 kHz above 18 kHz, can still be louder than that.
+
+**Faster on newer processors:** with AVX2 and FMA (Intel since 2013, AMD since 2015) the engine computes eight voices at a
+time instead of four, which takes about a third off the full load. It chooses by itself; older processors work as before.
+
+**Your sounds from 1.1.0** load, and their times and rates are converted where the ranges have changed. Many of them
+sound different all the same, because the models have changed. Three things to know:
+
+- An oscillator with several waveforms is 3 to 6 dB louder. Its level knob turns that back.
+- Recorded automation of the voice mode and of some rates and times means other values now (SPEC.md, R-P1a).
+- Version 1.1.0 cannot open presets that were saved with 1.2.0.
+
 ## New in 1.1.0
 
 - **Filter section:** one list chooses the filter mode, with full names such as "Low-pass 24 dB/oct". The modes of the
@@ -44,8 +80,9 @@ Presets and projects from 1.0.0 load unchanged.
 A workflow configures, builds and runs all tests. The single steps are `cmake --preset linux-release`,
 `cmake --build --preset linux-release` and `ctest --preset linux-release`; for one criterion of the spec
 `ctest --preset linux-release -R AC-U10.1`. AC-N1.5 fails when a change makes the aliasing worse; after an improvement
-`PolySubCoreTests "[write-alias-baseline]"` stores the new values. Requirements for each system are in the
-[template section](#nativ-ubuntu-2404) below.
+`PolySubCoreTests "[write-alias-baseline]"` stores the new values. AC-N1.1 is the benchmark; it fails when the processor
+is slower than the limits allow, and `ctest --preset linux-release -LE benchmark` leaves it out. Requirements for each
+system are in the [template section](#nativ-ubuntu-2404) below.
 
 The results are in `build/<preset>/plugins/PolySub/PolySub_artefacts/Release/`:
 
@@ -58,7 +95,8 @@ The results are in `build/<preset>/plugins/PolySub/PolySub_artefacts/Release/`:
 
 Every "Full build" run on GitHub also offers the plugins of all three systems as a zip to download.
 
-**Benchmarks** (SPEC.md §9.1). The limits are meant for a Core i7-4770:
+**Benchmarks** (SPEC.md §9.1). The limits are meant for a Core i7-4770: 33 % of one core for 32 voices with everything
+switched on. The second line of the output says whether the engine uses AVX2.
 
 ```bash
 cmake --build --preset linux-release --target polysub_bench
@@ -96,15 +134,12 @@ A release:
 
    ```bash
    git fetch origin
-   git tag v1.1.0 origin/main
-   git push origin v1.1.0
+   git tag v1.2.0 origin/main
+   git push origin v1.2.0
    ```
 
 The next `develop/…` branch starts from the new `main`. Don't go on with the old one: it has the single commits,
 `main` the squashed one, and the next release pull request would run into conflicts.
-
-The round for 1.1.0 uses a branch called just `develop`; the same rules apply to it. It has to be deleted before the
-first `develop/…` branch is created, since Git cannot have both.
 
 ## Source code
 
@@ -264,7 +299,7 @@ Jedes Plugin wird mit **einem** Aufruf konfiguriert:
 ```cmake
 add_template_plugin(PolySub
     PRODUCT_NAME "PolySub"        # Name im Host
-    VERSION      1.1.0
+    VERSION      1.2.0
     PLUGIN_CODE  Psub             # 4 Zeichen, genau ein Großbuchstabe, eindeutig
     TYPE         instrument       # instrument | effect | midi_effect
     SOURCES      source/PluginProcessor.cpp source/PluginProcessor.h …)
