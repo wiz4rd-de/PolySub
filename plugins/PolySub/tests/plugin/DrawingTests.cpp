@@ -601,6 +601,8 @@ TEST_CASE("AC-U11.8 levels in the waveform drawing")
     CHECK(height(m12, 2) / saw == Approx(0.52).margin(0.02));
     CHECK(height(m12, 4) / saw == Approx(1.58).margin(0.03));
     CHECK(height(m12, 4) == Approx(height(0, 4)).margin(0.5));
+    const int ob = static_cast<int>(Style::OB);
+    CHECK(height(ob, 2) / height(ob, 1) == Approx(0.77).margin(0.02));
     for (int style = 0; style < numStyles; ++style)
         for (unsigned waveforms = 1; waveforms < 16; ++waveforms)
         {

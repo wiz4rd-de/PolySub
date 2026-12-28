@@ -101,7 +101,7 @@ TEST_CASE("AC-E9.1 the Matrix-12 resonates with three sections in seven modes")
             case ModeHP2: h = s * s * x * x; break;
             case ModeHP3: h = s * s * s * x * x * x; break;
             case ModeNotch: h = (1.0 + s * s) * x * x; break;
-            case ModePhase: h = std::pow((s - 1.0) * x, 3); break;
+            case ModePhase: h = s * (s * s + 3.0) * x * x * x; break;
             default: break;
         }
         return decibels((1 + 0.15 * k) * std::abs(h / (1.0 + k * x * x * x)));
@@ -149,6 +149,57 @@ TEST_CASE("AC-E9.1 the Matrix-12 resonates with three sections in seven modes")
     for (int style = 0; style < numStyles; ++style)
         for (int mode = 0; mode < numFilterModes; ++mode)
             CHECK(resolveFilter(style, mode).threeSections == (style == m12 && isShort(mode)));
+}
+
+TEST_CASE("AC-E9.10 the phase modes of the Matrix-12 contain the dry signal")
+{
+    const int m12 = static_cast<int>(Style::M12);
+    const auto rig = [](int style, int mode, double reso)
+    {
+        auto r = std::make_unique<Rig>();
+        r->set("a.flt.style", style).set("a.flt.mode", mode).set("a.flt.reso", reso).set("a.flt.cutoff", 1000);
+        r->set("a.flt.keyTrack", 0).start();
+        r->on(60);
+        return r;
+    };
+    const double notch = 1000 * std::sqrt(3.0);
+    using C = std::complex<double>;
+    for (const int mode : { ModePhase, ModePhaseLP1 })
+    {
+        CAPTURE(filterModeLabels()[static_cast<size_t>(mode)]);
+        auto r = rig(m12, mode, 0);
+        for (const double f : { 125.0, 500.0, 1000.0, 4000.0 })
+        {
+            const C s(0, f / 1000), x = 1.0 / (1.0 + s);
+            const C h = s * (s * s + 3.0) * x * x * x * (mode == ModePhaseLP1 ? x : C(1));
+            CAPTURE(f);
+            CHECK(decibels(measure(*r, f, false)) == Approx(decibels(std::abs(h))).margin(0.5));
+        }
+        CHECK(decibels(measure(*r, 125, false)) == Approx(-8.8).margin(0.5));
+        CHECK(decibels(measure(*r, notch, false)) < -45);
+
+        // Resonance leaves the notch where it is.
+        auto resonant = rig(m12, mode, 0.5);
+        double place = 0, least = 100;
+        for (double f = 1500; f < 2000; f *= 1.01)
+            if (const double level = measure(*resonant, f, false); level < least)
+            {
+                least = level;
+                place = f;
+            }
+        CHECK(place == Approx(notch).epsilon(0.015));
+        CHECK(decibels(measure(*resonant, notch, false)) < -45);
+    }
+
+    for (const auto style : { Style::J8, Style::J6, Style::P5, Style::OB, Style::MM, Style::P6 })
+    {
+        auto r = rig(static_cast<int>(style), ModePhase, 0);
+        for (const double f : { 125.0, 500.0, 1000.0, notch, 4000.0 })
+        {
+            CAPTURE(styleLabels()[static_cast<size_t>(style)], f);
+            CHECK(decibels(measure(*r, f, false)) == Approx(0).margin(0.5));
+        }
+    }
 }
 
 TEST_CASE("AC-E9.1 small-signal responses of every style and mode")
@@ -581,4 +632,67 @@ TEST_CASE("AC-E9.8 the band limit of the four-pole filters leaves the hearing ra
         }
         CHECK(decibels(measure(r, 34000, false)) < -55);
     }
+}
+
+TEST_CASE("AC-E9.9 the Juno whistles as loud as its pulse wave")
+{
+    const auto level = [](bool whistles)
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::J6)).set("a.flt.mode", ModeLP4).set("a.flt.keyTrack", 0);
+        r.set("a.osc1.style", static_cast<double>(Style::J6)).set("a.osc1.saw", 0).set("a.osc1.pulse", 1);
+        r.set("a.osc1.pw", 0).set("a.osc1.level", whistles ? 0 : 1);
+        r.set("a.flt.reso", whistles ? 1 : 0).set("a.flt.cutoff", whistles ? 1000 : 20000).start();
+        r.on(60);
+        auto& t = r.tap();
+        r.run(2);
+        r.clearAudio();
+        r.run(0.5);
+        // The middle of the pulse's flat parts: the band limit adds a ripple at the edges.
+        const auto flat = [whistles](std::vector<float> x)
+        {
+            if (whistles)
+                return decibels(peak(x));
+            for (auto& v : x)
+                v = std::abs(v);
+            const auto middle = x.begin() + static_cast<std::ptrdiff_t>(x.size() / 2);
+            std::nth_element(x.begin(), middle, x.end());
+            return decibels(*middle);
+        };
+        return std::pair { flat(t.filter), flat(t.voice) };
+    };
+    const auto pulse = level(false), whistle = level(true);
+    CAPTURE(pulse.first, whistle.first, pulse.second, whistle.second);
+    CHECK(std::abs(whistle.first - pulse.first) < 1);
+    CHECK(std::abs(whistle.second - pulse.second) < 1);
+}
+
+TEST_CASE("AC-E9.9 J8 and J6 saturate at their own levels")
+{
+    const auto gain = [](Style style, double amplitude, double f)
+    {
+        const int s = static_cast<int>(style);
+        const double reso = std::pow(3.0 / filterStyle(s).kMax, 1 / filterStyle(s).kPow); // k = 3
+        Rig r;
+        r.set("a.flt.style", s).set("a.flt.mode", ModeLP4).set("a.flt.reso", reso).set("a.flt.cutoff", 1000);
+        r.set("a.flt.keyTrack", 0).start();
+        r.on(60);
+        double phase = 0;
+        auto& t = r.injectInto(
+            [&]
+            {
+                phase += f / r.fo();
+                return amplitude * std::sin(2 * std::numbers::pi * phase);
+            });
+        r.run(0.2);
+        r.clearAudio();
+        r.run(0.4);
+        return decibels(toneLevel(t.filter, f, r.fo()) / amplitude);
+    };
+    CHECK(gain(Style::J8, 1, 1000) == Approx(-3.0).margin(0.5));
+    CHECK(gain(Style::J8, 2, 1000) == Approx(-7.0).margin(0.5));
+    CHECK(gain(Style::J8, 1, 125) == Approx(-9.0).margin(0.5));
+    CHECK(gain(Style::J6, 1, 1000) == Approx(-1.5).margin(0.5));
+    CHECK(gain(Style::J6, 2, 1000) == Approx(-6.0).margin(0.5));
+    CHECK(gain(Style::J6, 1, 125) == Approx(-6.0).margin(0.5));
 }

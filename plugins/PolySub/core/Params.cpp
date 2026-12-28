@@ -393,7 +393,7 @@ void addPatch(std::vector<ParamInfo>& out, int base)
     t.integer("arp.range", "Arpeggiator octaves", 1, 4, 1, Unit::None);
     t.sw("arp.sync", "Arpeggiator sync", true);
     t.choice("arp.div", "Arpeggiator note value", divisionLabels(), 14);
-    t.exp("arp.rate", "Arpeggiator speed", 1, 50, 8, Unit::StepsPerSecond);
+    t.exp("arp.rate", "Arpeggiator speed", 0.4, 50, 8, Unit::StepsPerSecond);
     t.lin("arp.gate", "Arpeggiator gate", 5, 100, 50, Unit::PercentPlain);
     t.sw("arp.latch", "Arpeggiator latch", false);
     t.choice("arp.target", "Arpeggiator plays layer", arpTargetLabels, 2);
