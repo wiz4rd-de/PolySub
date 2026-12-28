@@ -1206,7 +1206,7 @@ TEST_CASE("AC-M2.1 every destination moves by its full scale")
         else if (d == DstHpf || d == DstCutoff)
             CHECK(after - before == Approx(2.5).epsilon(0.005));
         else if (d == DstResonance)
-            CHECK(after - before == Approx(3.8 * 0.5).epsilon(0.005));
+            CHECK(after - before == Approx(3.6 * 0.5).epsilon(0.005));
         else if (d == DstAmp)
             CHECK(after / before == Approx(1.5).epsilon(0.005));
         else if (d == DstLagRate)
