@@ -56,7 +56,7 @@ struct RateLaw
 // J8: 30 Hz at the top, 9.8 octaves down to the bottom. M12: one cycle in 30 s at the bottom.
 const RateLaw rateLaws[numStyles] = { { 30.0 * std::pow(2.0, -9.8), 30 }, { 0.3, 20 },      { 0.04, 20 },
                                       { 0.1, 20 },                        { 1.0 / 30, 25 }, { 0.7, 60 },
-                                      { 0.1, 100 },                       { 0.033, 50 },    { 0.1, 100 } };
+                                      { 0.1, 100 },                       { 0.033, 50 },    { 0.1, 200 } };
 constexpr double lfoDelayMax[numStyles] = { 4, 2, 5, 5, 5, 5, 5, 8, 5 };
 
 /** Course of the LFO delay as fractions of the set time. */
@@ -140,6 +140,16 @@ const OscStyleData& oscStyle(int style)
         { 3.0, 2.0, 0.0, 0.95 },
     };
     return data[static_cast<size_t>(style)];
+}
+
+double lowRangeSemitones(int style)
+{
+    switch (static_cast<Style>(style))
+    {
+        case Style::P5: return 90; // -7.5 V at 1 V per octave
+        case Style::MM: return 60; // a second capacitor, about 32 times lower
+        default: return 84;        // Jupiter-8
+    }
 }
 
 const FilterStyleData& filterStyle(int style)
@@ -319,6 +329,46 @@ double lfoShape(int wave, double phase, double peak)
         case 3: return 1 - 2 * phase;
         case 4: return phase < 0.5 ? 1.0 : -1.0;
         default: return 0;
+    }
+}
+
+namespace
+{
+/** Distance from `phase` to the event at `at` in control steps, below 0 before it. */
+double stepsFrom(double at, double phase, double step)
+{
+    const double d = phase - at;
+    return (d - std::round(d)) / step;
+}
+/** What a jump of height 1 needs when it is spread with a triangle of one control step on each side. */
+double jumpRest(double steps)
+{
+    const double left = std::max(0.0, 1.0 - std::abs(steps));
+    return (steps < 0 ? 0.5 : -0.5) * left * left;
+}
+/** The same for a corner that changes the slope by 1 per control step. */
+double cornerRest(double steps)
+{
+    const double left = std::max(0.0, 1.0 - std::abs(steps));
+    return left * left * left / 6.0;
+}
+} // namespace
+
+double lfoShapeSmoothed(int wave, double phase, double step, double peak)
+{
+    const double s = lfoShape(wave, phase, peak);
+    if (step <= 0)
+        return s;
+    const auto jump = [&](double at) { return jumpRest(stepsFrom(at, phase, step)); };
+    const auto corner = [&](double at) { return cornerRest(stepsFrom(at, phase, step)); };
+    const double height = peak > 0 ? peak : 2.0;
+    switch (wave)
+    {
+        case 0: return s + 4 * height * step * (corner(0.75) - corner(0.25));
+        case 2: return s - height * jump(0);
+        case 3: return s + height * jump(0);
+        case 4: return s + height * (jump(0) - jump(0.5));
+        default: return s;
     }
 }
 

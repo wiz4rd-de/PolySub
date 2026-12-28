@@ -151,3 +151,11 @@ the simplest behaviour that fits the spec where the spec leaves room.
 87. **Calculated times, rounded** (R-E11): the parts give 1.13 ms to 16.6 s for the time constant, so an attack of 1.65 ms to 24.3 s and a release of 5.6 to 83 s. The table uses 1.7 ms to 25 s and 6 ms to 85 s, the values of the issue; the difference is far below the part tolerances. The spacing in between is even in octaves, as in the chip, if the knob moves the control voltage evenly.
 88. **Attack target stays 1.3** (R-E11): the data sheet of the AS3310 names 7.0 V behind a peak of 5 V, which would be 1.4 and an attack of 1.4 ms to 21 s. The times of the issue are calculated with 1.3, and changing the target would change the shape of every existing attack with this style.
 89. **Shortest times are longer than in 1.1.0** (R-E11): attack 1.7 instead of 1 ms, decay and release 6 instead of 2 ms. Stored shorter times go to the new shortest one. `OB Pure` (Appendix A.4) had attacks of 1.6 and 1.2 ms and starts at 1.7 ms now; its other times are the same.
+
+## Wider ranges
+
+90. **Jumps of the LFO between control steps** (R-E12): with a rate of 200 Hz a cycle has only 15 control steps, and a jump that waits for the next one makes sawtooth and square audibly uneven. Spreading jumps and corners over the neighbouring steps lowers these errors by 9 to 14 dB in the LFO itself and by 40 dB in the pitch, at every rate and in every style, without a faster control rate. An edge takes at most 0.7 instead of 0.4 ms.
+91. **Low-frequency switch of the styles without one** (R-E3): the 7 octaves of the Jupiter-8 stay for J6, OB, M12, CS, P6 and PS.
+92. **Low-frequency switch of the Memorymoog** (R-E3): 5 octaves, as the service manual says. Its two capacitors give a factor of 34, which would be 5.09 octaves; their tolerance is larger than the difference.
+93. **Frequency knob of the Prophet-5 with the switch on** (R-E3): on the original it then covers twice its range. Left out, because range and semitones already reach further than the knob.
+94. **Fastest arpeggio stays at 50 steps per second** (§4.3): the Polysix ends at 40; stored sounds may use more.
