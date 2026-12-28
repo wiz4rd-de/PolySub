@@ -214,7 +214,7 @@ F4 toBipolar(I4 r) { return toFloatSigned(r ^ I4(0x80000000u)) * F4(toHalfCycles
     fo = 96 kHz. The saturation turns
     everything it is fed into new overtones; what lies above the hearing range would fold back into it. An
     elliptic filter of the sixth order, frequencies relative to the edge of the pass band. */
-void runBandLimit(float edge, Lanes& v, F4* x, int n)
+void runBandLimit(float edge, Lanes& v, int state, F4* x, int n)
 {
     struct Section
     {
@@ -227,7 +227,7 @@ void runBandLimit(float edge, Lanes& v, F4* x, int n)
     };
     for (int k = 0; k < numBandSections; ++k)
     {
-        F4 s1 = v.f[VoiceDsp::FsBand + 2 * k], s2 = v.f[VoiceDsp::FsBand + 2 * k + 1];
+        F4 s1 = v.f[state + 2 * k], s2 = v.f[state + 2 * k + 1];
         const float gain = edge * sections[k].frequency;
         const F4 g(gain), a(sections[k].damping + gain), high(sections[k].highShare);
         const F4 h(1.0f / (1.0f + gain * (sections[k].damping + gain)));
@@ -240,20 +240,55 @@ void runBandLimit(float edge, Lanes& v, F4* x, int n)
             s2 = lp + v2;
             x[i] = lp + high * hp;
         }
-        v.f[VoiceDsp::FsBand + 2 * k] = s1;
-        v.f[VoiceDsp::FsBand + 2 * k + 1] = s2;
+        v.f[state + 2 * k] = s1;
+        v.f[state + 2 * k + 1] = s2;
     }
 }
+
+/** A saturating stage without memory, with little aliasing: every sample is the mean of `curve` over the
+    straight line from the sample before to this one (three-point Gauss quadrature). That takes 2 dB from
+    20 kHz at fo = 96 kHz; a one-pole filter gives them back within 0.4 dB. */
+template <typename Curve>
+void runSaturation(const Curve& curve, Lanes& v, int state, F4* x, int n)
+{
+    F4 before = v.f[state], y = v.f[state + 1];
+    const F4 half(0.5f), offset(0.387298335f), outer(5.0f / 12.0f), middle(2.0f / 3.0f), back(0.5f);
+    for (int i = 0; i < n; ++i)
+    {
+        const F4 centre = half * (x[i] + before), reach = offset * (x[i] - before);
+        before = x[i];
+        // The weights 5/18, 8/18, 5/18 times 1 + back
+        y = outer * (curve(centre - reach) + curve(centre + reach)) + middle * curve(centre) - back * y;
+        x[i] = y;
+    }
+    v.f[state] = before;
+    v.f[state + 1] = y;
+}
+
+/** Clipping of an operational amplifier at +-`limit`, with a knee from 80 to 120 % of it that is smooth in the
+    first and second derivative. */
+struct Clip
+{
+    F4 knee, width, perWidth;
+    explicit Clip(float limit) : knee(0.8f * limit), width(0.4f * limit), perWidth(1.0f / (0.4f * limit)) {}
+    F4 operator()(F4 x) const
+    {
+        const F4 a = abs(x), one(1.0f);
+        const F4 s = clamp((a - knee) * perWidth, F4(0.0f), one);
+        const F4 y = min(a, knee) + width * s * (one - s * s * (one - F4(0.5f) * s));
+        return asFloat(asInt(y) | (asInt(x) & I4(0x80000000u)));
+    }
+};
 
 constexpr float stateLimit = 64.0f;
 /** Uniform noise of this amplitude has an RMS of 1e-5. */
 constexpr float noiseFloor = 1.7320508e-5f;
 
 /** Core A. Zero-delay feedback with trapezoidal integrators; Newton steps on the whole loop.
-    `Averaged` (OTA form only): the feedback drives the first section far into its saturation, and the overtones of
-    that fold back onto the tone of a self-oscillating filter. The section then takes the mean of its current while
-    its voltage moves in a straight line from sample to sample (Gauss, three points) instead of the mean of the two
-    ends. For small signals both are the same. */
+    `Averaged` (OTA form without asymmetry only): the feedback drives the first section far into its saturation,
+    and the overtones of that fold back onto the tone of a self-oscillating filter. The section then takes the mean
+    of its current while its voltage moves in a straight line from sample to sample (Gauss, three points) instead of
+    the mean of the two ends. For small signals both are the same. */
 template <bool Ladder, bool Averaged = false>
 void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 k, F4 kStep, F4* out)
 {
@@ -264,18 +299,22 @@ void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 
     const F4 limit(stateLimit);
     static_assert(!(Ladder && Averaged));
     F4 across = v.f[VoiceDsp::FsD1], gBefore = v.f[VoiceDsp::FsG1];
+    // Asymmetric cells: tanh(z + bias) - tanh(bias). The constant parts are added to the states and to u.
+    const F4 biasS(p.biasS), biasF(p.biasF), restS(p.vs * std::tanh(p.biasS)), restF(p.vf * std::tanh(p.biasF));
 
     for (int i = 0; i < p.numSamples; ++i)
     {
         k += kStep;
         const F4 g = gs[i];
-        const F4 u = (one + comp * k) * in[i];
+        const F4 u = (one + comp * k) * in[i] + k * restF;
+        const F4 idle = g * restS;
+        const F4 e1 = s1 - idle, e2 = s2 - idle, e3 = s3 - idle, e4 = s4 - idle;
         const F4 start = y1, gMean = F4(0.5f) * (gBefore + g); // the mean g of the averaged form
         F4 y0;
 
         for (int iteration = 0; iteration < 2; ++iteration)
         {
-            const F4 tf = tanh(y4 * ivf);
+            const F4 tf = tanh(y4 * ivf + biasF);
             const F4 df = one - tf * tf;
             const F4 fb = vf * tf;
             y0 = u - k * fb;
@@ -301,7 +340,7 @@ void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 
             else
             {
                 const F4 d1 = y0 - y1, d2 = y1 - y2, d3 = y2 - y3, d4 = y3 - y4;
-                const F4 t2 = tanh(d2 * ivs), t3 = tanh(d3 * ivs), t4 = tanh(d4 * ivs);
+                const F4 t2 = tanh(d2 * ivs + biasS), t3 = tanh(d3 * ivs + biasS), t4 = tanh(d4 * ivs + biasS);
                 const F4 gvs = g * vs;
                 if constexpr (Averaged)
                 {
@@ -319,17 +358,17 @@ void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 
                 }
                 else
                 {
-                    const F4 t1 = tanh(d1 * ivs);
+                    const F4 t1 = tanh(d1 * ivs + biasS);
                     slope1 = g * (one - t1 * t1);
-                    b1 = s1 + gvs * t1 - slope1 * d1;
+                    b1 = e1 + gvs * t1 - slope1 * d1;
                 }
                 drive1 = slope1;
                 slope2 = drive2 = g * (one - t2 * t2);
                 slope3 = drive3 = g * (one - t3 * t3);
                 slope4 = drive4 = g * (one - t4 * t4);
-                b2 = s2 + gvs * t2 - slope2 * d2;
-                b3 = s3 + gvs * t3 - slope3 * d3;
-                b4 = s4 + gvs * t4 - slope4 * d4;
+                b2 = e2 + gvs * t2 - slope2 * d2;
+                b3 = e3 + gvs * t3 - slope3 * d3;
+                b4 = e4 + gvs * t4 - slope4 * d4;
             }
 
             // y_i = (drive_i * y_(i-1) + b_i) / (1 + slope_i), and y0 = u - k (fb + df (y4 - y4 old))
@@ -351,8 +390,8 @@ void runCascade(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F4 
         }
 
         // The current of a section cannot exceed its saturation, whatever the iteration has left over.
-        const F4 most = g * vs * F4(Ladder ? 2.0f : 1.0f);
-        const F4 least = F4(0.0f) - most;
+        const F4 range = g * vs * F4(Ladder ? 2.0f : 1.0f);
+        const F4 least = F4(0.0f) - range - idle, most = range - idle;
         const F4 c2 = clamp(y2 - s2, least, most), c3 = clamp(y3 - s3, least, most),
                  c4 = clamp(y4 - s4, least, most);
         if constexpr (Averaged)
@@ -527,6 +566,31 @@ void runSallenKey(const KernelParams& p, Lanes& v, const F4* in, const F4* gs, F
     v.f[VoiceDsp::FsY1] = d;
 }
 
+/** Output of the filters that clip (R-E9): a little second harmonic and a smooth bend that starts at 0.72 of the
+    clipping level and ends flat at that level. The DC that comes with the second harmonic is taken out again. */
+void runOutputStage(const KernelParams& p, Lanes& v, F4* x)
+{
+    constexpr float kneeAt = 0.72f, square = 0.0028f;
+    const F4 knee(kneeAt * p.clip), width(2.0f * (1.0f - kneeAt) * p.clip), perWidth(0.5f / ((1.0f - kneeAt) * p.clip));
+    const F4 curve(square / p.clip), a(p.dcCoefficient), zero(0.0f), one(1.0f), half(0.5f);
+    const I4 signBit(0x80000000u);
+    F4 dc = v.f[VoiceDsp::FsOutputDc];
+    for (int i = 0; i < p.numSamples; ++i)
+    {
+        const F4 in = x[i] + curve * x[i] * x[i];
+        const F4 size = abs(in);
+        // Slope 1 - 3 t^2 + 2 t^3 across the bend
+        const F4 t = clamp((size - knee) * perWidth, zero, one);
+        const F4 bent = min(size, knee) + width * t * (one - t * t * (one - half * t));
+        const F4 y = asFloat(asInt(bent) | (asInt(in) & signBit));
+        const F4 d = (y - dc) * a;
+        const F4 low = d + dc;
+        dc = low + d;
+        x[i] = y - low;
+    }
+    v.f[VoiceDsp::FsOutputDc] = dc;
+}
+
 void tap(const KernelGroup& group, float* KernelProbe::*member, const F4* data, int n)
 {
     for (int l = 0; l < KernelGroup::size; ++l)
@@ -557,6 +621,8 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
     alignas(16) F4 mix[maxStepSamples];
     F4 cutoffMod[maxStepSamples]; // octaves
     F4 sine[maxStepSamples];
+    F4 noiseMix[maxStepSamples]; // joins behind the clipping of the mixer
+    const bool mixerClips = p.mixerLimit > 0;
 
     // ---- Oscillators, sub, noise and mixer ---------------------------------------------------------------
     {
@@ -833,7 +899,10 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
                     }
                 }
                 value[ChNoise] += step[ChNoise];
-                sum += noise * value[ChNoise];
+                if (mixerClips)
+                    noiseMix[i] = noise * value[ChNoise];
+                else
+                    sum += noise * value[ChNoise];
             }
 
             mix[i] = sum;
@@ -883,6 +952,14 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
             mix[i] = mix[i] - low;
         }
         v.f[VoiceDsp::FsDc] = dc;
+    }
+    if (mixerClips)
+    {
+        runBandLimit(p.bandG, v, VoiceDsp::FsClipBand, mix, n);
+        runSaturation(Clip(p.mixerLimit), v, VoiceDsp::FsClip, mix, n);
+        if (p.noiseOn)
+            for (int i = 0; i < n; ++i)
+                mix[i] += noiseMix[i];
     }
     if (group.anyProbe)
     {
@@ -968,7 +1045,7 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
             g[i] = gf += step[ChG];
     }
     if (p.core == FilterCore::Ota || p.core == FilterCore::Ladder)
-        runBandLimit(p.bandG, v, mix, n);
+        runBandLimit(p.bandG, v, VoiceDsp::FsBand, mix, n);
     {
         I4 floorState = v.u[VoiceDsp::UsFloor];
         for (int i = 0; i < n; ++i)
@@ -990,10 +1067,18 @@ void renderGroup(const KernelParams& p, const KernelGroup& group, float* bus)
         case FilterCore::Svf: runSvf(p, v, mix, g, value[ChRes], step[ChRes], out); break;
         case FilterCore::SallenKey: runSallenKey(p, v, mix, g, value[ChRes], step[ChRes], out); break;
     }
+    if (p.clip > 0)
+        runOutputStage(p, v, out);
     if (group.anyProbe)
         tap(group, &KernelProbe::filter, out, n);
 
     // ---- Amplifier and pan ----------------------------------------------------------------------------------------
+    if (p.ampVs > 0)
+    {
+        // The envelope is the current of this amplifier, so its overdrive depends on the filter output only.
+        const F4 scale(1.0f / p.ampVs), most(p.ampPeak);
+        runSaturation([&](F4 x) { return most * tanh(x * scale); }, v, VoiceDsp::FsAmp, out, n);
+    }
     if (p.sineOn)
     {
         F4 gain = value[ChSine];

@@ -582,6 +582,33 @@ TEST_CASE("AC-E6.3 the mixer adds without a limit")
     CHECK(peak(t.mixer) == Approx(0.25).margin(0.005));
 }
 
+TEST_CASE("AC-E6.3 the mixer of the MM filter clips the oscillators, not the noise")
+{
+    const auto mixer = [](int triangles, double noise)
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::MM)).set("a.noise.level", noise);
+        for (int o = 1; o <= 3; ++o)
+        {
+            const auto osc = "a.osc" + std::to_string(o);
+            r.set(osc + ".saw", 0).set(osc + ".tri", 1).set(osc + ".level", o <= triangles ? 1 : 0);
+        }
+        r.start();
+        r.on(48);
+        r.step();
+        for (int o = 1; o < 3; ++o)
+            r.voice().dsp.u[VoiceDsp::UsPhase1 + o] = r.voice().dsp.u[VoiceDsp::UsPhase1];
+        auto& t = r.tap();
+        r.run(1.0);
+        return std::vector<float>(t.mixer.begin() + static_cast<std::ptrdiff_t>(0.5 * r.fo()), t.mixer.end());
+    };
+    CHECK(peak(mixer(3, 0)) == Approx(1.35).margin(0.05));
+    CHECK(peak(mixer(1, 0)) == Approx(1.0).margin(0.02));
+    // White noise with an RMS of 0.4 reaches sqrt(3) times that.
+    CHECK(peak(mixer(0, 1)) == Approx(0.693).margin(0.02));
+    CHECK(peak(mixer(3, 1)) == Approx(1.35 + 0.693).margin(0.07));
+}
+
 TEST_CASE("AC-E7.1 hard sync is periodic and band-limited")
 {
     Rig r;

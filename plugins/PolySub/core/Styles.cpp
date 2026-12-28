@@ -55,7 +55,7 @@ struct RateLaw
 };
 // J8: 30 Hz at the top, 9.8 octaves down to the bottom. M12: one cycle in 30 s at the bottom.
 const RateLaw rateLaws[numStyles] = { { 30.0 * std::pow(2.0, -9.8), 30 }, { 0.3, 20 },      { 0.04, 20 },
-                                      { 0.1, 20 },                        { 1.0 / 30, 25 }, { 0.7, 60 },
+                                      { 0.1, 20 },                        { 1.0 / 30, 25 }, { 0.2, 200 },
                                       { 0.1, 100 },                       { 0.033, 50 },    { 0.1, 200 } };
 constexpr double lfoDelayMax[numStyles] = { 4, 2, 5, 5, 5, 5, 5, 8, 5 };
 
@@ -166,14 +166,14 @@ const FilterStyleData& filterStyle(int style)
 {
     static constexpr double none = 1.0e9;
     static constexpr FilterStyleData data[numStyles] = {
-        { 2.80, 1.55, 3.80, 1.0, 3.95, 0.13, 0.281, 0.260 }, // J8
+        { 2.80, 1.55, 3.60, 1.0, 3.95, 0.13, 0.281, 0.260 }, // J8
         { 3.00, 1.60, 4.35, 1.5, none, 0.31, 0.281, 0.260 }, // J6
-        { 1.00, 1.00, 5.70, 1.0, none, 0.00, 0.626, 0.861 }, // P5
-        { 1.00, 1.00, 4.30, 1.0, none, 0.00, 0.626, 0.861 }, // OB (Core A)
+        { 6.00, 0.55, 5.70, 1.0, none, 0.00, 0.0110, 0.0, 0.03, -0.03, 3.0 }, // P5
+        { 6.00, 0.76, 4.30, 1.0, none, 0.00, 0.0188, 0.0, 0.03, -0.03, 3.0 }, // OB (Core A)
         { 1.50, 1.50, 4.06, 1.0, none, 0.15, 0.851, 2.490 }, // M12
         { 3.00, 1.00, 0.00, 1.0, none, 0.00, 0.000, 0.000 }, // CS
-        { 0.80, 2.00, 5.00, 1.0, none, 0.00, 0.062, 0.512 }, // MM
-        { 1.10, 0.90, 5.40, 1.2, none, 0.10, 0.489, 0.585, 0.34, true }, // P6
+        { 2.00, 3.70, 5.00, 1.0, none, 0.00, 0.062, 0.512, 0.0, 0.0, 0.0, 1.35, 0.41, 0.63 }, // MM
+        { 1.10, 0.90, 5.40, 1.2, none, 0.10, 0.489, 0.585, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.34, true }, // P6
         { 0.60, 1.00, 1.85, 1.0, 1.95, 0.00, 0.000, 0.000 }, // PS
     };
     return data[static_cast<size_t>(style)];
@@ -401,8 +401,8 @@ double lfoShapeSmoothed(int wave, double phase, double step, double peak)
 namespace
 {
 /** Rate laws a*(b/a)^speed of the slot effects; the J6 laws "c * 4^(s - 0.5)" in that form. */
-constexpr double fxLow[numFxTypes] = { 1, 0.513 / 2, 0.863 / 2, 9.5 / 2, 0.2, 0.1, 0.028, 0.15, 0.75 };
-constexpr double fxHigh[numFxTypes] = { 1, 0.513 * 2, 0.863 * 2, 9.5 * 2, 8, 10, 1.2, 3, 30 };
+constexpr double fxLow[numFxTypes] = { 1, 0.513 / 2, 0.863 / 2, 9.5 / 2, 0.2, 0.1, 0.028, 0.1, 0.75 };
+constexpr double fxHigh[numFxTypes] = { 1, 0.513 * 2, 0.863 * 2, 9.5 * 2, 8, 10, 1.2, 2, 1 / 0.056 };
 } // namespace
 
 double fxRateHz(int type, double speed)

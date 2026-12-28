@@ -21,6 +21,7 @@ struct EffectParams
     int fxType[2] = { 0, 0 };
     double fxSpeed[2] = { 0, 0 }, fxDepth[2] = { 0, 0 }, fxMix[2] = { 1, 1 };
     bool fxTogether[2] = { false, false }; ///< J6 Chorus I+II moves both channels the same way
+    bool fxMono[2] = { false, false };     ///< the P6 effects give the same signal left and right
     bool dlyOn = false;
     double dlySeconds = 0.35, dlyFeedback = 0, dlyDecay = 0, dlyMix = 0;
     double level = 1, pan = 0;
@@ -48,18 +49,20 @@ struct StepRamp
     }
 };
 
-/** Low-pass of up to two poles, with zeros where the coefficients ask for them. */
+/** Low-pass of up to two poles, with zeros where the coefficients ask for them; or a two-pole high-pass. */
 struct LowPass
 {
     float s1 = 0, s2 = 0;
     struct Coefficients
     {
         float g = 0, a = 0, h = 0;
-        float band = 0, high = 0; ///< shares that place the zeros; both 0: plain bilinear low-pass
+        float low = 1, band = 0, high = 0; ///< shares that place the zeros; 1, 0, 0: plain bilinear low-pass
         /** Two-pole Butterworth, bilinear: falls to nothing at half the sample rate. */
         void setBilinear(double cutoff, double fs);
         /** Follows the analog filter up to half the sample rate. `q` 0: one pole. */
         void setMatched(double cutoff, double q, double fs);
+        /** Two-pole high-pass, bilinear. */
+        void setHighPass(double cutoff, double q, double fs);
     };
     float process(float x, const Coefficients& c)
     {
@@ -68,11 +71,11 @@ struct LowPass
         s1 = bp + v1;
         const float v2 = c.g * bp, lp = v2 + s2;
         s2 = lp + v2;
-        return lp + c.band * bp + c.high * hp;
+        return c.low * lp + c.band * bp + c.high * hp;
     }
 };
 
-/** Low-passes in series. */
+/** Filters in series. */
 struct FilterChain
 {
     static constexpr int most = 3;
@@ -110,7 +113,7 @@ class EffectSlot
 public:
     void prepare(double sampleRate);
     void reset();
-    void process(float* audio, int n, int type, double speed, double depth, double mix, bool together);
+    void process(float* audio, int n, int type, double speed, double depth, double mix, bool together, bool mono);
     bool isActive(int type) const { return type != FxOff || active != FxOff; }
     /** While nothing sounds, a type is taken over without its fade-in. */
     void settle(int type)
@@ -125,25 +128,26 @@ public:
 
 private:
     static constexpr int length = 4096;
-    float read(int line, float delaySamples) const;
-    float readFine(int line, float delaySamples) const;
+    float read(float delaySamples) const;
+    float readFine(float delaySamples) const;
 
     double fs = 48000;
-    std::vector<float> lines[2];
+    std::vector<float> line;
     int writeAt = 0;
     /** The filters of each effect type in front of and behind its delay lines (R-E18). */
     struct Filters
     {
         FilterChain before, after;
     } filters[numFxTypes];
-    LowPass beforeLine[2][FilterChain::most], afterTap[3][FilterChain::most];
+    LowPass beforeLine[FilterChain::most], afterTap[3][FilterChain::most];
     int active = FxOff;
-    double phase = 0, fastPhase = 0;
+    double phase = 0, secondPhase = 0;
     double fade = 0;      ///< 0..1, share of the effect
     double together = 0;  ///< 0..1, J6 Chorus I+II: from opposite to equal motion
+    double monoShare = 0; ///< 0..1, P6 effects: from the stereo to the mono output
     float delayFrom[3] {};
     bool primed = false;
-    StepRamp mixRamp, tremLeft, tremRight;
+    StepRamp mixRamp, tapGains[4], dryMonoRamp, wetMonoRamp;
 };
 
 class StereoDelay

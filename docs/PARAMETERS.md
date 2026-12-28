@@ -367,7 +367,7 @@ for the host; the default is shown as the interface shows it.
 | 358 | `a.mx20.curve` | Slot 20 curve | CHOICE(Linear, Soft, Quadratic, Cubic) | Linear | 0.000000 | yes | Matrix |
 | 359 | `a.ring.on` | Ring modulator | SW | Off | 0.000000 | yes | Effects |
 | 360 | `a.ring.depth` | Ring modulator depth | LIN(0.00, 1.00) | 50.0 % | 0.500000 | no | Effects |
-| 361 | `a.ring.speed` | Ring modulator speed | EXP(0.50, 3000) | 100 Hz | 0.609036 | no | Effects |
+| 361 | `a.ring.speed` | Ring modulator speed | EXP(0.20, 3000) | 100 Hz | 0.646291 | no | Effects |
 | 362 | `a.ring.envDepth` | Ring modulator envelope | LIN(0.00, 4.00) | 0.00 oct | 0.000000 | no | Effects |
 | 363 | `a.ring.attack` | Ring modulator attack | POW(2.00; 0.00, 2.00) | 1.00 ms | 0.000000 | no | Effects |
 | 364 | `a.ring.decay` | Ring modulator decay | POW(2.00; 0.01, 5.00) | 500 ms | 0.313363 | no | Effects |
@@ -760,7 +760,7 @@ for the host; the default is shown as the interface shows it.
 | 751 | `b.mx20.curve` | Slot 20 curve | CHOICE(Linear, Soft, Quadratic, Cubic) | Linear | 0.000000 | yes | Matrix |
 | 752 | `b.ring.on` | Ring modulator | SW | Off | 0.000000 | yes | Effects |
 | 753 | `b.ring.depth` | Ring modulator depth | LIN(0.00, 1.00) | 50.0 % | 0.500000 | no | Effects |
-| 754 | `b.ring.speed` | Ring modulator speed | EXP(0.50, 3000) | 100 Hz | 0.609036 | no | Effects |
+| 754 | `b.ring.speed` | Ring modulator speed | EXP(0.20, 3000) | 100 Hz | 0.646291 | no | Effects |
 | 755 | `b.ring.envDepth` | Ring modulator envelope | LIN(0.00, 4.00) | 0.00 oct | 0.000000 | no | Effects |
 | 756 | `b.ring.attack` | Ring modulator attack | POW(2.00; 0.00, 2.00) | 1.00 ms | 0.000000 | no | Effects |
 | 757 | `b.ring.decay` | Ring modulator decay | POW(2.00; 0.01, 5.00) | 500 ms | 0.313363 | no | Effects |
@@ -829,6 +829,10 @@ for the host; the default is shown as the interface shows it.
 | 820 | `a.fx1.j6Motion` | Effect 1 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
 | 821 | `a.fx2.j6Motion` | Effect 2 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
 | 822 | `a.hpf.j6Step` | Juno high-pass | CHOICE(0, 1, 2, 3) | 0 | 0.000000 | yes | Filter |
-| 823 | `b.fx1.j6Motion` | Effect 1 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
-| 824 | `b.fx2.j6Motion` | Effect 2 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
-| 825 | `b.hpf.j6Step` | Juno high-pass | CHOICE(0, 1, 2, 3) | 0 | 0.000000 | yes | Filter |
+| 823 | `a.fx1.p6Output` | Effect 1 Polysix output | CHOICE(Stereo, Mono) | Stereo | 0.000000 | yes | Effects |
+| 824 | `a.fx2.p6Output` | Effect 2 Polysix output | CHOICE(Stereo, Mono) | Stereo | 0.000000 | yes | Effects |
+| 825 | `b.fx1.j6Motion` | Effect 1 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
+| 826 | `b.fx2.j6Motion` | Effect 2 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
+| 827 | `b.hpf.j6Step` | Juno high-pass | CHOICE(0, 1, 2, 3) | 0 | 0.000000 | yes | Filter |
+| 828 | `b.fx1.p6Output` | Effect 1 Polysix output | CHOICE(Stereo, Mono) | Stereo | 0.000000 | yes | Effects |
+| 829 | `b.fx2.p6Output` | Effect 2 Polysix output | CHOICE(Stereo, Mono) | Stereo | 0.000000 | yes | Effects |

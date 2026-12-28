@@ -16,6 +16,7 @@ constexpr double coreFadeSeconds = 0.005;
 constexpr double driftSegment = 2.0;
 constexpr double fcLowest = 16.0, fcHighest = 30000.0;
 constexpr double bandLimit = 20000.0; ///< in front of Core A (R-E9)
+constexpr double postSineLevel = 1.25; ///< the CS-80's sine against its square (R-E10)
 
 constexpr double feetSemitones[5] = { -24, -12, 0, 12, 24 };
 
@@ -1273,7 +1274,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
             std::clamp(value(lp::ampPan) + value(lp::ampSpread) * side + sumOf(DstPan), -1.0, 1.0);
         out[ChLeft] = static_cast<float>(gain * std::cos((pan + 1.0) * pi / 4.0));
         out[ChRight] = static_cast<float>(gain * std::sin((pan + 1.0) * pi / 4.0));
-        out[ChSine] = static_cast<float>(value(lp::ampSine));
+        out[ChSine] = static_cast<float>(postSineLevel * value(lp::ampSine));
     }
 }
 
@@ -1375,6 +1376,12 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
     kernel.vf = static_cast<float>(data.vf);
     kernel.compensation = static_cast<float>(data.c);
     kernel.averaged = data.averaged;
+    kernel.mixerLimit = static_cast<float>(data.mixerLimit);
+    kernel.ampVs = static_cast<float>(data.ampVs);
+    kernel.ampPeak = static_cast<float>(data.ampPeak);
+    kernel.biasS = static_cast<float>(data.biasS);
+    kernel.biasF = static_cast<float>(data.biasF);
+    kernel.clip = static_cast<float>(data.clip);
     kernel.svfMode = activeFilter.mode;
     const auto& weights = modeWeights(activeStyle, activeFilter.mode);
     for (size_t i = 0; i < weights.size(); ++i)
@@ -1502,6 +1509,7 @@ void Layer::render(float* out, const StepClock& clock)
         p.fxDepth[k] = value(lp::fx(k, lp::FxDepth));
         p.fxMix[k] = clamp01(value(lp::fx(k, lp::FxMix)) + macro8);
         p.fxTogether[k] = choice(lp::fxJ6Motion(k)) == 1;
+        p.fxMono[k] = choice(lp::fxP6Output(k)) == 1;
     }
     p.dlyOn = on(lp::dlyOn);
     p.dlySeconds = delaySeconds(on(lp::dlySync), targetValue(lp::dlyTime), choice(lp::dlyNote), choice(lp::dlyFeel),
