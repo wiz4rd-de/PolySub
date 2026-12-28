@@ -1352,7 +1352,7 @@ Reference machine: Intel Core i7-4770 (the owner's stated target), one core, `fs
 
 | Benchmark | Patch and input | Limit |
 | --- | --- | --- |
-| Full load | Key mode Layer; both layers with `voice.count` 16 and 16 notes held each (32 voices): every oscillator with sawtooth and pulse on at level 1 and PWM from LFO 2 at depth 0.5; sub and noise at level 1; sync on; cross-modulation from Osc 3 at amount 0.3 to Osc 1 and the filter; high-pass 12 dB with link on; filter mode LP4 at resonance 0.5; all five envelopes and all five LFOs (scope Voice) used by matrix slots; all 20 matrix slots filled; ring modulator, resonators, both effect slots (P6 Ensemble, J6 Chorus I) and the delay on. Run nine times, each with every style selector of both layers set to one of the nine styles | ≤ 40 % in every run |
+| Full load | Key mode Layer; both layers with `voice.count` 16 and 16 notes held each (32 voices): every oscillator with sawtooth and pulse on at level 1 and PWM from LFO 2 at depth 0.5; sub and noise at level 1; sync on; cross-modulation from Osc 3 at amount 0.3 to Osc 1 and the filter; high-pass 12 dB with link on; filter mode LP4 at resonance 0.5; all five envelopes and all five LFOs (scope Voice) used by matrix slots; all 20 matrix slots filled; ring modulator, resonators, both effect slots (P6 Ensemble, J6 Chorus I) and the delay on. Run nine times, each with every style selector of both layers set to one of the nine styles | ≤ 33 % in every run |
 | Eight voices | Init patch with Osc 2 at level 1 and +7 cents, resonance 0.3, slot 1 J6 Chorus I; 8 notes held | ≤ 8 % |
 | Idle | Init patch, no notes, after all tails have ended | ≤ 1 % |
 
@@ -1677,7 +1677,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 
 | ID | Criterion |
 | --- | --- |
-| AC-N1.1 | Given the three benchmarks of §9.1 in CI, then the loads (best of three) are at most 40 % (all nine runs), 8 % and 1 %; the numbers are printed in the CI log and in REPORT.md |
+| AC-N1.1 | Given the three benchmarks of §9.1 in CI, then the loads (best of three) are at most 33 % (all nine runs), 8 % and 1 %; the numbers are printed in the CI log and in REPORT.md |
 | AC-N1.2 | Given the Full load benchmark with an allocation and lock detector on the audio thread, then no allocation, lock or system call for files occurs during rendering |
 | AC-N1.3 | Given a patch with unused envelopes, LFOs and silent oscillators, when it is rendered normally and with the test switch "compute everything", then the outputs are identical sample for sample |
 | AC-N1.4 | Given the editor open and idle, then its process uses at most 2 % of one core over 10 s (measured in CI as a regression number, limit 5 % there) |
