@@ -10,6 +10,7 @@ add_library(polysub_core STATIC
     core/Effects.h
     core/Engine.cpp
     core/Engine.h
+    core/FactoryBank.cpp
     core/Format.cpp
     core/Format.h
     core/Json.cpp

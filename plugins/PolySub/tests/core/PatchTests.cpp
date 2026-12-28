@@ -48,24 +48,81 @@ double sideBySide(const Patch& p)
 }
 } // namespace
 
-TEST_CASE("AC-P3.1 the factory bank holds the twenty-nine presets")
+TEST_CASE("AC-P3.1 the factory bank holds the sixty-five presets")
 {
-    const char* names[29] = { "Init",    "J8 Pure", "J6 Pure", "P5 Pure",      "OB Pure",  "M12 Pure",
-                              "CS Pure", "MM Pure", "P6 Pure", "PS Pure",      "Juno into OB", "Twin DCO",
-                              "Three makers", "Moog ensemble", "Prophet sync delay", "PS resonator pad", "Juno pluck",
-                              "Cross-mod bell", "Polysix arpeggio", "Ring mod drone", "Solo glide bass", "Shared unison lead",
-                              "CS brass swell", "Prophet clav", "Matrix phase pad", "Juno strings", "Juno organ",
-                              "Split bass and pad", "CPU stress test" };
-    const char* categories[29] = { "Other", "Brass", "Pad",   "Keys", "Brass",   "Pad",  "Strings", "Bass",
-                                   "Strings", "Organ", "Pad", "Keys", "Lead", "Strings", "Lead", "Pad", "Pluck",
-                                   "Bell", "Sequence", "Effect", "Bass", "Lead", "Brass", "Keys", "Pad", "Strings", "Organ", "Other",
-                                   "Effect" };
-    REQUIRE(factoryBank().size() == 29);
-    for (size_t i = 0; i < 29; ++i)
+    const std::vector<std::pair<std::string, std::string>> presets {
+        { "Init", "Other" },
+        { "J8 Pure", "Brass" },
+        { "J6 Pure", "Pad" },
+        { "P5 Pure", "Keys" },
+        { "OB Pure", "Brass" },
+        { "M12 Pure", "Pad" },
+        { "CS Pure", "Strings" },
+        { "MM Pure", "Bass" },
+        { "P6 Pure", "Strings" },
+        { "PS Pure", "Organ" },
+        { "Juno into OB", "Pad" },
+        { "Twin DCO", "Keys" },
+        { "Three makers", "Lead" },
+        { "Moog ensemble", "Strings" },
+        { "Prophet sync delay", "Lead" },
+        { "PS resonator pad", "Pad" },
+        { "Juno pluck", "Pluck" },
+        { "Cross-mod bell", "Bell" },
+        { "Polysix arpeggio", "Sequence" },
+        { "Ring mod drone", "Effect" },
+        { "Solo glide bass", "Bass" },
+        { "Shared unison lead", "Lead" },
+        { "CS brass swell", "Brass" },
+        { "Prophet clav", "Keys" },
+        { "Matrix phase pad", "Pad" },
+        { "Juno strings", "Strings" },
+        { "Juno organ", "Organ" },
+        { "Split bass and pad", "Other" },
+        { "J8 strings", "Strings" },
+        { "J8 poly keys", "Keys" },
+        { "Wolf run", "Sequence" },
+        { "Six-octave growl", "Effect" },
+        { "J6 bass", "Bass" },
+        { "J6 stab", "Keys" },
+        { "After hours pad", "Pad" },
+        { "Sub ocean", "Pad" },
+        { "P5 brass", "Brass" },
+        { "P5 pulse pad", "Pad" },
+        { "Go-getter sync", "Lead" },
+        { "Poly-Mod clang", "Bell" },
+        { "OB strings", "Strings" },
+        { "OB bass", "Bass" },
+        { "Leap brass", "Brass" },
+        { "Two-pole bloom", "Pad" },
+        { "M12 glass keys", "Keys" },
+        { "M12 brass", "Brass" },
+        { "Expanding stack", "Lead" },
+        { "Modulation maze", "Effect" },
+        { "CS flute", "Lead" },
+        { "CS funky keys", "Keys" },
+        { "Neon rain brass", "Brass" },
+        { "Pressure choir", "Pad" },
+        { "MM strings", "Strings" },
+        { "MM brass", "Brass" },
+        { "Pastel night", "Lead" },
+        { "Triple overdrive", "Bass" },
+        { "P6 brass", "Brass" },
+        { "P6 phaser keys", "Keys" },
+        { "Thyme stab", "Pluck" },
+        { "One-oscillator orchestra", "Strings" },
+        { "PS strings", "Strings" },
+        { "PS wooden keys", "Keys" },
+        { "Tokyo sparks", "Pluck" },
+        { "Speaking resonators", "Pad" },
+        { "CPU stress test", "Effect" },
+    };
+    REQUIRE(factoryBank().size() == presets.size());
+    for (size_t i = 0; i < presets.size(); ++i)
     {
         const auto& p = factoryBank()[i];
-        CHECK(p.name == names[i]);
-        CHECK(p.category == categories[i]);
+        CHECK(p.name == presets[i].first);
+        CHECK(p.category == presets[i].second);
         CHECK(p.author == "PolySub");
         CHECK(p.comment.empty() == (i < 16));
         CHECK(cleanText(p.comment, maxCommentLength) == p.comment);
@@ -191,7 +248,7 @@ TEST_CASE("AC-P3.2 the factory presets are equally loud and stay below the limit
         for (const int key : solo ? std::vector { 36 } : std::vector { 48, 55, 60, 64 })
             r.on(key, 100);
         r.run(5);
-        const double target = solo ? -21 : p.name == "Prophet clav" ? -20.5 : -18;
+        const double target = solo ? -21 : p.name == "Prophet clav" ? -20.5 : p.name == "Tokyo sparks" ? -22 : -18;
         CHECK(loudest(r) == Approx(target).margin(0.7));
 
         Rig full;
@@ -259,6 +316,46 @@ TEST_CASE("AC-P3.3 the further sounds do what they are there for")
         play("Split bass and pad", { 36, 60 }, 0.5);
         CHECK(r.engine->layer(0).numSounding() == 1);
         CHECK(r.engine->layer(1).numSounding() == 1);
+    }
+}
+
+TEST_CASE("AC-P3.4 every original has four sounds of its own")
+{
+    SECTION("they have its character throughout")
+    {
+        for (size_t i = 0; i < 36; ++i)
+        {
+            const auto& p = factoryBank()[28 + i];
+            CAPTURE(p.name);
+            const Positions all(p.sound);
+            CHECK(commonStyle(all, 0) == static_cast<int>(i / 4));
+            if (valueOf(p, "p.keyMode") != 0)
+                CHECK(commonStyle(all, 1) == static_cast<int>(i / 4));
+        }
+    }
+    SECTION("the sync lead and the end of the Poly-Mod bell are in tune with their key")
+    {
+        const auto* name = GENERATE("Go-getter sync", "Poly-Mod clang");
+        const int key = GENERATE(48, 60, 72);
+        CAPTURE(name, key);
+        Rig r;
+        r.patch = sound(name).sound;
+        r.set("a.voice.variation", 0).start();
+        r.on(key);
+        r.run(3.5);
+        const double hz = 440 * std::exp2((key - 69) / 12.0);
+        const double partial = strongest(r.left, r.fs, 96000, 65536) / hz;
+        CHECK(std::round(partial) >= 1);
+        CHECK(1200 * std::log2(partial / std::round(partial)) == Approx(0).margin(3));
+    }
+    SECTION("one key gets six voices of the stack")
+    {
+        Rig r;
+        r.patch = sound("Expanding stack").sound;
+        r.start();
+        r.on(60);
+        r.run(0.5);
+        CHECK(r.engine->numSounding() == 6);
     }
 }
 
