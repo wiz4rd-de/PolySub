@@ -178,7 +178,7 @@ The heading of each table, and the column **Panel** in §4.3, name the place in 
 | `amp.velAmt` | Velocity to level | `LIN(0, 1)` | 0.5 |
 | `amp.pan` | Pan | `BIP(1; 1)` (−1 left, +1 right) | 0 |
 | `amp.spread` | Stereo spread of the voices | `LIN(0, 1)` | 0 |
-| `amp.sine` | Sine of Oscillator 1 added after the filter | `GAIN` | 0 |
+| `amp.sine` | Sine of Oscillator 1 added after the filter, 1.9 dB above a square at the same setting (R-E10) | `GAIN` | 0 |
 
 **Envelopes (tab Envelopes), n = 1…5.** Envelope 1 is wired to the filter and Envelope 2 to the amplifier by default; all five are matrix sources.
 
@@ -282,7 +282,7 @@ The heading of each table, and the column **Panel** in §4.3, name the place in 
 | --- | --- | --- | --- |
 | `ring.on` | Ring modulator on | `SW` | off |
 | `ring.depth` | Ring modulator depth | `LIN(0, 1)` | 0.5 |
-| `ring.speed` | Ring modulator frequency | `EXP(0.5 Hz, 3 kHz)` | 100 Hz |
+| `ring.speed` | Ring modulator frequency | `EXP(0.2 Hz, 3 kHz)` | 100 Hz |
 | `ring.envDepth` | Envelope to ring frequency | `LIN(0, 4 octaves)` | 0 |
 | `ring.attack` | Ring envelope attack | `POW(2; 0.001 s, 2 s)` | 0.001 s |
 | `ring.decay` | Ring envelope decay | `POW(2; 0.01 s, 5 s)` | 0.5 s |
@@ -842,11 +842,11 @@ When `flt.mode` holds a mode that the style does not offer, the parameter keeps 
 **R-E10 Amplifier and pan.**
 
 ```
-voice = ( y + G(amp.sine)·sin1 ) · A · 0.25
+voice = ( y + 1.25·G(amp.sine)·sin1 ) · A · 0.25
 A = contour · G(amp.level) · gv · trem · gk · gp · gm · gu · (1 + 0.035·v·ldev)
 ```
 
-- `sin1` is the sine of Oscillator 1 (`−cos(2πp)` of its phase), added after the filter whether or not `osc1.sine` is on (OM CS-80: sine added after the filter). G is the `GAIN` law.
+- `sin1` is the sine of Oscillator 1 (`−cos(2πp)` of its phase), added after the filter whether or not `osc1.sine` is on (OM CS-80: sine added after the filter). G is the `GAIN` law. The factor 1.25 (+1.9 dB) holds in every style: with its sliders at 10 the CS-80 gives 1.00 V for the sine and 0.80 V for the square through the open filter, peak to peak (Adjustment Procedures p.15, VCA steps 1 and 2; PDF p.17).
 - `contour` is max(0, e2) for `amp.envMode` = Env 2; an initial level below the base line is silence, not an inverted signal. For Gate it is 1 while the key is held and 0 otherwise, with linear ramps of 2 ms (OM Juno-60, Polysix).
 - `gv = 1 − amp.velAmt·(1 − vel)`.
 - `trem = 1 − D_amp·(1 − t1)/2`, D_amp the depth of `amp.lfoDepth` (R-M3), 0…1. t1 is lfo1; for a waveform that only pushes upwards (R-E12) it is the same shape brought back to −1…+1, before delay and level: `t1 = (2·wave/P − 1)·g·clamp(lfo.amp + matrix, 0, 1)`. So the tremolo lowers the level between 1 and `1 − D_amp` in every style and never raises it (D: none of the three synths concerned has an LFO on its amplifier).
@@ -902,7 +902,7 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
   | P5 | `EXP(0.04, 20)` Hz | `POW(2; 0, 5)` s | OM: 0.04–20 Hz. The reference has no delay; range D |
   | OB | `EXP(0.1, 20)` Hz | `POW(2; 0, 5)` s | OM: 0.1–20 Hz. Delay D |
   | M12 | `EXP(1/30, 25)` Hz | `POW(2; 0, 5)` s | OM Xpander p.32: one cycle in 30 s at speed 0, about 25 Hz at 63. The spacing between them and the delay are D |
-  | CS | `EXP(0.7, 60)` Hz | `POW(2; 0, 5)` s | OM p.53: sub-oscillator 0.7–60 Hz. Delay D |
+  | CS | `EXP(0.2, 200)` Hz | `POW(2; 0, 5)` s | Adjustment Procedures p.17 (PDF p.19), pulse width modulator: one cycle in 150 ms at the centre and 5 ms at the top, so 6.7 and 200 Hz; the lower end is derived from them (0.22 Hz, rounded). Includes the sub-oscillator, 0.7–60 Hz (OM p.53). Delay D |
   | MM | `EXP(0.1, 100)` Hz | `POW(2; 0, 5)` s | OM: 0.1–100 Hz. Delay D |
   | P6 | `EXP(0.033, 50)` Hz | `POW(2; 0, 8)` s | OM Polysix: modulation generator range and delay up to about 8 s; SM Polysix, MG adjustment: the waveform appears 8 to 12 s after the key |
   | PS | `EXP(0.1, 200)` Hz | `POW(2; 0, 5)` s | OM PS-3300, section 1-7: MG-1 runs from 0.1 Hz to 1 kHz (MG-2 0.3–10 Hz); PolySub stops at 200 Hz, the limit of every LFO (the owner's decision). The service notes of the PS-3200 only guarantee 100 Hz or more. Delay D |
@@ -984,7 +984,7 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
   | fh | flat | 235 Hz | 516 Hz | 1.10 kHz |
 
   Step 0 is a plain wire in the original as well (its coupling capacitors of 10 µF reach down to 1 Hz), so it is the off position: the block is bypassed. A change while something sounds takes up to 20 ms: from and to step 0 the filter fades in and out, between the other steps its cutoff glides. All styles does not change it.
-- **Ring modulator** (`ring.on`; OM CS-80 p.17, 53: ring modulator on the summed signal with SPEED, MODULATION and an attack/decay envelope on the speed): `out = x·((1 − d) + d·sin(2π·θ))`, d = `ring.depth`, θ' = `ring.speed · 2^(ring.envDepth·ar)`. `ar` rises linearly from its current value to 1 in `ring.attack`, then falls with `ar' = −ar/(ring.decay/5)`; it starts when a note starts while no other key of the layer is held. Ranges are D.
+- **Ring modulator** (`ring.on`; OM CS-80 p.17, 53: ring modulator on the summed signal with SPEED, MODULATION and an attack/decay envelope on the speed): `out = x·((1 − d) + d·sin(2π·θ))`, d = `ring.depth`, θ' = `ring.speed · 2^(ring.envDepth·ar)`. `ar` rises linearly from its current value to 1 in `ring.attack`, then falls with `ar' = −ar/(ring.decay/5)`; it starts when a note starts while no other key of the layer is held. The speed of the CS-80 is 6.7 Hz at the centre and 200 Hz at the top, its attack is 31 ms at the centre (Adjustment Procedures p.19; PDF p.21). From these values follow about 0.2 to 200 Hz and 1 ms to 1 s (derived). PolySub includes both ranges; what lies above them, the depth of the envelope and the range of its decay are D.
 - **Resonators** (`res.on`; OM PS-3300: three band-pass resonators per unit, modulated by a triangle generator; circuit: PS-3100/3300 Schematics, PDF p.2 "Resonators 1/2"): per channel, a two-pole high-pass in front (`hp`: f₀ = 47.75 Hz, Q = 0.337, so real poles at 18.5 and 123 Hz: −3 dB at 126 Hz, −9.4 dB at 48 Hz; Sallen-Key with C101 = C102 = 33 nF, R102 = 150 kΩ, R103 = 68 kΩ), then three band-pass filters (state-variable, Q = 5, peak gain 1) in parallel at `f_i = res.f{i} · 2^(±res.depth·tri)`, tri a triangle LFO (−1…+1) at `res.rate`, with the sign + for resonators 1 and 3 and − for resonator 2. `out = (1 − mix)·hp(x) + 1.31·mix·(bp1 + bp2 + bp3)`, the filters fed with `hp(x)`: both ends of the original's INTENSITY pot (RES OUT 1 and 2) lie behind the high-pass, so it works at every `res.mix` while the resonators are on. Q = ½·√(C105/C108) = 5, and each band has the gain 50 (C105/(2·C108)) behind a divider of 27 Ω to 1,027 Ω: 1.31. The sign pattern is D.
 - **Effect slots 1 and 2** (`fx{k}.type`). The two slots are identical and run in series; the same effect can be chosen in both. s = `fx{k}.speed`, d = `fx{k}.depth`. Every wet path is a delay line with at least linear interpolation, between the low-passes of its effect (table of the filters below). `m` is the mono sum (L + R)/2 of the slot's input. `out = (1 − fx.mix)·x + fx.mix·y`, y as below.
 
@@ -1410,7 +1410,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E9.11 | Given J8 in LP4 at r = 1 and a short, quiet click at the filter input (peak 0.05, a quarter of a cycle long), then the ringing falls to a quarter in 7 to 9 cycles at fc = 200 Hz, 1 kHz and 4 kHz and at each combination of host rates 44.1, 48, 96 and 192 kHz with OS = 2 and 4 |
 | AC-E10.1 | Given `amp.velAmt` 0.5 and velocity 64 (Linear curve), then the gain factor is 0.752 ± 0.002; given `amp.lfoDepth` at depth 0.5, the level swings between 0.5 and 1 in every LFO style and with each of the five shapes from Triangle to Square; `kbd.levelHigh` +1 at note 96 gives +12 dB ± 0.1; `press.level` 1 without pressure gives −12 dB ± 0.1 |
 | AC-E10.2 | Given `amp.pan` −1, 0, +1, then left/right gains are (1, 0), (0.707, 0.707), (0, 1) ± 0.001; with `amp.spread` 1 voices 0 and 1 sit at −1/8 and +1/8 |
-| AC-E10.3 | Given `amp.sine` at 1 and the filter closed (cutoff 20 Hz, all levels 0), then the output is a sine at Oscillator 1's pitch; given `amp.envMode` Gate, the level rises and falls in 2 ms ramps |
+| AC-E10.3 | Given `amp.sine` at 1 and the filter closed (cutoff 20 Hz, all levels 0), then the output is a sine at Oscillator 1's pitch; given a square of Oscillator 1 through the open filter in style CS and then the sine alone, both at 1, both at 0.5 or both at 0.25, then the fundamental of the sine is π/4·1.25 times that of the square within 0.1 dB, and the sine has the same level in every style; given `amp.envMode` Gate, the level rises and falls in 2 ms ramps |
 | AC-E10.4 | Given `env2.init` 0.3, then the output is silent while e2 is below 0; given `env2.delay` 0.5 s, mode Freerun and a key press of 50 ms, then the note is heard after 0.5 s; given a released note, then the voice is reported free one control step after its contour falls below 0.0005, and a free voice adds exactly 0 to the output |
 | AC-E11.1 | Given each envelope style and positions 0, 0.5 and 1, then the attack from 0 to 1 takes T_A within 2 %, and the decay toward sustain 0 has fallen to 1/e after T_D/5 within 2 %; likewise the release |
 | AC-E11.2 | Given style M12, then the attack is a straight line (maximum deviation from the line 1 % of full scale); given the other styles, the level at T_A/2 is the exponential's value for the style's target within 1 % |
@@ -1427,6 +1427,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E12.6 | Given each LFO style with the delay at maximum and a note whose level follows the LFO, then the sound is steady for 4 s (J8), 2 s (J6), 8 s (P6) and a quarter of the delay time (others) after the key, and its modulation reaches full depth after 8 s, 3 s, 8.15 s and the whole delay time (3 % and 97 % of the depth within 0.1 s) |
 | AC-E12.7 | Given `osc.lfoDepth` at 100 cents on a held note and each LFO style, then the sawtooths and the square move the pitch between the played note and +200 cents (P5, MM) or +100 cents (OB), and between −100 and +100 cents in the other styles; Triangle and Sine do the latter in every style (± 3 cents). With the delay the pitch starts at the played note, with `lfo.amp` 0.5 it reaches half the height, with `lag` it stays between 0 and the highest value, and with Retrigger Multi and start phase 0 Saw up begins at the played note |
 | AC-E12.8 | Given the PS style at the top of its range and rates from 97.3 to 200 Hz at `fs` = 44.1 and 48 kHz, then the frequency is right within 0.1 % and every component of the LFO signal that is no harmonic of the rate lies at least 40 dB (Triangle, Sine) or 30 dB (Saw up, Saw down, Square) below its strongest harmonic; the pitch of a sine that follows the LFO over ±77 cents has no such component above −60 dB |
+| AC-E12.9 | Given a pulse wave of 1 kHz with a width of 30 % that follows an LFO of style CS (Sine), when `lfo.rate` is at 0.5 and 1, then the strongest side line of its fundamental lies 6.32 and 200 Hz ± 1 % away from it |
 | AC-E13.1 | Given a ramp of 1 s, then its value is 0.5 after 0.5 s and 1 from 1 s on; Single does not restart it on a legato note |
 | AC-E13.2 | Given tracking points 0, 1, 0, 1, 0 and a source sweeping its range, then the output is the triangle pattern through those points; for a bipolar source the centre maps to p3; an envelope at level 0.5 maps to p3; a sawtooth of an LFO in the styles P5, OB and MM sweeps all five points, also through the lag; sampled by an LFO with the waveform Sample it covers the upper half of the range, p3 to p5 |
 | AC-E13.3 | Given the lag with a step input and T_L = 1 s, then Linear reaches the target after 1 s on a straight line, Exponential has covered 63 % after 0.33 s, Equal time reaches it after 1 s for a small and a large step |
@@ -1443,7 +1444,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E15.10 | Given Shared with the sustain pedal, `voice.count` changed while keys are held, Split and Layer, the arpeggiator at a gate of 50 and 100 %, glide, or 4,000 random actions, then every press has all voices sounding, no key sounds that is not held, and after the last release no voice is held |
 | AC-E16.1 | Given `glide.time` 1 s and a jump of 24 semitones: Linear arrives after 2 s, Equal time after 1 s, Exponential has covered 95 % after 1 s (± 2 %); Legato glides only when a key is held; `glide.gliss` gives 24 distinct semitone steps |
 | AC-E17.1 | Given Split at 60, then note 59 sounds only layer B and note 60 only layer A; Layer sounds both; Single only A; `b.layer.channel` 2 makes B ignore channel 1; `p.balance` +1 silences B and leaves A at unity |
-| AC-E18.1 | Given the ring modulator at depth 1 and 100 Hz on a 1 kHz sine, then the output holds 900 Hz and 1,100 Hz and the 1 kHz component is at least 40 dB below them; `ring.envDepth` 2 octaves raises the frequency to 400 Hz at the envelope's peak |
+| AC-E18.1 | Given the ring modulator at depth 1 and 100 Hz on a 1 kHz sine, then the output holds 900 Hz and 1,100 Hz and the 1 kHz component is at least 40 dB below them; `ring.envDepth` 2 octaves raises the frequency to 400 Hz at the envelope's peak; at the bottom of `ring.speed` the level of the sound has a null every 2.5 s ± 1 % |
 | AC-E18.2 | Given the resonators at mix 1, then the response peaks at `res.f1…3` within 2 % with a gain of 1.31 ± 3 % (at 1 kHz) and a −3 dB width of f/5 ± 10 %; with all three at 60 Hz the response from 20 to 400 Hz is that of the high-pass and the band-passes of R-E18 within 0.3 dB; at mix 0 the response from 20 to 400 Hz is that of the high-pass alone within 0.3 dB, and switched off the output equals the input; switched off and on again during a tone they start without a jump and with empty filters; with depth 1 octave resonators 1 and 3 move up while 2 moves down |
 | AC-E18.3 | Given `fx1.type` CS Chorus and then CS Tremolo, when `fx1.speed` is at 0, 0.5 and 1, then the rate is 0.15, 0.67 and 3 Hz and 0.75, 4.74 and 30 Hz within 1 %, the status line shows it in Hz, and "Enter value…" with "2 Hz" sets a rate of 2 Hz for either effect; given P6 Ensemble at speed 0, 0.5 and 1, then the slow rate is 0.028, 0.183 and 1.2 Hz; given each of the eight slot effects at speed 0.5 and depth 0.5, then the modulation rate is within 1 % and the minimum and maximum delay within 2 % of R-E18 (read through the test interface); at `fx.mix` 0 the slot's output equals its input sample for sample; the same effect in both slots works |
 | AC-E18.4 | Given J6 Chorus I or P6 Ensemble on a mono source, then the correlation between left and right is below 0.9; with the slot Off it is 1 |
@@ -1648,7 +1649,7 @@ Signature: twelve voices; the attack of Envelope 2 is a straight line; four matr
 
 ### A.6 `CS Pure` — category Strings (both layers)
 
-`p.keyMode` Layer. Both layers, Styles: CS, with: `osc1.pulse` on, `osc1.pw` 0.6, `osc1.pwmSrc` LFO 2, `osc1.pwmDepth` 0.3, `lfo2.rate` x = 0.1, `hpf.mode` 12 dB, `hpf.cutoff` 80 Hz, `hpf.reso` 0.2, `hpf.link` on, `flt.mode` LP2, `flt.cutoff` 2 kHz, `flt.reso` 0.3, `flt.envAmt` +2.5 octaves, `flt.velAmt` +1.5 octaves, `env1.init` 0.3, `env1.attack` x = 0.3, `env1.decay` x = 0.5, `env1.sustain` 0.23, `env1.release` x = 0.4, `env2.attack` x = 0.15, `env2.decay` x = 0.5, `env2.sustain` 0.8, `env2.release` x = 0.5, `amp.velAmt` 0.6, `press.cutoff` +1 octave, `press.level` 0.3, `vib.press` x = 0.3, `glide.curve` Linear, `voice.count` 8. Layer B in addition: `layer.detune` +8 cents. Effect on both layers: slot 1 CS Chorus.
+`p.keyMode` Layer. Both layers, Styles: CS, with: `osc1.pulse` on, `osc1.pw` 0.6, `osc1.pwmSrc` LFO 2, `osc1.pwmDepth` 0.3, `lfo2.rate` x = 0.2458, `hpf.mode` 12 dB, `hpf.cutoff` 80 Hz, `hpf.reso` 0.2, `hpf.link` on, `flt.mode` LP2, `flt.cutoff` 2 kHz, `flt.reso` 0.3, `flt.envAmt` +2.5 octaves, `flt.velAmt` +1.5 octaves, `env1.init` 0.3, `env1.attack` x = 0.3, `env1.decay` x = 0.5, `env1.sustain` 0.23, `env1.release` x = 0.4, `env2.attack` x = 0.15, `env2.decay` x = 0.5, `env2.sustain` 0.8, `env2.release` x = 0.5, `amp.velAmt` 0.6, `press.cutoff` +1 octave, `press.level` 0.3, `vib.press` x = 0.3, `glide.curve` Linear, `voice.count` 8. Layer B in addition: `layer.detune` +8 cents. Effect on both layers: slot 1 CS Chorus.
 
 Signature: one key sounds two voices (one per layer), 8 cents apart; both filters (high-pass 12 dB and low-pass 12 dB) move with Envelope 1; polyphonic pressure on one key brightens only that key; with `flt.reso` 1 there is no self-oscillation.
 
@@ -1783,7 +1784,7 @@ Project files, read for this spec. Page numbers are PDF pages unless marked "pri
 | Prophet-5 | Operation manual CM1000D (2/82); Service manual TM1000D.2 | OM printed p.17–20, 24–25, 38; SM p.2-8, 2-9, 3-17 |
 | OB-Xa | Owner's manual, 3rd edition; Service manual, 3rd edition | OM p.15–19, printed p.27; SM printed p.1, 20, PDF p.44 |
 | Matrix-12 | Owner's manual, 1st edition; Service manual; Xpander owner's manual (the same voice); Xpander service manual | OM printed p.10, 108–146; OM Xpander printed p.30, 32, 45; SM Xpander printed p.18–28; SM Matrix-12 PDF p.4 |
-| CS-80 | Owner's manual; Service manual | OM p.17, 19, 36, 43, 53 (specifications); SM p.41–42 |
+| CS-80 | Owner's manual; Service manual; Adjustment Procedures | OM p.17, 19, 36, 43, 53 (specifications); SM p.41–42; Adjustment Procedures printed p.15, 17, 19 |
 | Memorymoog | Owner's manual; Service information; Memorymoog Plus sequencer operation | OM specifications and panel chapters; SM p.18–24; sequencer manual p.2–6 |
 | Polysix | Owner's manual; Service manual | OM whole; SM p.2, 6–9 |
 | PS-3300 | Owner's manual (Japanese/English); PS-3200 service notes; schematics | OM p.13–28, 44 (specifications); schematics p.2, 8, 11–14 |

@@ -55,7 +55,7 @@ struct RateLaw
 };
 // J8: 30 Hz at the top, 9.8 octaves down to the bottom. M12: one cycle in 30 s at the bottom.
 const RateLaw rateLaws[numStyles] = { { 30.0 * std::pow(2.0, -9.8), 30 }, { 0.3, 20 },      { 0.04, 20 },
-                                      { 0.1, 20 },                        { 1.0 / 30, 25 }, { 0.7, 60 },
+                                      { 0.1, 20 },                        { 1.0 / 30, 25 }, { 0.2, 200 },
                                       { 0.1, 100 },                       { 0.033, 50 },    { 0.1, 200 } };
 constexpr double lfoDelayMax[numStyles] = { 4, 2, 5, 5, 5, 5, 5, 8, 5 };
 
