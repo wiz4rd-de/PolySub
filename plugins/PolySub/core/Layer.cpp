@@ -1106,8 +1106,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
         v.resonance = resonance;
         out[ChRes] = static_cast<float>(activeFilter.core == FilterCore::Svf ? 1.0 / resonance : resonance);
 
-        const bool cascade = activeFilter.core == FilterCore::Ota || activeFilter.core == FilterCore::Ladder;
-        const double tune = cascade ? filterTune(activeStyle, resonance) : 1.0;
+        const double tune = filterTune(activeStyle, activeFilter, resonance);
         double forcedOctaves = 0;
         if (const auto* probe = probes[static_cast<size_t>(&v - voices.data())];
             probe != nullptr && probe->forceSource && toFilter)
@@ -1251,6 +1250,7 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
 
     const auto& data = filterStyle(activeStyle);
     kernel.core = activeFilter.core;
+    kernel.threeSections = activeFilter.threeSections;
     kernel.vs = static_cast<float>(
         static_cast<Style>(activeStyle) == Style::OB && activeFilter.core == FilterCore::Svf ? 2.0 : data.vs);
     kernel.vf = static_cast<float>(data.vf);
@@ -1259,9 +1259,9 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
     const auto& weights = modeWeights(activeFilter.mode);
     for (size_t i = 0; i < weights.size(); ++i)
         kernel.weights[i] = static_cast<float>(weights[i]);
-    const double tune = activeFilter.core == FilterCore::Ota || activeFilter.core == FilterCore::Ladder
-                            ? filterTune(activeStyle, filterResonance(activeStyle, activeFilter.core, clamp01(value(lp::fltReso))))
-                            : 1.0;
+    const double tune =
+        filterTune(activeStyle, activeFilter,
+                   filterResonance(activeStyle, activeFilter.core, clamp01(value(lp::fltReso))));
     kernel.logFcMax =
         static_cast<float>(std::log2(std::min(std::min(0.45 * fo, fcHighest) * tune / fo, 0.47)));
 }

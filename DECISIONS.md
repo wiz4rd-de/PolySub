@@ -105,3 +105,9 @@ the simplest behaviour that fits the spec where the spec leaves room.
 62. **Output factor stays at 0.25** (R-E2, R-E4): waveforms add up at full level now, so an oscillator with several of them is 3 dB (two), 5 dB (three) or 6 dB (four) louder than in 1.1.0 as long as the filter does not saturate. Lowering the output factor instead would have made every other sound quieter. The limiter takes the peaks of large chords; the table in R-E2 says how much that is.
 63. **Factory presets with sawtooth and pulse** ("J6 Pure", "CS Pure", "Juno into OB") keep their recipes and are 1 to 3 dB louder, as the owner decided for existing presets. With four notes at velocity 127 they stay below the limiter. With more notes it takes up to about 1 dB in the first two and up to about 3 dB in "Juno into OB".
 64. **Drawing of the oscillator** (§5.3) stays divided by the number of waveforms: it shows the shape, and four waveforms at full level would not fit.
+
+## Matrix-12 filter with three sections
+
+65. **Only the M12 style uses the three-section loop** (R-E9): in the other styles LP1, LP3, HP1, HP2, HP3, Notch and Phase are extensions their references do not have, so there is nothing to follow, and existing sounds stay as they are.
+66. **The first section is taken out completely** (R-E9): in the original 100 pF remain, a low-pass at 330 × cutoff. It would only darken the high-pass modes at cutoffs below about 60 Hz (at 20 Hz from 6.6 kHz), and it does not move the resonance.
+67. **Resonance law and bass compensation of the M12 stay** (R-E9): the feedback path is the same for all modes, so k is not raised to bring the seven modes to self-oscillation. At full resonance their peaks are 5 dB (LP1) and 8 dB (HP1) above the input gain.
