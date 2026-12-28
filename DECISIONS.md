@@ -262,3 +262,10 @@ the simplest behaviour that fits the spec where the spec leaves room.
 156. **k = 3.6 at full resonance** (R-E9): the calibration drawing allows 3.53 to 3.63 (7 to 9 cycles down to a quarter). It shows 9 cycles between the first and the last peak, and the pulse of the calibration is loud enough to shorten the ringing a little (7.9 instead of 8.3 cycles), so the value lies in the upper half.
 157. **The law stays linear and stored resonance positions stay** (R-E9): the same position gives 5 % less k. That is hardly heard at low and middle settings; only the top of the range changes, as intended.
 158. **The limit for the voice variation stays at 3.95** (R-E9): with k = 3.6 the largest deviation would reach 3.97, just below oscillation, and the limit keeps some distance from it. The spread of ±3 % per unit of deviation is the same as in the other styles.
+
+## Sources and calibration values
+
+159. **Calibration values that PolySub misses are listed, not tested** (Appendix D.2): the cross-modulation of the Jupiter-8, the noise level and the 22 Hz of the Juno-60's LFO differ from the service manuals. A test with a wider tolerance would hide that, and a change of the sound needs a decision of the owner.
+160. **6.9 V of the Memorymoog are not turned into a level** (Appendix D.2): the manual gives no oscillator at the same point, so any factor would be a guess.
+161. **"Rings for about five cycles"** (R-E9): the drawings of the PS-3200 show four to five cycles until the line is flat. "Flat" is read as a tenth of the first swing, about the thickness of the line.
+162. **The tag LIT is gone** (source tags): its last use, the widest pulse of the Juno, is confirmed by the service notes (p. 24). Instead the tags now name what the text already used: data sheet, derived, estimate, and the owner's earlier plugins.
