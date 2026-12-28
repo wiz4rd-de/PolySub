@@ -1355,6 +1355,7 @@ Reference machine: Intel Core i7-4770 (the owner's stated target), one core, `fs
 - Editor: while open and idle it uses at most 2 % of one core on the reference machine; with meters and animations running at most 5 %. Opening the editor takes at most 500 ms. No drawing on the audio thread (R-U5).
 - Loading a preset takes at most 50 ms from the click to the new sound being playable. Filtering 2,000 presets in the browser takes at most 100 ms per keystroke.
 - Memory: at most 200 MB per instance.
+- **Aliasing and load belong to every change** (the owner's rule of 28 December 2026): the engine is built for little or no aliasing without a higher load, and every change to it is at least checked for both. AC-N1.5 compares the aliasing with stored values, AC-N1.1 the load with its limits. A change that brings a new source of aliasing (a waveform, a modulation at audio rate, a stage that saturates) adds its case to AC-N1.5. A value may only get worse on purpose, with the reason in `DECISIONS.md`.
 - The audio thread never allocates, locks, logs or touches files (the template's `docs/REALTIME_RULES.md`).
 
 ### 9.2 Platforms and formats
@@ -1672,6 +1673,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-N1.2 | Given the Full load benchmark with an allocation and lock detector on the audio thread, then no allocation, lock or system call for files occurs during rendering |
 | AC-N1.3 | Given a patch with unused envelopes, LFOs and silent oscillators, when it is rendered normally and with the test switch "compute everything", then the outputs are identical sample for sample |
 | AC-N1.4 | Given the editor open and idle, then its process uses at most 2 % of one core over 10 s (measured in CI as a regression number, limit 5 % there) |
+| AC-N1.5 | Given the oscillators, sync, cross-modulation, the filters of every style with one and three sawtooths and under modulation, complete voices and the ring modulator, each at OS = 2 and 4, then the loudest alias of each is at most 2 dB above its value in `tests/core/alias-baseline.txt`; aliases below −85 dB count as −85 dB |
 | AC-N2.1 | Given the built VST3 on each system and the AU on macOS, then `pluginval` at strictness 10 passes |
 | AC-N3.1 | Given the build configuration, then company, codes and bundle ID are those of §9.3 and the template's placeholder check passes |
 | AC-N4.1 | Given the source tree, then no file of `polysub_core` includes a JUCE header and the library builds and passes its tests without JUCE |

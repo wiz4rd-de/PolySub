@@ -122,6 +122,7 @@ template_enable_warnings(polysub_params)
 if(TEMPLATE_BUILD_TESTS)
     # Links the engine library and Catch2 only: the engine works without JUCE (AC-N4.1).
     add_executable(PolySubCoreTests
+        tests/core/AliasTests.cpp
         tests/core/ArpMidiTests.cpp
         tests/core/CalibrationTests.cpp
         tests/core/FilterTests.cpp
@@ -132,6 +133,8 @@ if(TEMPLATE_BUILD_TESTS)
         tests/core/StyleTests.cpp
         tests/core/VoiceTests.cpp)
     target_include_directories(PolySubCoreTests PRIVATE bench)
+    target_compile_definitions(PolySubCoreTests PRIVATE
+        POLYSUB_ALIAS_BASELINE="${CMAKE_CURRENT_SOURCE_DIR}/tests/core/alias-baseline.txt")
     target_link_libraries(PolySubCoreTests PRIVATE polysub_core Catch2::Catch2WithMain)
     target_compile_options(PolySubCoreTests PRIVATE $<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O1>)
     template_enable_warnings(PolySubCoreTests)
