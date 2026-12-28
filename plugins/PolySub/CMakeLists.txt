@@ -14,6 +14,7 @@ add_library(polysub_core STATIC
     core/Json.h
     core/Layer.cpp
     core/Layer.h
+    core/Limiter.h
     core/MathUtil.h
     core/Modulators.h
     core/Params.cpp
@@ -40,7 +41,7 @@ target_compile_options(polysub_core PRIVATE $<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_
 # =================================================================================================
 add_template_plugin(PolySub
     PRODUCT_NAME  "PolySub"
-    VERSION       1.0.0
+    VERSION       1.1.0
     PLUGIN_CODE   Psub
     TYPE          instrument
     SOURCES

@@ -6,7 +6,7 @@ the simplest behaviour that fits the spec where the spec leaves room.
 ## Engine
 
 1. **Order of the parameters inside a layer** (§4.2). The tables list rows such as `osc{n}.style` once per n. They are ordered instance by instance: everything of Oscillator 1, then 2, then 3; the same for envelopes, LFOs, ramps, tracking generators, slots and effect slots. `osc2/3.kbd` and `.low` stand at the end of their oscillator. Reason: hosts then show the controls of one stage together.
-2. **Latency** (R-E1): 16 samples at 2×, 19 at 4×. The decimators are half-band filters with 63 taps (and 27 taps for the first stage at 4×), attenuation 96 dB.
+2. **Latency** (R-E1): 16 samples at 2×, 19 at 4×, plus 1 ms for the limiter (48 samples at 48 kHz). The decimators are half-band filters with 63 taps (and 27 taps for the first stage at 4×), attenuation 96 dB.
 3. **Band-limiting** (R-E4): polynomial corrections (polyBLEP and polyBLAMP with four points) with two oversampled samples of delay inside the voice.
 4. **A key press in Single trigger while the envelope is releasing** (R-E11): it starts the envelope although the voice is not free, because the note would otherwise be silent.
 5. **"Held" includes keys whose key-up is deferred** by the pedal or Hold (R-E15, R-A1), for the Single condition, Damp, Legato and Latch.
@@ -43,7 +43,7 @@ the simplest behaviour that fits the spec where the spec leaves room.
 
 ## Interface
 
-30. **Names of the keys** (§5.2): the spec calls the keyboard "C1 to C6 (notes 36 to 96)" and also says that C4 is note 60. Both cannot hold. The notes 36 to 96 count, so the keys are labelled C2 to C7. The computer keyboard stays within the notes 12 to 96.
+30. **Names of the keys** (§5.2): the first version of the spec called the keyboard "C1 to C6 (notes 36 to 96)" and also said that C4 is note 60. Both cannot hold. The notes 36 to 96 count, so the keys are labelled C2 to C7. The computer keyboard stays within the notes 12 to 96.
 31. **Mode buttons of the arpeggiator** (§5.2) are too narrow for the full names. They read "Up", "Down", "Up/Dn ex", "Up/Dn in" and "Random"; the tooltip and the accessible name are complete.
 32. **"—" in the matrix lists** stands for None (§5.4).
 33. **Height of the drawn waveform** (§5.3): the sum of several waveforms is divided by their number, so that it always fits. The engine is not affected.
@@ -64,3 +64,22 @@ the simplest behaviour that fits the spec where the spec leaves room.
 ## Size of the window
 
 44. **Zoom of the desktop** (§5): JUCE follows macOS, Windows and the whole factors of GNOME. The rest on Linux is read from the resource `Xft.dpi`, or else from the XSETTINGS entry `Xft/DPI`, once per second while an editor is open. The setting for large text in GNOME is part of that number and enlarges the editor as well. A host that reports the scale 1 does not count as having decided, because many report it whatever the desktop is set to.
+
+## Filter section
+
+45. **Names and labels of the filter modes** (R-E9, §4.5): preset files and `docs/PARAMETERS.md` keep the short labels ("LP4"), so that existing presets load unchanged. The interface and the host show the spelled-out names. "Enter value…" and text typed in the host accept both.
+46. **Keys and mouse wheel on the mode list** (§5.3) step through the modes in the order of the list. While a character plays the closest mode, they start from the mode that is heard, because that is the one shown.
+47. **"Envelope from"** (§5.3): the switch Env 1, Env 2 of the filter has a caption now, because it stands beside the high-pass block and would otherwise be read as part of it.
+48. **Height of the filter display** (§5.3): 110 px instead of 138 px, which makes the room for the high-pass block.
+
+## Output level
+
+49. **Limiter instead of a clamp** (R-E19): the output used to be cut off at ±1.0, which is digital clipping. The limiter looks 1 ms ahead, so that the gain is down before the peak comes. Without that delay the first peak would have to be cut off after all.
+50. **Mark beside the meter** (§5.1): it used to show clipping, which no longer exists. It now shows that the limiter works.
+51. **Level of "PS resonator pad"** (Appendix A.10): `amp.level` has the gain 0.28 instead of 0.64, 7 dB less. It was the only factory preset that went well above 0 dBFS with eight notes.
+
+## Aliasing
+
+52. **Band limit in front of the four-pole filters** (R-E9): most of their aliasing came from the part of the oscillator signal between 20 kHz and half the internal rate, which the saturation mixes down into the hearing range. Removing it first brings more than doubling the internal rate again (typically 28 dB instead of 7 dB for notes 84 and 96), for about one percentage point of load at 32 voices. The two-pole filters of CS, PS and OB alias far less and stay without it.
+53. **Peak of a bright sawtooth** (R-E2): without the part above 20 kHz the corner of the waveform overshoots, so that a single note with an open filter peaks up to 1.4 dB higher than before. RMS and the peaks of the factory presets stay the same. AC-E2.1 therefore checks the RMS as well, and its peak moved from −18.9 to −18.2 dBFS.
+54. **Not covered by the band limit:** the aliasing of a self-oscillating filter comes from its own loop. Below 4 kHz it is at least 64 dB down; higher it can be stronger at 2×.

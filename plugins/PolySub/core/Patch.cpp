@@ -454,6 +454,7 @@ const std::vector<Patch>& factoryBank()
             .set("flt.style", styleValue(Style::M12))
             .set("flt.mode", ModeBP2)
             .set("fx1.type", FxJ6Chorus2)
+            .set("amp.level", 0.28)
             .x("env2.attack", 0.4)
             .x("env2.release", 0.55);
         return b;

@@ -79,7 +79,7 @@ for the host; the default is shown as the interface shows it.
 | 70 | `a.hpf.reso` | High-pass resonance | LIN(0.00, 1.00) | 0.00 % | 0.000000 | no | Filter |
 | 71 | `a.hpf.link` | High-pass moves with filter | SW | Off | 0.000000 | yes | Filter |
 | 72 | `a.flt.style` | Filter character | CHOICE(J8, J6, P5, OB, M12, CS, MM, P6, PS) | J8 | 0.000000 | yes | Filter |
-| 73 | `a.flt.mode` | Filter mode | CHOICE(LP1, LP2, LP3, LP4, HP1, HP2, HP3, BP2, BP4, Notch, Phase, HP2+LP1, HP3+LP1, Notch+LP1, Phase+LP1) | LP4 | 0.214286 | yes | Filter |
+| 73 | `a.flt.mode` | Filter mode | CHOICE(LP1, LP2, LP3, LP4, HP1, HP2, HP3, BP2, BP4, Notch, Phase, HP2+LP1, HP3+LP1, Notch+LP1, Phase+LP1) | Low-pass 24 dB/oct | 0.214286 | yes | Filter |
 | 74 | `a.flt.cutoff` | Cutoff | EXP(20.0, 20000) | 20.0 kHz | 1.000000 | no | Filter |
 | 75 | `a.flt.reso` | Resonance | LIN(0.00, 1.00) | 0.00 % | 0.000000 | no | Filter |
 | 76 | `a.flt.envAmt` | Envelope to cutoff | BIP(2.00; 10.0) | 0.00 oct | 0.500000 | no | Filter |
@@ -472,7 +472,7 @@ for the host; the default is shown as the interface shows it.
 | 463 | `b.hpf.reso` | High-pass resonance | LIN(0.00, 1.00) | 0.00 % | 0.000000 | no | Filter |
 | 464 | `b.hpf.link` | High-pass moves with filter | SW | Off | 0.000000 | yes | Filter |
 | 465 | `b.flt.style` | Filter character | CHOICE(J8, J6, P5, OB, M12, CS, MM, P6, PS) | J8 | 0.000000 | yes | Filter |
-| 466 | `b.flt.mode` | Filter mode | CHOICE(LP1, LP2, LP3, LP4, HP1, HP2, HP3, BP2, BP4, Notch, Phase, HP2+LP1, HP3+LP1, Notch+LP1, Phase+LP1) | LP4 | 0.214286 | yes | Filter |
+| 466 | `b.flt.mode` | Filter mode | CHOICE(LP1, LP2, LP3, LP4, HP1, HP2, HP3, BP2, BP4, Notch, Phase, HP2+LP1, HP3+LP1, Notch+LP1, Phase+LP1) | Low-pass 24 dB/oct | 0.214286 | yes | Filter |
 | 467 | `b.flt.cutoff` | Cutoff | EXP(20.0, 20000) | 20.0 kHz | 1.000000 | no | Filter |
 | 468 | `b.flt.reso` | Resonance | LIN(0.00, 1.00) | 0.00 % | 0.000000 | no | Filter |
 | 469 | `b.flt.envAmt` | Envelope to cutoff | BIP(2.00; 10.0) | 0.00 oct | 0.500000 | no | Filter |

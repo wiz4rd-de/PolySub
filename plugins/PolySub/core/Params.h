@@ -227,7 +227,8 @@ struct ParamInfo
     std::string name; ///< full name, e.g. "Osc 1 Pulse width" (without the layer)
     Law law = Law::Lin;
     double a = 0, b = 1, p = 1;
-    const std::vector<std::string>* labels = nullptr; ///< Choice only
+    const std::vector<std::string>* labels = nullptr; ///< Choice only; what preset files store
+    const std::vector<std::string>* names = nullptr;  ///< Choice only; what the interface and the host show
     double defaultPosition = 0;
     Unit unit = Unit::None;
     std::string panel;
@@ -257,6 +258,8 @@ int findParam(std::string_view id);
 const std::vector<std::string>& styleLabels();
 const std::vector<std::string>& curveLabels();
 const std::vector<std::string>& filterModeLabels();
+/** "Low-pass 24 dB/oct" for LP4 (R-E9). */
+const std::vector<std::string>& filterModeNames();
 const std::vector<std::string>& sourceLabels();
 const std::vector<std::string>& destinationLabels();
 const std::vector<std::string>& divisionLabels();

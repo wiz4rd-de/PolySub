@@ -19,14 +19,17 @@ double dutyOf(const std::vector<float>& x, size_t from = 0)
 }
 } // namespace
 
-TEST_CASE("AC-E2.1 one note of Init peaks at -18.9 dBFS on each side")
+TEST_CASE("AC-E2.1 level of one note of Init on each side")
 {
     Rig r;
     r.start();
     r.on(60);
     r.run(1.0);
-    CHECK(decibels(peak(r.left)) == Approx(-18.9).margin(0.5));
-    CHECK(decibels(peak(r.right)) == Approx(-18.9).margin(0.5));
+    for (const auto* side : { &r.left, &r.right })
+    {
+        CHECK(decibels(rms(*side, 9600)) == Approx(-23.8).margin(0.2));
+        CHECK(decibels(peak(*side)) == Approx(-18.2).margin(0.5));
+    }
 }
 
 TEST_CASE("AC-E3.1 every pitch term is within 0.2 cents")

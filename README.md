@@ -14,10 +14,23 @@ Formats: **VST3** and **Standalone** everywhere, **AU** on macOS, **LV2** on Lin
 | Document | Content |
 | --- | --- |
 | [SPEC.md](SPEC.md) | what PolySub does, the source of truth |
-| [REPORT.md](REPORT.md) | what was built, test results, benchmarks, known gaps |
+| [REPORT.md](REPORT.md) | the build of version 1.0.0: test results, benchmarks, known gaps |
 | [DECISIONS.md](DECISIONS.md) | decisions where the spec leaves room |
 | [docs/PARAMETERS.md](docs/PARAMETERS.md) | all 820 parameters (generated) |
 | [docs/LICENSES.md](docs/LICENSES.md) | licences of everything that is shipped |
+
+## New in 1.1.0
+
+- **Filter section:** one list chooses the filter mode, with full names such as "Low-pass 24 dB/oct". The modes of the
+  original synth stand on top. The high-pass has a block of its own, with 6 and 12 dB for every character. A chosen
+  mode stays when the character changes; CS and PS, which have fewer modes, play the closest one.
+- **No digital clipping:** a limiter at the output turns peaks down before they reach 0 dBFS. It adds 1 ms of latency,
+  which the plugin reports to the host. The mark beside the level meter lights while it works.
+- **Less aliasing** in the four-pole filters (every character except CS and PS; OB except where it plays its two-pole
+  filter), clearest with high notes. A single bright note can peak up to 1.4 dB higher than before and is just as loud.
+- **"PS resonator pad"** is 7 dB quieter, so that it stays below the limiter.
+
+Presets and projects from 1.0.0 load unchanged.
 
 ## Build and test
 
@@ -42,7 +55,7 @@ The results are in `build/<preset>/plugins/PolySub/PolySub_artefacts/Release/`:
 | `LV2/PolySub.lv2` | Linux `~/.lv2/` |
 | `Standalone/PolySub` | runs from where it is |
 
-Every CI run also offers the plugins of all three systems as a zip to download.
+Every "Full build" run on GitHub also offers the plugins of all three systems as a zip to download.
 
 **Benchmarks** (SPEC.md §9.1). The limits are meant for a Core i7-4770:
 
@@ -59,6 +72,38 @@ build/linux-release/plugins/PolySub/polysub_bench --check   # exit code 1 when a
 
 **Size of the window:** it follows the display scaling of the system. "Interface scale" in the settings enlarges or
 shrinks it from there. On Linux, `xrdb -query | grep Xft.dpi` shows what the desktop announces: 144 stands for 150 %.
+
+## Branches and releases
+
+| Branch | Purpose |
+| --- | --- |
+| `main` | releases only, one commit per release, linear history; releases are tagged here |
+| `develop/<description>` | cut fresh from `main` for each release, e.g. `develop/filter-section-improvement`; everything for that release lands here |
+| feature branches | short-lived, cut from the `develop/…` branch; their pull requests go there, never to `main` |
+
+Pushes and pull requests to `develop/…` start no builds on GitHub. Test there with a local build, or start one for
+all three systems by hand: *Actions → Full build → Run workflow*, and pick the branch.
+
+A release:
+
+1. On the `develop/…` branch, raise `VERSION` in [plugins/PolySub/CMakeLists.txt](plugins/PolySub/CMakeLists.txt) and
+   in [CMakeLists.txt](CMakeLists.txt) (a test compares the two), and bring this file and [SPEC.md](SPEC.md) up to date.
+2. Open a pull request from it to `main`. This runs all tests and builds the packages for Linux, macOS and Windows.
+3. When it is green, merge it with **Squash and merge**, and delete the `develop/…` branch.
+4. Tag the new commit on `main` and push the tag. The tag has to match `VERSION`. This publishes the packages of
+   step 2 as a GitHub release; nothing is built again.
+
+   ```bash
+   git fetch origin
+   git tag v1.1.0 origin/main
+   git push origin v1.1.0
+   ```
+
+The next `develop/…` branch starts from the new `main`. Don't go on with the old one: it has the single commits,
+`main` the squashed one, and the next release pull request would run into conflicts.
+
+The round for 1.1.0 uses a branch called just `develop`; the same rules apply to it. It has to be deleted before the
+first `develop/…` branch is created, since Git cannot have both.
 
 ## Source code
 
@@ -203,7 +248,7 @@ plugins/<Name>/           ein Verzeichnis pro Plugin: CMakeLists.txt, source/, t
 docker/Dockerfile         Ubuntu 24.04, ruft scripts/install-deps.sh auf
 scripts/                  install-deps.sh, docker-build.sh, new-plugin.sh, validate-au-macos.sh,
                           with-display.sh, check-theme-literals.sh
-.github/workflows/        ci.yml (jeder Push/PR), full.yml (PRs auf main, wöchentlich, manuell, Tags),
+.github/workflows/        full.yml (PRs auf main, wöchentlich, manuell), release.yml (Tags),
                           template-sync.yml (Updates aus dem Template, nur in abgeleiteten Repos)
 docs/                     Anleitungen und Regeln
 ```
@@ -218,7 +263,7 @@ Jedes Plugin wird mit **einem** Aufruf konfiguriert:
 ```cmake
 add_template_plugin(PolySub
     PRODUCT_NAME "PolySub"        # Name im Host
-    VERSION      1.0.0
+    VERSION      1.1.0
     PLUGIN_CODE  Psub             # 4 Zeichen, genau ein Großbuchstabe, eindeutig
     TYPE         instrument       # instrument | effect | midi_effect
     SOURCES      source/PluginProcessor.cpp source/PluginProcessor.h …)
@@ -240,19 +285,19 @@ entstehen aus den Hersteller-Daten und dem Namen. Das Bus-Layout steht im Proces
   Ausgangskanäle werden vorher mit Müll gefüllt, wie es echte Hosts tun.
 - **pluginval** (CTest-Label `pluginval`), Strictness 10, gegen VST3 und LV2 (Linux), unter Linux
   in `xvfb-run`. AU prüft `scripts/validate-au-macos.sh` mit `auval` und pluginval.
-- **ASan + UBSan**: Preset `linux-asan` (in CI bei jedem Push).
+- **ASan + UBSan**: Preset `linux-asan` (in CI bei jedem Lauf von `full.yml`).
 
 ## CI (GitHub Actions)
 
 | Workflow | Wann | Linux (Docker-Image) | macOS + Windows (nativ) |
 |---|---|---|---|
-| `ci.yml` | jeder Push / PR | Build, Unit-Tests, pluginval; ASan/UBSan-Tests | — |
-| `full.yml` | PRs auf `main` | — (deckt `ci.yml` ab) | Build, Tests, pluginval; macOS zusätzlich `auval` und Universal-Binary-Prüfung |
-| `full.yml` | wöchentlich, `workflow_dispatch`, Tags `v*` | Build, Tests, pluginval | wie oben |
+| `full.yml` | PRs auf `main`, wöchentlich, `workflow_dispatch` | Build, Unit-Tests, pluginval; ASan/UBSan-Tests | Build, Tests, pluginval; macOS zusätzlich `auval` und Universal-Binary-Prüfung |
+| `release.yml` | Tags `v*` | baut nichts, veröffentlicht die Zips aus `full.yml` | — |
 
 Das Docker-Image wird über den GitHub-Actions-Cache (buildx) gecacht, die Quellen der
 Abhängigkeiten über `actions/cache`. Plugin-Binaries werden als Artefakt (Zip pro Plattform)
-hochgeladen. Bei Tags `v*` legt `full.yml` ein GitHub-Release mit den drei Zips an.
+hochgeladen. Bei Tags `v*` legt `release.yml` ein GitHub-Release mit den drei Zips des Laufs an, der genau
+diesen Stand getestet hat. Der Ablauf steht oben unter [Branches and releases](#branches-and-releases).
 
 ## Updates aus dem Template
 
@@ -267,8 +312,8 @@ zwei Wegen:
 2. **Alles andere über die Template-Synchronisation.** `.github/workflows/template-sync.yml`
    ([actions-template-sync](https://github.com/AndreasAugustin/actions-template-sync)) prüft montags
    und auf Knopfdruck (*Actions → Template sync → Run workflow*), ob sich das Template geändert hat,
-   und öffnet dann einen PR mit den Änderungen (Doku, Skripte, Presets, CI, Core-Version).
-   Was in `.templatesyncignore` steht (Plugins, Produkt-Doku, Top-Level-`CMakeLists.txt`), bleibt
+   und öffnet dann einen PR auf den neuesten `develop/…`-Branch mit den Änderungen (Doku, Skripte, Presets, Core-Version).
+   Was in `.templatesyncignore` steht (Plugins, Produkt-Doku, Workflows, Top-Level-`CMakeLists.txt`), bleibt
    unberührt. Die Datei wird selbst nie synchronisiert und kann pro Repo angepasst werden.
    Im Template selbst läuft der Workflow nicht.
 

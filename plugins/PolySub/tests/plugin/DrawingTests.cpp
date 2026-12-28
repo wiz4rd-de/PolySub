@@ -464,7 +464,7 @@ TEST_CASE("AC-U11.3 the note-order drawing")
     CHECK_FALSE(view.caption().contains("steps"));
 }
 
-TEST_CASE("AC-U11.4 the delay time and the fallback of a filter mode")
+TEST_CASE("AC-U11.4 the delay time")
 {
     Folders folders;
     Instance instance;
@@ -478,17 +478,86 @@ TEST_CASE("AC-U11.4 the delay time and the fallback of a filter mode")
     instance.set("a.dly.feel", 2);
     s.settle();
     CHECK(s.hasText("375 ms at 120 BPM"));
+}
 
-    auto& mode = s.component("a.flt.mode");
-    s.click(mode);
-    CHECK(s.menuHas("LP4"));
-    s.key(juce::KeyPress::escapeKey);
-    instance.set("a.flt.style", static_cast<double>(Style::CS));
-    s.settle();
-    s.click(mode);
-    CHECK(s.menuHas("LP4 (plays as LP2)"));
-    s.key(juce::KeyPress::escapeKey);
-    CHECK(s.all<FilterView>().front()->note() == "CS plays this as LP2");
+TEST_CASE("AC-U11.7 the list of filter modes")
+{
+    Folders folders;
+    Instance instance;
+    Screen s(instance);
+    s->showView(View::Sound);
+    auto& mode = s.control<FilterModeSelector>("a.flt.mode");
+    auto& view = *s.all<FilterView>().front();
+    const juce::String low12 = "Low-pass 12 dB/oct", low24 = "Low-pass 24 dB/oct", high18 = "High-pass 18 dB/oct";
+    /** The entries of the open list, "-" for the divider; the ticked one is checked. */
+    const auto list = [&](Style style, const juce::String& ticked)
+    {
+        instance.set("a.flt.style", static_cast<double>(style));
+        s.settle();
+        CHECK(mode.valueText() == ticked);
+        s.click(mode);
+        juce::StringArray entries;
+        for (const auto& item : s.dialog<MenuList>().items())
+        {
+            entries.add(item.isDivider ? "-" : item.text);
+            CHECK(item.isTicked == (item.text == ticked));
+        }
+        s.key(juce::KeyPress::escapeKey);
+        return entries;
+    };
+
+    auto entries = list(Style::J8, low24);
+    CHECK(entries.size() == 16);
+    entries.removeRange(4, 12);
+    CHECK(entries == juce::StringArray { low12, low24, "-", "Low-pass 6 dB/oct" });
+    CHECK(list(Style::J6, low24).indexOf("-") == 1);
+    CHECK(list(Style::M12, low24).size() == 15);
+    CHECK_FALSE(list(Style::M12, low24).contains("-"));
+    CHECK(view.note().isEmpty());
+
+    // A mode that the style lacks is kept, and the closest one plays and shows.
+    instance.set("a.flt.mode", ModeHP3);
+    CHECK(list(Style::CS, "High-pass 12 dB/oct") == juce::StringArray { low12, "-", "High-pass 12 dB/oct", "Band-pass 6 dB/oct per side", "Notch" });
+    CHECK(view.note() == "Closest to " + high18);
+    s.moveTo(s.centre(mode));
+    CHECK(s.left() == "Filter mode High-pass 12 dB/oct, closest to " + high18);
+    CHECK(list(Style::PS, low12) == juce::StringArray { low12 });
+    s.focus(mode);
+    s.key(juce::KeyPress::downKey); // nothing else to step to
+    CHECK(instance.value("a.flt.mode") == static_cast<double>(ModeHP3));
+    list(Style::P6, high18);
+    CHECK(view.note().isEmpty());
+
+    // The keys start from the mode that plays.
+    list(Style::CS, "High-pass 12 dB/oct");
+    s.key(juce::KeyPress::downKey);
+    CHECK(instance.value("a.flt.mode") == static_cast<double>(ModeBP2));
+    CHECK(view.note().isEmpty());
+}
+
+TEST_CASE("AC-U3.4 the high-pass is a block of its own with every character")
+{
+    Folders folders;
+    Instance instance;
+    Screen s(instance);
+    s->showView(View::Sound);
+    CHECK(s.hasText("High-pass"));
+    auto* block = s.component("a.hpf.mode").getParentComponent();
+    for (const auto* id : { "a.hpf.cutoff", "a.hpf.reso", "a.hpf.link" })
+        CHECK(s.component(id).getParentComponent() == block);
+    CHECK(s.component("a.flt.envSrc").getParentComponent() != block);
+    auto& slope = s.control<MultiSwitch>("a.hpf.mode");
+    for (int style = 0; style < numStyles; ++style)
+    {
+        instance.set("a.flt.style", style);
+        s.settle();
+        CHECK_FALSE(slope.isDimmed());
+        for (const int side : { 1, 0 })
+        {
+            s.click(s.centre(slope) + juce::Point<float>(side == 1 ? 30.0f : -30.0f, 0));
+            CHECK(instance.value("a.hpf.mode") == side);
+        }
+    }
 }
 
 TEST_CASE("AC-U11.5 the modulation strip")

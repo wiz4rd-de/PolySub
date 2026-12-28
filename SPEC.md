@@ -2,7 +2,7 @@
 
 **"The One!"** One software synthesizer that holds the features of nine classic polyphonic analog synthesizers, with freely combinable oscillator, filter and envelope styles.
 
-Status: reviewed and complete. No plugin code exists yet. Building starts when the owner approves this document. No point is left open for the implementer: every item is either a decision of the owner or marked D.
+Status: reviewed, complete and built. PolySub 1.1.0 follows this document. It is kept in step with the plugin: a change is written here first and then built. `DECISIONS.md` lists what was decided while building where this document left room. Changed since 1.0.0: the filter section (decision 16), the limiter at the output (decision 17) and the aliasing of the four-pole filters (decision 18). Every item is either a decision of the owner or marked D.
 
 **How to read the source tags.** Every number in this spec carries one of these tags, so that nobody takes a design choice for a fact from a manual:
 
@@ -28,9 +28,12 @@ Status: reviewed and complete. No plugin code exists yet. Building starts when t
 11. One row of nine buttons, "Set all to", sets every stage of the selected layer to one synth and loads that synth's effects, or none if it has none (approved with the mockup).
 12. The nine pure combinations are the reference presets and the listening tests (D): each recipe of Appendix A uses the components of one synth only.
 13. Delay: feedback sets how many repeats are heard, decay sets how quickly the repeats get darker (confirmed by the owner). Dotted note values in the synced mode are an addition (D). There is no reverb (the owner's decision).
-14. The interface follows the clickable mockup that the owner approved on 25 December 2026 (https://claude.ai/artifact/RTR7SrvjqabyWCgJBwAEM8). §5 describes it in words and lists where this spec goes beyond it.
+14. The interface follows the clickable mockup that the owner approved on 25 December 2026 (https://claude.ai/artifact/RTR7SrvjqabyWCgJBwAEM8). §5 describes it in words. The mockup was brought up to date with the plugin on 26 December 2026 and shows the reworked filter section.
 15. Dragging in the drawings is part of the first version (R-U10): the points of the envelope drawings, the cutoff, resonance and high-pass points of the filter display, and the points of the tracking generators. The owner asked for it "not necessarily in the first shot" and then approved the mockup that has it; it adds no parameter and no engine work.
-16. CLAP is not built in version 1; the formats are VST3, AU, LV2 (Linux) and Standalone (D: the owner asked for VST3, AU and Standalone; the template adds LV2 by itself and has CLAP switched off).
+16. The filter section (the owner's decisions of 26 December 2026): one drop-down list is the only control for the mode of the main filter. Its entries have spelled-out names such as "Low-pass 24 dB/oct". The modes of the original synth stand on top, the additional ones below a divider. A change of the character keeps the chosen mode. CS and PS list only what they can play and otherwise play the closest mode. The high-pass is a block of its own with 6 and 12 dB for every character.
+17. The output never clips digitally (the owner's decision of 27 December 2026); distortion that comes from the settings of a sound is wanted. A limiter at the output, which adds 1 ms of latency, takes care of it (R-E19, D).
+18. The four-pole filters alias less (the owner's decision of 27 December 2026, after comparing audio examples): a low-pass at 20 kHz stands in front of them (R-E9, D). The aliasing of cross-modulation stays as it is.
+19. CLAP is not built in version 1; the formats are VST3, AU, LV2 (Linux) and Standalone (D: the owner asked for VST3, AU and Standalone; the template adds LV2 by itself and has CLAP switched off).
 
 ## 1. Overview
 
@@ -50,7 +53,7 @@ The core loop: pick a preset or a starting recipe, play it, turn a few macro kno
 - **Style** — the named set of laws and constants that gives a stage the character of one reference synth. Every stage offers the same nine styles. The interface calls it a character.
 - **Pure combination** — a layer whose stages all use the same style.
 - **All styles** — the action that sets every stage of one layer to the same style and the effect chain to that synth's effects (F-5). In the interface: the row "Set all to".
-- **Filter mode** — the response of the main filter (for example LP4 or BP2), chosen separately from the Filter style.
+- **Filter mode** — the response of the main filter (for example low-pass with 24 dB per octave), chosen separately from the Filter style. This document and the preset files use short labels such as LP4, whose digit counts the poles (6 dB per octave each); the interface and the host show the names of R-E9.
 - **Recipe** — the settings that give the typical sound of one reference synth. Each of the nine recipes ships as a factory preset and can be loaded into one layer.
 - **Control** — one knob, slider, selector, switch, button or draggable point in the interface. Each control belongs to exactly one parameter.
 - **Handle** — a point in a drawing that is dragged to set one or two parameters (R-U10).
@@ -346,7 +349,7 @@ Stored in the patch, not automatable:
 
 ### 4.5 Presets
 
-- A preset file has the extension `.polysub` and holds one patch as UTF-8 JSON: `{"format": "polysub-patch", "version": 1, "meta": {name, category, author, comment}, "params": {"<id>": <value>, …}, "chord": {"a": […], "b": […]}}`. Parameter values are stored as the values of §4.1: numbers in the unit of §4.2 with nine significant digits (a position where §4.1 says so), choices as their label text, switches as `true`/`false`. A preset written and read again gives every position within 10⁻⁶.
+- A preset file has the extension `.polysub` and holds one patch as UTF-8 JSON: `{"format": "polysub-patch", "version": 1, "meta": {name, category, author, comment}, "params": {"<id>": <value>, …}, "chord": {"a": […], "b": […]}}`. Parameter values are stored as the values of §4.1: numbers in the unit of §4.2 with nine significant digits (a position where §4.1 says so), choices as their label text (for `flt.mode` the short label, such as "LP4"), switches as `true`/`false`. A preset written and read again gives every position within 10⁻⁶.
 - Loading: an unknown parameter ID is ignored; a missing ID takes its default; a number outside its range is clamped; an unknown choice label takes the default. A file that is not valid JSON, has another `format`, or a `version` above 1 is rejected with the message of §5.9 and the current patch stays.
 - **Factory bank**: 16 read-only presets compiled into the plugin: `Init`, the nine pure recipes of Appendix A, and the six hybrids of Appendix A.10.
 - **User presets** are files in the user preset folder: `~/Library/Audio/Presets/Marco Funk/PolySub/` (macOS), `%APPDATA%\Marco Funk\PolySub\Presets\` (Windows), `~/.config/Marco Funk/PolySub/Presets/` (Linux). Sub-folders are not scanned. At most 2,000 files are listed; further files are ignored and the browser shows "Showing the first 2,000 presets".
@@ -376,7 +379,7 @@ The host state is the template's versioned parameter tree (`tmpl::saveVersionedS
 
 The editor has a fixed logical size of 1280 × 800 px, drawn at the interface scale of §4.6 times the zoom of the desktop (macOS and Windows: the display scaling; Linux: the scale of GNOME, or `Xft.dpi` ÷ 96, which KDE Plasma and others set). A scale other than 1 that the host reports replaces the zoom of the desktop. A change shows while the editor is open. The editor is not freely resizable. All text is English.
 
-**Basis.** The owner approved the clickable mockup of 25 December 2026 (https://claude.ai/artifact/RTR7SrvjqabyWCgJBwAEM8). It is the reference for the layout, the proportions, the grouping of controls, the wording and the look of the drawings. This section states in words everything the build needs. Where the mockup and this spec differ, this spec holds. The known differences are: the mockup shows 8 of the 12 categories, sample sounds with other names, simplified laws and a pretended MIDI learn; and it leaves out the Save button, the CPU, MIDI and level meters, the patch information, the chord display with Learn chord, the `ramp{n}.gated` switches, the menu entries "Enter value…" and "Copy to other layer", and the Save, Settings, Tuning and About dialogs.
+**Basis.** The owner approved the clickable mockup of 25 December 2026 (https://claude.ai/artifact/RTR7SrvjqabyWCgJBwAEM8). It is the reference for the layout, the proportions, the grouping of controls, the wording and the look of the drawings. The mockup was updated on 26 December 2026 to the state of the plugin. This section states in words everything the build needs. Where the mockup and this spec differ, this spec holds. The known differences are: the mockup makes no sound, so its meters stand still; its laws and value texts are simplified; MIDI learn, saving, import and export are only pretended; its Settings and About dialogs are shortened; it opens with an unsaved sample sound ("Three makers" in a mix of characters); and its lists have the look of the browser's own lists.
 
 **Wording.** The interface says "character" where this spec says "style": the selectors read "Osc 1 character", "Filter character", "Env 2 character", "LFO 3 character". Rules, parameter IDs and preset files keep the word style.
 
@@ -403,7 +406,7 @@ The editor has a fixed logical size of 1280 × 800 px, drawn at the interface sc
 4. Undo and Redo buttons (R-U7), drawn at 40 % opacity while there is nothing to undo or redo.
 5. Layer selector with the caption "Layer": two buttons A and B. The selected layer is the one the Sound and Matrix views show. A layer that the key mode does not play (B in Single) is still selectable and editable; its button reads "B off".
 6. Key mode selector (`p.keyMode`, three-way switch), then the knobs Split (`p.split`, shown as a note name, C4 = 60; present only in Split), A/B (`p.balance`; present only in Layer and Split) and Volume (`p.volume`). These two knobs are the only controls of the interface that come and go with a setting.
-7. Meter group: number of sounding voices as "Voices n/32", the CPU load of the audio callback in percent (averaged over 1 s), a MIDI activity dot that lights for 100 ms on any incoming MIDI message, and a stereo peak meter with a clip mark that holds for 2 s.
+7. Meter group: number of sounding voices as "Voices n/32", the CPU load of the audio callback in percent (averaged over 1 s), a MIDI activity dot that lights for 100 ms on any incoming MIDI message, and a stereo peak meter with a mark that lights while the limiter works (R-E19) and holds for 2 s.
 8. Menu button with the entries: Settings…, MIDI controllers…, Tuning…, Init patch, Copy layer A to B, Copy layer B to A, Swap layers, Import preset…, Export preset…, About.
 
 **Status line**, bottom, 28 px high.
@@ -422,6 +425,8 @@ The editor has a fixed logical size of 1280 × 800 px, drawn at the interface sc
 | MIDI learn (F-8) | "Move a controller…" |
 | Any other context | empty |
 
+A status message, such as "All 20 slots are in use.", takes the place of the hint for 4 s.
+
 ### 5.2 Play view
 
 Three columns above an on-screen keyboard.
@@ -436,9 +441,9 @@ Three columns above an on-screen keyboard.
   - The summary of the selected layer: eight rows "Osc 1", "Osc 2", "Osc 3", "Filter", "Env 1", "Env 2", "LFO 1", "Effect", each with the label of its style; an oscillator whose level is 0 reads "off"; the Effect row shows the name of `fx1.type`. Clicking the summary opens the Sound view (accessible name "Open the Sound view").
   - The eight macro knobs in two rows of four, labelled Brightness, Bite, Rise, Tail, Filter push, Beating, Drift, Effect (R-E21).
   - The row "Start from one synth": nine buttons labelled J8, J6, P5, OB, M12, CS, MM, P6, PS, each with the tooltip and accessible name "Start from <reference name>" (F-4).
-- **Arpeggiator** (right): the switches Arpeggiator (`p.arp.on`) and Latch; the five modes as five buttons in a row (`p.arp.mode`); the note-order drawing; "Octaves" as a four-way switch 1 to 4 (`p.arp.range`); "Rate" as a two-way switch Free, Synced (`p.arp.sync`) with the note-value list (`p.arp.div`, dimmed in Free); "Plays layer" as a three-way switch A, B, Both (`p.arp.target`); the knobs Speed (`p.arp.rate`, dimmed in Synced), Gate (`p.arp.gate`) and Tempo (`p.tempo`, shown dimmed with the host tempo while a host tempo is available). With the arpeggiator off the whole column is drawn at 75 % opacity and stays operable.
+- **Arpeggiator** (right): the switches Arpeggiator (`p.arp.on`) and Latch; the five modes as five buttons in a row (`p.arp.mode`), with the short texts "Up", "Down", "Up/Dn ex", "Up/Dn in" and "Random" and the full names as tooltip and accessible name; the note-order drawing; "Octaves" as a four-way switch 1 to 4 (`p.arp.range`); "Rate" as a two-way switch Free, Synced (`p.arp.sync`) with the note-value list (`p.arp.div`, dimmed in Free); "Plays layer" as a three-way switch A, B, Both (`p.arp.target`); the knobs Speed (`p.arp.rate`, dimmed in Synced), Gate (`p.arp.gate`) and Tempo (`p.tempo`, shown dimmed with the host tempo while a host tempo is available). With the arpeggiator off the whole column is drawn at 75 % opacity and stays operable.
   - **Note-order drawing.** It shows the pattern of R-A1 as one bar per step, time from left to right, pitch from bottom to top, each bar as wide as the gate length. It uses the notes in the arpeggiator's list or, while the list has fewer than two notes, the example C4, E4, G4. It shows two cycles of the pattern, at least 8 and at most 48 steps; the first cycle in the accent highlight colour, the repetition darker. Below it the caption reads "Your keys, n steps, then repeats" or "Example C E G, n steps, then repeats", n being the length of one cycle. In Random mode the bars show the ascending pattern in a fixed shuffled order (step i shows note number (7·i + 3 + (i mod 3)) mod n) and the caption ends ", random order" in place of ", n steps, then repeats". While the arpeggiator plays in a mode other than Random, the bar of the sounding step is drawn in the text colour.
-- **Keyboard** (bottom, 120 px): 61 keys C1 to C6 (notes 36 to 96), a pitch-bend strip that springs back, a mod-wheel strip that stays, and a Hold button (equal to the sustain pedal). Clicking a key plays it with a velocity from 20 at the top edge of the key to 127 at its bottom edge. Keys played by MIDI or the arpeggiator are shown pressed. The computer keyboard plays notes while the keyboard has focus: the row A W S E D F T G Y H U J K is C to C, Z and X shift the octave down and up within C0 to C7, velocity 100. Notes, bend and mod wheel from the on-screen keyboard reach the layers whatever their MIDI channel setting is; their release velocity is 64.
+- **Keyboard** (bottom, 120 px): 61 keys C2 to C7 (notes 36 to 96, C4 = 60), a pitch-bend strip that springs back, a mod-wheel strip that stays, and a Hold button (equal to the sustain pedal). Clicking a key plays it with a velocity from 20 at the top edge of the key to 127 at its bottom edge. Keys played by MIDI or the arpeggiator are shown pressed. The computer keyboard plays notes while the keyboard has focus: the row A W S E D F T G Y H U J K is C to C, Z and X shift the octave down and up within C0 to C7, velocity 100. Notes, bend and mod wheel from the on-screen keyboard reach the layers whatever their MIDI channel setting is; their release velocity is 64.
 
 ### 5.3 Sound view
 
@@ -452,8 +457,10 @@ Shows the selected layer. From top to bottom: the Set all row, the top area, the
   - Each oscillator column, top to bottom: the title with the character selector (§5.5); a drawing of two cycles of the summed waveform at the current pulse width (in the secondary text colour when the oscillator's level is 0); four waveform buttons with icons for sawtooth, pulse, triangle and sine; "Range" (`osc{n}.feet`); the knobs Semi, Fine, Width (`pw`), PWM (`pwmDepth`) and Level; "PWM from" (`pwmSrc`). Width, PWM and PWM from are dimmed while the pulse is off, PWM also while PWM from is Off.
   - The fourth column: the button **Routing** (tooltip "Which modulation each oscillator follows"); the switch Sync 2 to 1; the knobs Sub and Noise with the selectors for the sub octave and the noise colour; the knobs "LFO pitch" (`osc.lfoDepth`) and "Env pitch" (`osc.envDepth`); below LFO pitch the curve button "Curve: <name>" (§5.12).
   - While Routing is lit, the waveform drawing of each oscillator column is replaced by that oscillator's routing switches: LFO (`lfoSw`), Env (`envSw`), Bend (`bendSw`), and for Oscillators 2 and 3 also Keys (`kbd`) and Low (`low`). Pressing Routing again brings the drawings back. Routing is a display state of the instance, not a parameter.
-- **Filter.** The title with the character selector; the mode selector (`flt.mode`), in which a mode the current style does not offer reads "<mode> (plays as <fallback>)" with the fallback of R-E9; the response display; the knobs Cutoff, Resonance, Envelope (`flt.envAmt`), LFO 1 (`flt.lfoDepth`), Keys (`flt.keyTrack`), Velocity (`flt.velAmt`), High-pass (`hpf.cutoff`) and HP reso (`hpf.reso`, dimmed at 6 dB); the two-way switches for the high-pass slope (6 dB, 12 dB) and the filter envelope (Env 1, Env 2); the switch "Moves with filter" (`hpf.link`); the curve button "LFO curve: <name>".
-  - **Response display.** The magnitude response from 20 Hz to 20 kHz (logarithmic, with grid lines labelled 100, 1k and 10k) and from −48 to +24 dB (with a line at 0 dB) of the high-pass and the filter in series, computed from the small-signal formulas of R-E8 and R-E9 for the current positions without modulation, redrawn at most 30 times per second. It carries the two handles of R-U10. While the style plays a fallback mode, the display shows the text "<label> plays this as <fallback>".
+- **Filter.** The title with the character selector; the mode selector (`flt.mode`, 240 px wide); the response display; one row with the knobs Cutoff, Resonance, Envelope (`flt.envAmt`), LFO 1 (`flt.lfoDepth`), Keys (`flt.keyTrack`) and Velocity (`flt.velAmt`); below it at the left the high-pass block, at the right the caption "Envelope from" with the two-way switch Env 1, Env 2 (`flt.envSrc`) and the curve button "LFO curve: <name>".
+  - **Mode selector.** A drop-down list and the only control for the mode. It shows the names of R-E9. The list depends on the style ("Modes per style" in R-E9): first the original modes, then a divider, then the additional modes, each group in the order of the table of modes. There is no divider when one of the groups is empty (M12, PS). Modes that the style cannot play are not listed. While the style plays a fallback, the selector shows the mode that is heard, and the status line reads "Filter mode <mode heard>, closest to <chosen mode>". The arrow keys and the mouse wheel step through the list in the order shown.
+  - **High-pass block.** An outlined block with the heading "High-pass": the knobs Cutoff (`hpf.cutoff`) and Resonance (`hpf.reso`, dimmed at 6 dB), the two-way switch for the slope with 6 dB and 12 dB (`hpf.mode`), and the switch "Moves with filter" (`hpf.link`). It works in the same way with every style.
+  - **Response display.** The magnitude response from 20 Hz to 20 kHz (logarithmic, with grid lines labelled 100, 1k and 10k) and from −48 to +24 dB (with a line at 0 dB) of the high-pass and the filter in series, computed from the small-signal formulas of R-E8 and R-E9 for the current positions without modulation, redrawn at most 30 times per second. It carries the two handles of R-U10. While the style plays a fallback mode, the display shows the text "Closest to <chosen mode>".
 - **Amp.** The two-way switch "Amplifier follows" (Env 2, Gate); the knobs Level, Velocity, Pan, Spread, LFO 1 (`amp.lfoDepth`) and Sine; the curve button "LFO curve: <name>".
 
 **Tab area** with seven tabs named Envelopes, LFOs, Effects, Cross-mod, Perform, Voice, Modifiers. The selected tab, the pages of Envelopes and LFOs and the Routing state are kept while the plugin instance lives, also when the editor is closed and opened again; they are not part of the saved state. A new instance starts with Envelopes, page "1 + 2" on both, and Routing off.
@@ -474,7 +481,7 @@ Shows the selected layer. From top to bottom: the Set all row, the top area, the
 - **Voice.** Three groups. "Voices": the three-way switch Poly, Solo, Unison; the selectors Assignment (dimmed outside Poly) and Note priority (dimmed in Poly); the knobs Voices, Variation, "Unison voices" and "Unison detune" (both dimmed outside Unison); the switches Legato (dimmed in Poly), "Damp old notes" and "Chord memory"; the chord display with the button Learn chord (F-10). "Glide": the three-way switch Off, On, Legato; the knob Time, the curve selector and the switch "Semitone steps" (all three dimmed while glide is Off). "Layer A" or "Layer B": the knobs Level, Pan, Transpose, Detune and the selector "MIDI channel" (`layer.*`).
 - **Modifiers.** "Ramps": four columns, each with the knob "Ramp n" (`time`), its trigger selector and its switch "Held only" (`gated`, dimmed while the trigger is Single or Multi), and the note "Each rises from 0 to full once per note." Three boxes "Track 1" to "Track 3", each with its input selector and a drawing of the five points joined by straight lines; the five points are the controls of `trk{n}.p1` … `p5` (R-U10). "Lag": the knob Time, the selectors for input and mode, the switch "Tied notes only".
 
-**Modulation strip**, under the tab area: the caption "Modulate with" and a row of source chips. Always shown, in this order: Env 1, Env 2, LFO 1, LFO 2, Velocity, Pressure, Mod wheel, Key. After them, in the order of R-M1: every other source that at least one slot of this layer uses, and the source of the running assign mode; the row holds at most 12 chips. Then the button "n more", which opens a popup with the remaining sources as chips, n being their number. Each chip shows a dot in the source's colour (§11), the source name and the number of slots that use it in this layer (nothing at 0). Clicking a chip starts assign mode for that source (F-6) and closes the popup. A chip's context menu lists its slots as "→ destination, amount" with Remove for each.
+**Modulation strip**, under the tab area: the caption "Modulate with" and a row of source chips. Always shown, in this order: Env 1, Env 2, LFO 1, LFO 2, Velocity, Pressure, Mod wheel, Key. After them, in the order of R-M1: every other source that at least one slot of this layer uses, and the source of the running assign mode; the row holds at most 12 chips. Then the button "n more", which opens a popup with the remaining sources as chips, n being their number. Each chip shows a dot in the source's colour (§11), the source name and the number of slots that use it in this layer (nothing at 0). Clicking a chip starts assign mode for that source (F-6) and closes the popup. A chip's context menu has one entry per slot, "Remove → destination, amount", which clears the slot.
 
 A control that is a matrix destination in at least one slot shows one coloured dot per source (at most four dots, then "+n"). In assign mode it shows a ring whose arc is the amount of the active source, and every control that is not a matrix destination is dimmed.
 
@@ -603,10 +610,10 @@ Symbols used throughout: `fs` host sample rate; `OS` oversampling factor (2 or 4
 - **Control step:** 16 host samples for `fs` ≤ 50 kHz, 32 for `fs` ≤ 100 kHz, 64 above. Glide, lag, ramps, LFOs, envelopes, tracking generators, the matrix, drift, macros and parameter smoothing are computed once per control step. The grid of control steps is counted from `prepare`, not from the start of a host block. Their results for pitch, pulse width, cutoff, resonance, levels and pan are linearly interpolated for every oversampled sample. Sync and cross-modulation are computed per oversampled sample.
 - **Smoothing:** each smoothed parameter (§4.1) passes a one-pole low-pass with τ = 5 ms on its value, computed per control step. All other parameters take their new value at the next control step.
 - **Events:** MIDI events and parameter changes take effect at the first control step at or after their sample position, so a render does not depend on the host block size. Events reach the engine library with their sample position. Parameter changes that come through the host interface have no position inside a block and count as sent at the start of the block.
-- **Latency** is the decimator's group delay in host samples, padded to a whole number and reported to the host. Changing the oversampling setting stops all voices and reports the new latency.
+- **Latency** is the decimator's group delay in host samples, padded to a whole number, plus the delay of the limiter (R-E19). It is reported to the host. Changing the oversampling setting stops all voices and reports the new latency.
 - **Determinism:** the same build renders the same MIDI, parameter and settings input to the same samples on every run.
 
-**R-E2 Levels.** Every oscillator waveform spans ±1.0. The voice output factor is 0.25 (R-E10). With the Init patch, one note at velocity 127 peaks at −18.9 dBFS ± 0.5 dB on each side (0.64 × 0.25 × 0.707 = 0.113; the last factor is the centre position of the pan law). The output is clipped to ±1.0 (R-E19); the patch volume is the remedy for clipping.
+**R-E2 Levels.** Every oscillator waveform spans ±1.0. The voice output factor is 0.25 (R-E10). With the Init patch, one note at velocity 127 has a nominal peak of −18.9 dBFS on each side (0.64 × 0.25 × 0.707 = 0.113; the last factor is the centre position of the pan law) and an RMS of −23.8 dBFS ± 0.2 dB. The band limit of R-E9 makes the corner of a bright sawtooth overshoot: note 60 peaks at −18.2 dBFS ± 0.5 dB, other notes up to 2 dB above the nominal peak. The loudness does not change. Peaks above −0.3 dBFS are turned down by the limiter (R-E19); a lower patch volume keeps the limiter out of the sound.
 
 **R-E3 Pitch.** For oscillator n of a voice, in semitones:
 
@@ -708,10 +715,12 @@ Resonance position: `r = clamp(flt.reso + matrix Resonance + 0.5·m2, 0, 1)`, m2
   - OTA form: `yi' = ω·Vs·tanh((y(i−1) − yi)/Vs)`. Ladder form: `yi' = ω·Vs·(tanh(y(i−1)/Vs) − tanh(yi/Vs))`.
   - `y0 = g_in·x − k·Vf·tanh(y4/Vf)`, `g_in = 1 + c·k`.
   - Output `y = Σ a_i·y_i` with the mode's coefficients below.
+  - Band limit (D): for this core x first passes an elliptic low-pass of the sixth order at `fo`: flat within 0.1 dB up to 20 kHz, 60 dB down from 28 kHz at `fo` = 96 kHz. The saturation turns everything it is fed into new overtones, and what lies above the hearing range would fold back into it. The low-pass stands in front of the feedback loop, so cutoff, resonance and self-oscillation are not affected.
   - Small-signal response, with `X = 1/(1 + s)`, s = jf/fc: `H = g_in · Σ a_i·X^i / (1 + k·X^4)`. It self-oscillates at fc when k ≥ 4.
 - **Core B, two-pole state-variable:** `hp = x − bp/Q − (bp − Vs·tanh(bp/Vs)) − lp`, `bp' = ω·hp`, `lp' = ω·bp`. The bracket is 0 for small signals and adds damping above Vs, so the resonance peak is limited for loud inputs. (A saturated damping term in its place would take the damping away when it is needed: the filter would grow without limit.) Outputs: LP2 = lp, HP2 = hp, BP2 = bp/Q, Notch = lp + hp. It does not self-oscillate.
 - **Core C, Sallen-Key low-pass:** `y1' = ω·(x + K·Vs·tanh((y1 − y2)/Vs) − y1)`, `y2' = ω·(y1 − y2)`, output y2. Small-signal: `H = 1/(s² + (2 − K)·s + 1)`.
 - White noise with an RMS of 10⁻⁵ from the voice's own generator (R-E20) is added to x in every core, so that a self-oscillating filter starts without an input signal.
+- **Aliasing of Core A** (LP4, 48 kHz): for one sawtooth at notes 60, 84 and 96 with the cutoff at 2 and 20 kHz and r = 0.3, every alias component below 20 kHz is at least 60 dB below the fundamental at OS = 2 and at least 85 dB at OS = 4. For three sawtooths at full level with fc = 12 kHz and r = 0.65 the limits are 45 and 75 dB.
 - All cores are solved as zero-delay-feedback systems at `fo` (§14 gives the latitude for the solver). The stated small-signal responses hold for inputs of 0.01 peak within ±0.5 dB from 20 Hz to `fo`/24 and within ±1.5 dB up to `fo`/12 (4 and 8 kHz at `fo` = 96 kHz); above that the frequency warping of the discrete filter is accepted. Where the formula gives less than −50 dB, the result only has to be below −45 dB.
 
 *Modes of Core A* (derived from the pole-mixing network of the Matrix-12, SM Xpander p.26–27: the output is a weighted sum of the input node and the four section outputs, which gives fifteen responses from one four-pole filter; the weights are D, computed from the transfer functions):
@@ -762,9 +771,22 @@ The a_i are multiplied by Scale. The scales set the peak of the band-pass respon
 
 *Limits.* After the voice variation (R-E20) k is clamped to 3.95 for J8 and K to 1.95 for PS, so that "never" in the table above holds for every voice.
 
-*Modes per style.* J8, J6, P5, M12, MM and P6 offer all fifteen modes through Core A. OB offers all fifteen: LP2, HP2, BP2 and Notch through Core B, the other eleven through Core A. CS offers LP2, HP2, BP2 and Notch. PS offers LP2 only. The references themselves use: J8 LP4 and LP2; J6, P5, MM, P6 LP4; OB LP2 and LP4; M12 all; CS LP2; PS LP2.
+*Names of the modes* in the interface, in the host and in "Enter value…" (which also accepts the short labels):
 
-When `flt.mode` holds a mode that the style does not offer, the parameter keeps its value and the engine uses the fallback: for CS, LP1/LP3/LP4/Phase+LP1 → LP2, HP1/HP3 → HP2, BP4/HP2+LP1/HP3+LP1 → BP2, Phase/Notch+LP1 → Notch; for PS, every mode → LP2. The mode selector lists the modes the style offers first and the others below a divider with the note "plays as <fallback>".
+| Label | Name |
+| --- | --- |
+| LP1, LP2, LP3, LP4 | Low-pass 6 dB/oct, Low-pass 12 dB/oct, Low-pass 18 dB/oct, Low-pass 24 dB/oct |
+| HP1, HP2, HP3 | High-pass 6 dB/oct, High-pass 12 dB/oct, High-pass 18 dB/oct |
+| BP2, BP4 | Band-pass 6 dB/oct per side, Band-pass 12 dB/oct per side |
+| Notch | Notch |
+| Phase | Phaser (all-pass) |
+| HP2+LP1, HP3+LP1 | High-pass 12 + low-pass 6 dB/oct, High-pass 18 + low-pass 6 dB/oct |
+| Notch+LP1 | Notch + low-pass 6 dB/oct |
+| Phase+LP1 | Phaser + low-pass 6 dB/oct |
+
+*Modes per style.* J8, J6, P5, M12, MM and P6 offer all fifteen modes through Core A. OB offers all fifteen: LP2, HP2, BP2 and Notch through Core B, the other eleven through Core A. CS offers LP2, HP2, BP2 and Notch. PS offers LP2 only. The original modes, those of the references themselves, are: J8 LP2 and LP4; J6, P5, MM, P6 LP4; OB LP2 and LP4; M12 all; CS LP2; PS LP2.
+
+When `flt.mode` holds a mode that the style does not offer, the parameter keeps its value and the engine uses the closest mode, the fallback: for CS, LP1/LP3/LP4/Phase+LP1 → LP2, HP1/HP3 → HP2, BP4/HP2+LP1/HP3+LP1 → BP2, Phase/Notch+LP1 → Notch; for PS, every mode → LP2. A change of the style never changes `flt.mode`, so the chosen mode is heard again as soon as a style offers it. How the modes are listed is in §5.3.
 
 *Change of style or mode while notes sound.* If the core stays the same, constants and coefficients change at the next control step and the filter state is kept. If the core changes, each sounding voice fades its output to zero over 5 ms, switches to the new core with zeroed state, and fades back over 5 ms.
 
@@ -913,7 +935,14 @@ Each time is then multiplied by `2^(−env.keyFollow·(nk − 60)/36)` (OM Jupit
 
   The CS-80's ring modulator stays off because it is a special effect on the reference too.
 
-**R-E19 Output.** `out = 10^(p.volume/20) · (gA·layerA + gB·layerB)`, then clipped to ±1.0. A mono host bus gets (left + right)/2.
+**R-E19 Output.** `out = limit(10^(p.volume/20) · (gA·layerA + gB·layerB))`. A mono host bus gets (left + right)/2 of the limited signal.
+
+The output never clips digitally (the owner's requirement); distortion is made in the filters, where it belongs to the sound. The limiter works at `fs` and has a fixed ceiling of 0.966 (−0.3 dBFS) and no parameters (D):
+
+- It delays the signal by `D` = 1 ms, rounded to samples.
+- For each input sample, `need = min(1, 0.966 / max(|left|, |right|))`; both channels get the same gain. `m` is the smallest `need` of the last `D` + 1 samples.
+- `held` follows `m` downwards at once and upwards with a time constant of 200 ms. The gain is the mean of the last `D` + 1 values of `held`: a ramp that arrives when the peak leaves the delay.
+- While nothing exceeds the ceiling the gain is exactly 1 and the output is the delayed input, bit by bit.
 
 **R-E20 Voice variation.** All random values come from xorshift32 generators (shifts 13, 17, 5). Every use has its own generator, so that skipping an unused block (§9.1) never changes another one. A generator is seeded with `0x9E3779B9 · (1 + 4096·stream + 64·layer + voice)` modulo 2³², replaced by 1 if zero, layer A = 0, B = 1; its first 16 draws are discarded. `u` is one draw mapped to [−1, 1); `g` is 0.866 times the sum of four successive draws `u` (unit variance).
 
@@ -1040,11 +1069,11 @@ The 47 destinations of the Matrix-12 (OM p.143–146) are all present; Pitch, Su
 
 - Knob or slider: dragging 200 px moves the position from 0 to 1 (vertical for knobs); with Shift held 2,000 px. The mouse wheel changes the position by 0.01 per notch, with Shift by 0.001. A double click sets the default. With keyboard focus: Up/Right +0.01, Down/Left −0.01, with Shift ±0.001, Page Up/Down ±0.1, Home and End the ends, Delete the default, Enter opens "Enter value…".
 - "Enter value…" accepts a number in the unit the control shows (Hz, kHz, ms, s, cents, semitones, octaves, %, dB) and sets the nearest position; an unreadable entry leaves the value unchanged.
-- Selectors: a click opens the list, a click on a position of a multi-way switch selects it; Up/Down change the choice; the mouse wheel steps.
+- Selectors: a click opens the list (a divider in it cannot be chosen), a click on a position of a multi-way switch selects it; Up/Down change the choice; the mouse wheel steps.
 - Toggle buttons: click or Space.
 - Every gesture is one host gesture (begin, changes, end) and one undo step. Successive wheel notches or key presses on the same control less than 500 ms apart form one gesture.
 
-**R-U3 Styles never change the set of controls.** No control appears, disappears or moves when a style or a filter mode changes, and no position changes. Controls without effect are dimmed and stay operable (§5.3). The only controls that come and go with a setting are the header knobs Split and A/B (§5.1). Routing (§5.3) swaps the waveform drawings of the oscillator columns for the routing switches at the player's request; it depends on no parameter.
+**R-U3 Styles never change the set of controls.** (The entries of the filter mode list do depend on the style, §5.3.) No control appears, disappears or moves when a style or a filter mode changes, and no position changes. Controls without effect are dimmed and stay operable (§5.3). The only controls that come and go with a setting are the header knobs Split and A/B (§5.1). Routing (§5.3) swaps the waveform drawings of the oscillator columns for the routing switches at the player's request; it depends on no parameter.
 
 **R-U4 Value display.** The status line shows the value in engine units, computed with the current style and curve: times in ms below 1 s and in s above, with three significant digits; frequencies in Hz below 1 kHz and kHz above; depths in cents below 100 cents and in semitones above; ratios in %. The Speed of an effect slot is shown and entered as the modulation rate in Hz that it gives with the chosen effect (for P6 Ensemble the slow rate); with the slot Off it is shown in %.
 
@@ -1074,7 +1103,7 @@ The 47 destinations of the Matrix-12 (OM p.143–146) are all present; Pitch, Su
 - *Filter response display.* The filter handle sits at the cutoff position across the width (position 0 at the left edge, 1 at the right, which equals the frequency axis) and at the resonance position between the lower limit (0) and the upper limit (1) of its travel; dragging it sets `flt.cutoff` and `flt.reso`. Its text is "Cutoff <value> · Resonance <value>", followed on hover by ". Drag sideways for cutoff, up for resonance." The high-pass handle sits at the frequency of `hpf.cutoff` on the same axis (at the left edge for frequencies below 20 Hz) and, at 12 dB, at the height of `hpf.reso`, otherwise on the lower limit; dragging it sideways sets `hpf.cutoff` (to position 0 when it reaches the left edge), and at 12 dB dragging it up and down sets `hpf.reso`. Its text is "High-pass <value>", at 12 dB followed by " · Resonance <value>", and on hover by ". Drag sideways."
 - *Tracking drawings.* The five points of a tracking generator stand at five fixed, evenly spaced horizontal places. Dragging a point up and down sets `trk{n}.p{j}`. The points are the controls of these parameters (R-U1): they take keyboard focus and the keys of R-U2, the context menu of §5.11, and show their name and value in the status line.
 
-**R-U11 Derived texts and drawings.** These parts of the interface are computed from parameters and patch data, store nothing of their own, and follow every change within 50 ms (R-U5): the text and the lit button of the Set all row; the use captions and info lines of the envelope and LFO boxes; the waveform, envelope, LFO, filter, delay-repeat and cross-mod drawings; the cross-mod sentence; the resulting delay time; the "(plays as …)" entries of the filter mode list; the chips of the modulation strip and their counts; the dots and rings on destination controls; "n of 20 in use" and "Set on the panel" in the Matrix view; the character summary of the browser rows and the layer summary of the Play view; the note-order drawing and its caption.
+**R-U11 Derived texts and drawings.** These parts of the interface are computed from parameters and patch data, store nothing of their own, and follow every change within 50 ms (R-U5): the text and the lit button of the Set all row; the use captions and info lines of the envelope and LFO boxes; the waveform, envelope, LFO, filter, delay-repeat and cross-mod drawings; the cross-mod sentence; the resulting delay time; the entries of the filter mode list, the mode it shows and the text "Closest to …"; the chips of the modulation strip and their counts; the dots and rings on destination controls; "n of 20 in use" and "Set on the panel" in the Matrix view; the character summary of the browser rows and the layer summary of the Play view; the note-order drawing and its caption.
 
 ### 7.6 Presets and state
 
@@ -1157,13 +1186,13 @@ Reference machine: Intel Core i7-4770 (the owner's stated target), one core, `fs
 
 ### 9.3 Plugin identity
 
-Set through the template's variables before the first build and never changed afterwards: company name "Marco Funk", bundle prefix `com.marcofunk`, manufacturer code `Mfnk`, plugin name and target `PolySub`, LV2 URI prefix and company website `https://github.com/wiz4rd-de`, plugin code `Psub`, type instrument, version 1.0.0. The template's placeholder check must pass.
+Set through the template's variables before the first build and never changed afterwards: company name "Marco Funk", bundle prefix `com.marcofunk`, manufacturer code `Mfnk`, plugin name and target `PolySub`, LV2 URI prefix and company website `https://github.com/wiz4rd-de`, plugin code `Psub`, type instrument. The template's placeholder check must pass. The version is the only part that changes: it is raised with every release (README, "Branches and releases") and is the same in the project and the plugin.
 
 `add_template_plugin` of the pinned core switches keyboard focus for the editor off. PolySub overrides this after the call with `set_target_properties(PolySub PROPERTIES JUCE_EDITOR_WANTS_KEYBOARD_FOCUS TRUE)`, as the owner's VSX-8 does: without keyboard focus the search field, the shortcuts and the computer keyboard of §5.2 do not work in every host. The core itself is not changed.
 
 ### 9.4 Binding technical constraints
 
-- **Base:** this repository, which is the AudioPluginsTemplate (JUCE 9, CMake, C++20, AudioPluginsCore 2.0.0, Catch2, pluginval). The plugin is created with `scripts/new-plugin.sh PolySub Psub instrument`; the two example plugins are removed afterwards. The tests that the script copies from ExampleSynth are replaced: PolySub has no auxiliary outputs, starts notes on the control grid (R-E1) instead of on the exact sample, and has its own aliasing limits (AC-E4.2, AC-E7.1) instead of the template's −90 dB. The template's tests for state, bus layouts, odd block sizes and silence without notes are kept in adapted form. No source code is taken from any other project.
+- **Base:** this repository, which is the AudioPluginsTemplate (JUCE 9, CMake, C++20, AudioPluginsCore 2.0.0, Catch2, pluginval). The plugin is created with `scripts/new-plugin.sh PolySub Psub instrument`; the two example plugins are removed afterwards. The tests that the script copies from ExampleSynth are replaced: PolySub has no auxiliary outputs, starts notes on the control grid (R-E1) instead of on the exact sample, and has its own aliasing limits (AC-E4.2, AC-E7.1, AC-E9.8) instead of the template's −90 dB. The template's tests for state, bus layouts, odd block sizes and silence without notes are kept in adapted form. No source code is taken from any other project.
 - **Engine library:** everything of §7.1 to §7.4 except host and file access lives in one static library `polysub_core` that does not include or link JUCE, so that it can later be compiled for other targets (a web version). The plugin target wraps it.
 - **Interface:** native JUCE components. No web view.
 - **One parameter table:** a single table in the code defines ID, name, law, default, discreteness and panel for all 820 parameters. The host parameter layout, the engine, the interface, the preset reader and the generated file `docs/PARAMETERS.md` all come from it.
@@ -1188,7 +1217,7 @@ None. The plugin uses no online service and needs no credentials. The host is th
 ## 11. Visual direction
 
 - **Basis:** the clickable mockup approved by the owner (§5): three views, the signal path from left to right, the tab area and the modulation strip below it, a dark panel. The interface is flat and calm: no photo-realistic hardware, no wood, no screws.
-- **Colours** (theme Standard, as named theme values, R-U6): window `#16191a`, panel `#232728`, inset (drawings, switch troughs) `#191c1d`, raised element `#33383a`, chip `#2d3234`, line `#45494b`, text `#f1efe9`, secondary text `#b9bcb8`, accent `#17666f`, accent highlight `#8fd6dd`, warning (clip mark) `#ff9350`.
+- **Colours** (theme Standard, as named theme values, R-U6): window `#16191a`, panel `#232728`, inset (drawings, switch troughs) `#191c1d`, raised element `#33383a`, chip `#2d3234`, line `#45494b`, text `#f1efe9`, secondary text `#b9bcb8`, accent `#17666f`, accent highlight `#8fd6dd`, warning (limiter mark) `#ff9350`.
 - **Source colours** on chips, dots, rings and on the envelope and LFO drawings: Env 1 `#ff9350`, Env 2 `#62c9ff`, Env 3–5 `#ffb98a`, LFO 1 `#cbe14e`, LFO 2 `#ff8dc0`, LFO 3–5 `#e3ee9a`, Velocity and Release velocity `#bca8ff`, Pressure `#ffd75e`, Mod wheel, Bend and Pedals `#6be3b9`, Key, Lag, Tracks, Ramps and Vibrato `#8fd6dd`.
 - **Type:** Barlow Semi Condensed (SIL Open Font License), weights Regular, Medium and SemiBold, taken from the `ofl/barlowsemicondensed` folder of the Google Fonts repository on GitHub and committed to this repository with its licence text; labels 12 px, values 13 px, headings 15 px at 100 % scale.
 - **Controls:** knobs are a ring with a pointer line and a value arc; the arc of a bipolar control starts at 12 o'clock. Character selectors look different from ordinary selectors: a filled accent button with the style label and a small arrow, so that the nine-way choice is recognisable at a glance in every panel. Waveforms are chosen with icon buttons. Drawings stand on the inset colour; their handles are circles in the drawing's colour, hollow for the Start handle of an envelope whose reference has no such control (R-U10). Dimmed controls are drawn at 42 % opacity.
@@ -1243,9 +1272,9 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | --- | --- |
 | AC-E1.1 | Given a 10 s MIDI file with notes, controllers and parameter automation, when it is rendered by the engine library with block sizes 1, 64, 1,000 and 8,192 and every event at its sample position, then all renders are identical sample for sample |
 | AC-E1.2 | Given the same input, when it is rendered twice in new instances, then the renders are identical sample for sample |
-| AC-E1.3 | Given oversampling 2× and 4×, when the latency is read, then it equals the decimator's group delay reported by the test interface, and a change of the setting frees all voices |
+| AC-E1.3 | Given oversampling 2× and 4×, when the latency is read, then it equals the decimator's group delay plus the 1 ms of the limiter, and a change of the setting frees all voices |
 | AC-E1.4 | Given `flt.cutoff` jumping from 200 Hz to 5 kHz, when fc is read per control step, then it reaches 63 % of the way after 5 ms ± 1 ms |
-| AC-E2.1 | Given the Init patch, when one note is held, then the peak of each output channel is −18.9 dBFS ± 0.5 dB |
+| AC-E2.1 | Given the Init patch, when one note is held, at note 60, then each output channel has an RMS of −23.8 dBFS ± 0.2 dB and a peak of −18.2 dBFS ± 0.5 dB |
 | AC-E3.1 | Given notes 21, 60 and 108, each `feet`, `semi` −12/0/+12, `fine` ±100 cents, `layer.transpose` ±24, `layer.detune` ±100 cents, master tune ±100 cents and `p.scale` of the note's pitch class ±100 cents, one at a time, then the measured frequency is within ±0.2 cents of R-E3 |
 | AC-E3.2 | Given `bend.up` 7 and `bend.down` 12, when bend is +1 and −1, then the pitch moves +7 and −12 semitones ± 1 cent; with `osc2.bendSw` off Oscillator 2 does not move |
 | AC-E3.3 | Given `osc2.kbd` off and `osc2.low` on at 8′, then Oscillator 2 runs at 2.04 Hz ± 1 % for every key |
@@ -1270,6 +1299,8 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E9.4 | Given style CS with `flt.mode` LP4, HP3, BP4 and Phase, then the responses are those of LP2, HP2, BP2 and Notch; given style PS, every mode gives the LP2 response of Core C; `flt.mode` keeps its value |
 | AC-E9.5 | Given a held note with `flt.cutoff` 500 Hz, when the style changes from J8 to CS, then the voice output falls to 0 and returns within 10 ms ± one control step, and no two successive output samples differ by more than 0.05; when it changes from J8 to P5, there is no fade and the filter state is continuous |
 | AC-E9.6 | Given style OB and a 110 Hz sawtooth with fc = 2 kHz: in LP2 the output RMS at r = 0.8 is higher than at r = 0; in LP4 it is lower. Given style MM, fc = 5 kHz, r = 0 and a 110 Hz sine injected at the filter input, the total harmonic distortion at the filter output exceeds 5 % for an amplitude of 3 and is below 0.5 % for an amplitude of 0.05 |
+| AC-E9.7 | Given each style, then the original and the additional modes together are exactly the modes it plays without a fallback, each once and in the order of the table; the original modes are those of "Modes per style" |
+| AC-E9.8 | Given J8, J6, P5, OB, M12, MM and P6 in LP4, then the aliasing limits of R-E9 hold; given M12 in HP1 with fc = 20 Hz at 44.1 to 192 kHz, then a small sine from 500 Hz to 19.9 kHz passes within ±0.1 dB and one of 34 kHz is at least 55 dB down |
 | AC-E10.1 | Given `amp.velAmt` 0.5 and velocity 64 (Linear curve), then the gain factor is 0.752 ± 0.002; given `amp.lfoDepth` at depth 0.5, the level swings between 0.5 and 1; `kbd.levelHigh` +1 at note 96 gives +12 dB ± 0.1; `press.level` 1 without pressure gives −12 dB ± 0.1 |
 | AC-E10.2 | Given `amp.pan` −1, 0, +1, then left/right gains are (1, 0), (0.707, 0.707), (0, 1) ± 0.001; with `amp.spread` 1 voices 0 and 1 sit at −1/8 and +1/8 |
 | AC-E10.3 | Given `amp.sine` at 1 and the filter closed (cutoff 20 Hz, all levels 0), then the output is a sine at Oscillator 1's pitch; given `amp.envMode` Gate, the level rises and falls in 2 ms ramps |
@@ -1306,7 +1337,8 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-E18.6 | Given the delay synced at 120 BPM, then the times are 500, 250 and 125 ms for 1/4, 1/8, 1/16 Straight, two thirds of those for Triplet and 1.5 times for Dotted, within 1 sample; at 30 BPM with 1/4 Dotted the time is 3,000 ms |
 | AC-E18.7 | Given a sounding repeat, when `dly.time` changes from 250 to 300 ms, then the pitch of the repeats does not change (the measured frequency of a sine in the line stays within 1 cent) and the change completes in 50 ms ± one control step |
 | AC-E18.8 | Given All styles set to each of the nine styles, then `ring.on`, `res.on`, `fx1.type`, `fx2.type` and `dly.on` have the values of the table in R-E18 and every `osc`, `flt`, `env` and `lfo` style of the layer is that style; no other parameter changed |
-| AC-E19.1 | Given 32 loud voices, then no output sample exceeds ±1.0; `p.volume` −6 dB halves the output; a mono bus carries (L + R)/2 |
+| AC-E19.1 | Given 32 loud voices, then no output sample exceeds 0.966; `p.volume` −6 dB halves the output; a mono bus carries (L + R)/2 |
+| AC-E19.2 | Given a 997 Hz sine at the limiter at 44.1, 48 and 192 kHz, then below the ceiling the output is the input delayed by 1 ms, sample for sample; 8 dB above it no sample exceeds 0.966, both channels keep their ratio and harmonics 2, 3, 5 and 7 are at least 60 dB below the tone; once the peaks are over it is a pure delay again |
 | AC-E20.1 | Given v = 0 and two voices playing the same note with forced equal phases and noise off, then their outputs are identical; given v = 1, the drawn deviations equal those of a reference implementation of R-E20's generator in the test |
 | AC-E21.1 | Given each macro at +1 and −1, then the affected quantity changes as in R-E21 (for example macro 1: fc × 8 and ÷ 8; macro 3: T_A of Envelopes 1 and 2 × 8 and ÷ 8) and no parameter position changes |
 
@@ -1351,6 +1383,7 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-U3.1 | Given the Sound view, when every style selector and `flt.mode` is stepped through all its values, then the number, IDs and bounds of all controls and the positions of all other parameters stay the same |
 | AC-U3.2 | Given `hpf.mode` 6 dB, then `hpf.reso` is drawn dimmed and still changes when operated |
 | AC-U3.3 | Given the key mode Single, then the header shows neither Split nor A/B; in Layer it shows A/B; in Split it shows both; with Routing lit each oscillator column shows its routing switches in place of its waveform drawing and all other controls keep their bounds |
+| AC-U3.4 | Given the Sound view with each of the nine filter styles, then the block "High-pass" holds the controls of `hpf.cutoff`, `hpf.reso`, `hpf.mode` and `hpf.link` and no other, and its switch sets 6 dB and 12 dB |
 | AC-U4.1 | Given `env1.attack` at position 0.5, then the status line shows the time of the envelope's current style (77.5 ms for J8, 31.6 ms for CS) and changes when the style changes |
 | AC-U5.1 | Given the open editor, when the host changes a parameter, then its control shows the new value within 50 ms; with Animations off no control pulses |
 | AC-U6.1 | Given the source code, then no colour, font size or line width literal appears in interface code outside the theme table (checked by a script in CI) |
@@ -1366,9 +1399,10 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-U11.1 | Given the factory bank, then the browser row of `J6 Pure` shows "all J6", a hybrid shows its distinct labels in the order of §5.2, and the search text "ob" lists exactly the presets whose name, author, comment or character summary contain it |
 | AC-U11.2 | Given a layer whose 14 stages are J6, then the Set all row reads "Characters: All Juno-6/60" and J6 is lit; after `lfo3.style` changes to P5 it reads "Characters: Mixed" and no button is lit; the change shows within 50 ms |
 | AC-U11.3 | Given the arpeggiator list C4, E4, G4 and range 1: Up/Down exclusive draws 8 bars for two cycles of C E G E with the caption "Your keys, 4 steps, then repeats"; Up/Down inclusive draws 12 bars with "6 steps"; Random ends the caption with ", random order"; with an empty list the caption starts "Example C E G" |
-| AC-U11.4 | Given `dly.sync` Synced, 1/8, Dotted at 120 BPM, then the Delay box shows "375 ms at 120 BPM"; given `flt.style` CS and `flt.mode` LP4, then the mode list reads "LP4 (plays as LP2)" and the display shows "CS plays this as LP2" |
+| AC-U11.4 | Given `dly.sync` Synced, 1/8, Dotted at 120 BPM, then the Delay box shows "375 ms at 120 BPM" |
 | AC-U11.5 | Given a layer whose slots use only Ramp 2 and LFO 4, then the strip shows Env 1, Env 2, LFO 1, LFO 2, Velocity, Pressure, Mod wheel, Key, Ramp 2, LFO 4 and the button "17 more", and the chips of Ramp 2 and LFO 4 show their counts |
 | AC-U11.6 | Given `flt.envSrc` Env 2 and `amp.envMode` Env 2, then Envelope 1 is captioned "Free source" and Envelope 2 "Filter and amp"; with `amp.envMode` Gate, Envelope 2 is captioned "Filter" |
+| AC-U11.7 | Given `flt.style` J8, then the mode list reads "Low-pass 12 dB/oct", "Low-pass 24 dB/oct", a divider and the thirteen other modes; with M12 it has all fifteen and no divider. Given `flt.mode` HP3 and style CS, then the list reads "Low-pass 12 dB/oct", a divider, "High-pass 12 dB/oct", "Band-pass 6 dB/oct per side", "Notch", the selector shows "High-pass 12 dB/oct" and the display "Closest to High-pass 18 dB/oct"; with PS the list has the one entry "Low-pass 12 dB/oct"; with P6 the selector shows "High-pass 18 dB/oct" again |
 
 ### 13.7 Presets and state
 
@@ -1524,7 +1558,7 @@ Each is a pure recipe plus changes.
 | `Three makers` | Lead | A.7 | `osc1.style` J8, `osc2.style` J6, `osc3.style` OB, `env1.style` P5, `env2.style` P5 (the owner's example: three oscillators of three makers into the MM filter) |
 | `Moog ensemble` | Strings | A.7 | `osc1.feet` 8′, `env1.style` CS, `env2.style` CS, `env2.attack` x = 0.3, `env2.release` x = 0.5, `fx1.type` P6 Ensemble |
 | `Prophet sync delay` | Lead | A.3 | `osc.sync` on, `osc2.semi` +7, `xmod.envAmt` +0.4, `xmod.toOsc2` on, `dly.on` on, `dly.sync` on, `dly.note` 1/8, `dly.feel` Dotted, `dly.feedback` 40 %, `dly.decay` 0.5, `dly.mix` 0.3 |
-| `PS resonator pad` | Pad | A.9 | `flt.style` M12, `flt.mode` BP2, `fx1.type` J6 Chorus II, `env2.attack` x = 0.4, `env2.release` x = 0.55 |
+| `PS resonator pad` | Pad | A.9 | `flt.style` M12, `flt.mode` BP2, `fx1.type` J6 Chorus II, `amp.level` 0.28, `env2.attack` x = 0.4, `env2.release` x = 0.55 |
 
 `Init` has the category Other. All sixteen have the author "PolySub" and an empty comment.
 

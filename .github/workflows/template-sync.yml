@@ -1,6 +1,8 @@
 # Brings changes from the template (wiz4rd-de/AudioPluginsTemplate) into a repository made from it:
 # once a week and on demand, it opens a pull request with whatever changed in the template since the
-# last sync. Files listed in .templatesyncignore are left alone (plugin code, product docs, ...).
+# last sync. The pull request goes to develop or the newest develop/** branch; without one,
+# nothing happens.
+# Files listed in .templatesyncignore are left alone (plugin code, product docs, workflows, ...).
 #
 # Shared build logic, the test harness and the pinned JUCE/Catch2/pluginval versions come from
 # AudioPluginsCore instead; a sync PR usually just moves cmake/Versions.cmake to a newer core tag.
@@ -29,12 +31,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0 # all branches
           token: ${{ secrets.TEMPLATE_SYNC_TOKEN || github.token }}
 
+      - name: Switch to the newest development branch
+        id: develop
+        run: |
+          branch=$(git for-each-ref --sort=-committerdate --count=1 --format='%(refname:lstrip=3)' refs/remotes/origin/develop)
+          if [ -z "$branch" ]; then
+            echo "::notice::No develop branch, so there is nothing to update."
+            exit 0
+          fi
+          git switch "$branch"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
       - uses: AndreasAugustin/actions-template-sync@v2
+        if: steps.develop.outputs.branch != ''
         with:
           source_repo_path: wiz4rd-de/AudioPluginsTemplate
-          upstream_branch: main
+          upstream_branch: ${{ steps.develop.outputs.branch }}
           target_gh_token: ${{ secrets.TEMPLATE_SYNC_TOKEN || github.token }}
           pr_title: "Template updates from AudioPluginsTemplate"
           pr_labels: template_sync

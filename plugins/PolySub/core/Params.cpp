@@ -104,11 +104,12 @@ struct Builder
         auto& i = add(id, name, Law::Int, a, b, 1, unit);
         i.defaultPosition = i.positionOf(def);
     }
-    void choice(const std::string& id, const std::string& name, const Labels& labels, int def)
+    ParamInfo& choice(const std::string& id, const std::string& name, const Labels& labels, int def)
     {
         auto& i = add(id, name, Law::Choice, 0, static_cast<double>(labels.size()) - 1, 1, Unit::None);
-        i.labels = &labels;
+        i.labels = i.names = &labels;
         i.defaultPosition = i.positionOfIndex(def);
+        return i;
     }
     void sw(const std::string& id, const std::string& name, bool def)
     {
@@ -185,7 +186,7 @@ void addLayer(std::vector<ParamInfo>& out, const std::string& scope, int base)
     t.lin("hpf.reso", "High-pass resonance", 0, 1, 0, Unit::Percent);
     t.sw("hpf.link", "High-pass moves with filter", false);
     t.choice("flt.style", "Filter character", styleLabels(), 0);
-    t.choice("flt.mode", "Filter mode", filterModeLabels(), 3);
+    t.choice("flt.mode", "Filter mode", filterModeLabels(), 3).names = &filterModeNames();
     t.exp("flt.cutoff", "Cutoff", 20, 20000, 20000, Unit::Hertz);
     t.lin("flt.reso", "Resonance", 0, 1, 0, Unit::Percent);
     t.bip("flt.envAmt", "Envelope to cutoff", 2, 10, Unit::Octaves);
@@ -401,6 +402,25 @@ const std::vector<std::string>& filterModeLabels()
 {
     static const Labels l { "LP1", "LP2",   "LP3",   "LP4",     "HP1",     "HP2",       "HP3",      "BP2",
                             "BP4", "Notch", "Phase", "HP2+LP1", "HP3+LP1", "Notch+LP1", "Phase+LP1" };
+    return l;
+}
+const std::vector<std::string>& filterModeNames()
+{
+    static const Labels l { "Low-pass 6 dB/oct",
+                            "Low-pass 12 dB/oct",
+                            "Low-pass 18 dB/oct",
+                            "Low-pass 24 dB/oct",
+                            "High-pass 6 dB/oct",
+                            "High-pass 12 dB/oct",
+                            "High-pass 18 dB/oct",
+                            "Band-pass 6 dB/oct per side",
+                            "Band-pass 12 dB/oct per side",
+                            "Notch",
+                            "Phaser (all-pass)",
+                            "High-pass 12 + low-pass 6 dB/oct",
+                            "High-pass 18 + low-pass 6 dB/oct",
+                            "Notch + low-pass 6 dB/oct",
+                            "Phaser + low-pass 6 dB/oct" };
     return l;
 }
 const std::vector<std::string>& sourceLabels()

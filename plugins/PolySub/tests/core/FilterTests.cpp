@@ -269,6 +269,33 @@ TEST_CASE("AC-E9.4 modes that a style does not offer fall back")
         same(ps, mode, ModeLP2);
 }
 
+TEST_CASE("AC-E9.7 the modes a style lists")
+{
+    using Modes = std::vector<int>;
+    const auto of = [](Style style) { return filterModes(static_cast<int>(style)); };
+    CHECK(of(Style::J8).original == Modes { ModeLP2, ModeLP4 });
+    CHECK(of(Style::OB).original == Modes { ModeLP2, ModeLP4 });
+    for (const auto style : { Style::J6, Style::P5, Style::MM, Style::P6 })
+        CHECK(of(style).original == Modes { ModeLP4 });
+    CHECK(of(Style::M12).original.size() == numFilterModes);
+    CHECK(of(Style::CS).original == Modes { ModeLP2 });
+    CHECK(of(Style::CS).extended == Modes { ModeHP2, ModeBP2, ModeNotch });
+    CHECK(of(Style::PS).original == Modes { ModeLP2 });
+    CHECK(of(Style::PS).extended.empty());
+
+    // Together they are exactly what the engine plays without a fallback.
+    for (int style = 0; style < numStyles; ++style)
+    {
+        const auto [original, extended] = filterModes(style);
+        for (int mode = 0; mode < numFilterModes; ++mode)
+        {
+            CAPTURE(style, mode);
+            const auto listed = std::count(original.begin(), original.end(), mode) + std::count(extended.begin(), extended.end(), mode);
+            CHECK(listed == (resolveFilter(style, mode).fallback ? 0 : 1));
+        }
+    }
+}
+
 TEST_CASE("AC-E9.5 a change of the filter core fades, other changes do not")
 {
     for (const bool toCs : { true, false })
@@ -342,4 +369,59 @@ TEST_CASE("AC-E9.6 resonance and level, saturation of the ladder")
     };
     CHECK(distortion(3) > 0.05);
     CHECK(distortion(0.05) < 0.005);
+}
+
+namespace
+{
+/** Loudest alias component at the filter output, relative to the fundamental, for sawtooths of one pitch. */
+double filterAlias(int style, int note, double cutoff, double reso, int sawtooths, int oversampling)
+{
+    Rig r(48000, oversampling);
+    r.set("a.flt.style", style).set("a.flt.mode", ModeLP4).set("a.flt.cutoff", cutoff).set("a.flt.reso", reso);
+    r.set("a.flt.keyTrack", 0);
+    for (int n = 2; n <= sawtooths; ++n)
+        r.set("a.osc" + std::to_string(n) + ".level", 1);
+    r.start();
+    r.on(note);
+    auto& t = r.tap();
+    r.run(1.7);
+    return aliasLevel(decimate(t.filter, oversampling), 440.0 * std::exp2((note - 69) / 12.0), r.fs, 20000, 12000);
+}
+} // namespace
+
+TEST_CASE("AC-E9.8 the saturation of the four-pole filters aliases below the limits")
+{
+    for (const auto style : { Style::J8, Style::J6, Style::P5, Style::OB, Style::M12, Style::MM, Style::P6 })
+        for (const int note : { 60, 84, 96 })
+        {
+            const int s = static_cast<int>(style);
+            CAPTURE(styleLabels()[static_cast<size_t>(s)], note);
+            for (const double cutoff : { 2000.0, 20000.0 })
+            {
+                CAPTURE(cutoff);
+                CHECK(filterAlias(s, note, cutoff, 0.3, 1, 2) < -60);
+                CHECK(filterAlias(s, note, cutoff, 0.3, 1, 4) < -85);
+            }
+            CHECK(filterAlias(s, note, 12000, 0.65, 3, 2) < -45);
+            CHECK(filterAlias(s, note, 12000, 0.65, 3, 4) < -75);
+        }
+}
+
+TEST_CASE("AC-E9.8 the band limit of the four-pole filters leaves the hearing range alone")
+{
+    const double fs = GENERATE(44100.0, 48000.0, 96000.0, 192000.0);
+    for (const int os : { 2, 4 })
+    {
+        // The high-pass mode at the lowest cutoff passes everything else as it is.
+        Rig r(fs, os);
+        r.set("a.flt.style", static_cast<double>(Style::M12)).set("a.flt.mode", ModeHP1).set("a.flt.cutoff", 20);
+        r.set("a.flt.keyTrack", 0).start();
+        r.on(60);
+        for (const double f : { 500.0, 2000.0, 8000.0, 14000.0, 18000.0, 19900.0 })
+        {
+            CAPTURE(fs, os, f);
+            CHECK(decibels(measure(r, f, false)) == Approx(0).margin(0.1));
+        }
+        CHECK(decibels(measure(r, 34000, false)) < -55);
+    }
 }

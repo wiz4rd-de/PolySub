@@ -97,7 +97,7 @@ public:
     int numHandles() const override { return 2; }
     juce::Point<double> handlePosition(int h) const override;
     juce::String handleText(int h, bool isDragged) const override;
-    juce::String note() const; ///< "CS plays this as LP2"
+    juce::String note() const; ///< "Closest to High-pass 18 dB/oct", when the style lacks the chosen mode
     juce::Rectangle<float> plot() const { return getLocalBounds().toFloat().reduced(8, 0); }
 
 protected:
