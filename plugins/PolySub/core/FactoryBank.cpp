@@ -976,43 +976,6 @@ Patch speakingResonators()
     a.set("res.depth", 0.9);
     return p;
 }
-
-/** The full load of SPEC.md §9.1 in the character that needs the most, a little quieter and with a long release. */
-Patch stressTest()
-{
-    Patch p = named("CPU stress test", "Effect");
-    p.comment = "All 32 voices with everything switched on. Turn on Hold in the Play view and play 16 different notes.";
-    p.set("p.keyMode", 1);
-    p.set("p.volume", -12);
-    for (const char* scope : { "a.", "b." })
-    {
-        LayerWriter w { p, scope };
-        for (const auto* id : { "osc1.", "osc2.", "osc3.", "flt.", "env1.", "env2.", "env3.", "env4.", "env5.", "lfo1.",
-                                "lfo2.", "lfo3.", "lfo4.", "lfo5." })
-            w.set(id + std::string("style"), styleValue(Style::P6));
-        for (const std::string o : { "osc1.", "osc2.", "osc3." })
-            w.set(o + "saw", 1).set(o + "pulse", 1).set(o + "level", 1).set(o + "pwmSrc", 2).set(o + "pwmDepth", 0.5);
-        w.set("osc2.fine", 7).set("osc3.fine", -7).set("osc.sync", 1).set("sub.level", 1).set("noise.level", 0.15);
-        w.set("xmod.src", 1).set("xmod.oscAmt", 0.3).set("xmod.toOsc1", 1).set("xmod.toFlt", 1);
-        w.set("hpf.mode", 1).set("hpf.link", 1);
-        w.set("flt.mode", ModeLP4).set("flt.reso", 0.5).set("flt.cutoff", 2000);
-        w.set("env2.sustain", 1).x("env2.release", 1);
-        for (const std::string lfo : { "lfo1.", "lfo2.", "lfo3.", "lfo4.", "lfo5." })
-            w.set(lfo + "scope", 0);
-        // Every envelope and every LFO is the source of two slots.
-        static constexpr int targets[10] = { DstCutoff,    DstOsc1Pw, DstOsc2Pw, DstPan,        DstResonance,
-                                             DstOsc3Level, DstAmp,    DstHpf,    DstNoiseLevel, DstOsc3Pitch };
-        for (int n = 0; n < numSlots; ++n)
-        {
-            const std::string id = "mx" + std::string(n < 9 ? "0" : "") + std::to_string(n + 1) + ".";
-            w.set(id + "src", SrcEnv1 + n % 10).set(id + "dst", targets[(n + n / 10) % 10]);
-            w.set(id + "amt", n % 2 == 0 ? 0.1 : -0.1).set(id + "curve", n % 4);
-        }
-        w.set("voice.count", 16).set("ring.on", 1).set("ring.depth", 0.1).set("res.on", 1).set("res.mix", 0.2);
-        w.set("fx1.type", FxP6Ensemble).set("fx2.type", FxJ6Chorus1).set("dly.on", 1).set("dly.mix", 0.15);
-    }
-    return p;
-}
 } // namespace
 
 const std::vector<Patch>& factoryBank()
@@ -1089,8 +1052,6 @@ const std::vector<Patch>& factoryBank()
                              pressureChoir, mmStrings, mmBrass, pastelNight, tripleOverdrive, p6Brass, p6PhaserKeys,
                              thymeStab, oneOscillatorOrchestra, psStrings, psKeys, tokyoSparks, speakingResonators })
             b.push_back(sound());
-
-        b.push_back(stressTest());
         return b;
     }();
     return bank;

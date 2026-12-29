@@ -362,7 +362,7 @@ Stored in the patch, not automatable:
 
 - A preset file has the extension `.polysub` and holds one patch as UTF-8 JSON: `{"format": "polysub-patch", "version": 2, "meta": {name, category, author, comment}, "params": {"<id>": <value>, …}, "chord": {"a": […], "b": […]}}`. Parameter values are stored as the values of §4.1: numbers in the unit of §4.2 with nine significant digits (a position where §4.1 says so), choices as their label text (for `flt.mode` the short label, such as "LP4"), switches as `true`/`false`. A preset written and read again gives every position within 10⁻⁶.
 - Loading: an unknown parameter ID is ignored; a missing ID takes its default; a number outside its range is clamped; an unknown choice label takes the default. A file that is not valid JSON, has another `format`, or a `version` above 2 is rejected with the message of §5.9 and the current patch stays.
-- **Factory bank**: 65 read-only presets compiled into the plugin: `Init`, the nine pure recipes of Appendix A, the six hybrids of Appendix A.10, the twelve further sounds of Appendix A.11, the 36 sounds per original of Appendix A.12, and the `CPU stress test` of Appendix A.14. Every category has at least one sound (the owner's decision of 28 December 2026). All sounds are equally loud (Appendix A.13).
+- **Factory bank**: 64 read-only presets compiled into the plugin: `Init`, the nine pure recipes of Appendix A, the six hybrids of Appendix A.10, the twelve further sounds of Appendix A.11 and the 36 sounds per original of Appendix A.12. Every category has at least one sound (the owner's decision of 28 December 2026). All sounds are equally loud (Appendix A.13).
 - **User presets** are files in the user preset folder: `~/Library/Audio/Presets/Marco Funk/PolySub/` (macOS), `%APPDATA%\Marco Funk\PolySub\Presets\` (Windows), `~/.config/Marco Funk/PolySub/Presets/` (Linux). Sub-folders are not scanned. At most 2,000 files are listed; further files are ignored and the browser shows "Showing the first 2,000 presets".
 - A user preset's identity is its file name, which is the patch name with the characters `\ / : * ? " < > |` replaced by `_`, trailing dots and spaces removed, a `_` put in front of a name that Windows reserves (CON, PRN, AUX, NUL, COM1–9, LPT1–9), plus `.polysub`. These rules hold on all systems. Saving under an existing file name asks before overwriting (F-3).
 
@@ -1642,8 +1642,8 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-P1.1 | Given a preset file with an unknown ID, a missing ID, a value out of range and an unknown choice label, then it loads with ignore, default, clamp and default; given invalid JSON, another `format`, `version` 3, 0 bytes or more than 1 MB, the message of §5.9 appears and the patch is unchanged |
 | AC-P1.2 | Given a preset file and a plugin state of version 1 with one of the ranges named in R-P1a at positions 0.3, 0.5 and 0.8, when it is loaded, then the time, rate or speed is that of version 1.1.0 within 0.01 %; for M12 a stored attack of 20 s becomes 16 s and a rate of 40 Hz becomes 25 Hz, for OB a stored attack of 1 ms becomes 1.7 ms and a stored decay or release of 2 ms becomes 6 ms, the ends of today's ranges; a file or state of version 2 is taken as it is; Poly, Solo and Unison of version 1 stay what they are |
 | AC-P2.1 | Given a modified patch with chord, CC map and settings, when the state is saved and loaded into a new instance, then all positions and data are equal and a 5 s render is identical sample for sample |
-| AC-P3.1 | Given the factory bank, then it holds the 65 presets of §4.5 with the values of Appendix A, and every category has a preset besides the stress test; saving as "Init" creates a user file and leaves the factory preset unchanged |
-| AC-P3.2 | Given each factory preset except `Init` and the stress test, when four notes (one in Solo) are held at velocity 100, then its loudness is within 0.7 dB of Appendix A.13; with eight notes at velocity 127 the limiter has nothing to do |
+| AC-P3.1 | Given the factory bank, then it holds the 64 presets of §4.5 with the values of Appendix A, and every category has a preset; saving as "Init" creates a user file and leaves the factory preset unchanged |
+| AC-P3.2 | Given each factory preset except `Init`, when four notes (one in Solo) are held at velocity 100, then its loudness is within 0.7 dB of Appendix A.13; with eight notes at velocity 127 the limiter has nothing to do |
 | AC-P3.3 | Given the further sounds of Appendix A.11, then `Cross-mod bell` is within 3 cents of its key from C3 to C6, `Polysix arpeggio` plays one note at a time over two octaves, `Solo glide bass` sounds one voice for three keys, `Shared unison lead` eight voices for one key, and `Split bass and pad` plays layer B below C4 and layer A from C4 upwards |
 | AC-P3.4 | Given the 36 sounds of Appendix A.12, then all stages of each layer that sounds have the character of its original; `Go-getter sync` and the last part of `Poly-Mod clang` are within 3 cents of their key; `Expanding stack` sounds six voices for one key |
 | AC-P4.1 | Given a changed setting, then `settings.json` holds it within 1 s; a new instance starts with it; a damaged file gives defaults without a message |
@@ -1722,7 +1722,7 @@ Not latitude: parameters, laws, constants, rules, texts quoted in §5, file form
 - **Build and test** as in the template's README: `cmake --preset linux-release`, `cmake --build --preset linux-release`, `ctest --preset linux-release` (and the macOS and Windows presets). The README gets a PolySub section with these commands, the location of the built plugins and the standalone, and how to run `polysub_bench`.
 - **Products:** VST3, AU (macOS), LV2 (Linux), Standalone, plus the formats the template adds, built by the template's CI on all three systems.
 - **Repository content at the end:** the plugin in `plugins/PolySub/` (engine library, plugin, editor, tests, factory presets), the example plugins removed, `docs/PARAMETERS.md` (generated), `docs/LICENSES.md`, `DECISIONS.md`, `PLAN.md`, `REPORT.md`.
-- **Seed data:** the 65 factory presets of Appendix A.
+- **Seed data:** the 64 factory presets of Appendix A.
 - **Checks that stay with the owner after the build:** (1) the three benchmarks on the Core i7-4770; (2) listening to the nine pure combinations and saying which stage misses its reference most; (3) loading the plugin in the owner's host.
 
 ## Appendix A. Pure recipes and factory presets
@@ -1868,7 +1868,7 @@ What makes the last sound of each group its own: the cross-modulation of the Jup
 
 ### A.13 Loudness of the factory presets
 
-`p.volume` brings all sounds to the same loudness (the owner's decision of 28 December 2026). It changes no sound, because it stands behind the layers and in front of the limiter (R-E19). The measure is the loudest 0.4 s in LUFS (ITU-R BS.1770, momentary) of the notes 48, 55, 60 and 64 held for 5 s at velocity 100. The target is −18 LUFS, which leaves room for eight notes at velocity 127 below the limiter. Some sounds are quieter: those in Solo at −21 LUFS (one voice, measured with note 36), `Prophet clav` at −20.5 LUFS and `Tokyo sparks` at −22 LUFS (their loud first milliseconds would reach the limiter). `Init` stays at the defaults and is 2.7 dB louder; the stress test is a measuring tool.
+`p.volume` brings all sounds to the same loudness (the owner's decision of 28 December 2026). It changes no sound, because it stands behind the layers and in front of the limiter (R-E19). The measure is the loudest 0.4 s in LUFS (ITU-R BS.1770, momentary) of the notes 48, 55, 60 and 64 held for 5 s at velocity 100. The target is −18 LUFS, which leaves room for eight notes at velocity 127 below the limiter. Some sounds are quieter: those in Solo at −21 LUFS (one voice, measured with note 36), `Prophet clav` at −20.5 LUFS and `Tokyo sparks` at −22 LUFS (their loud first milliseconds would reach the limiter). `Init` stays at the defaults and is 2.7 dB louder.
 
 | `p.volume` | Presets |
 | --- | --- |
@@ -1895,10 +1895,6 @@ What makes the last sound of each group its own: the cross-modulation of the Jup
 | −5 dB | `Juno organ`, `After hours pad`, `Pressure choir` |
 | −5.5 dB | `Go-getter sync` |
 | −6 dB | `Two-pole bloom` |
-
-### A.14 CPU stress test
-
-`CPU stress test`, category Effect: the Full load of §9.1 in the character P6, for measuring the load on a computer. To be playable it differs in `noise.level` 0.15, `env2.sustain` 1, `env2.release` x = 1, `ring.depth` 0.1, `res.mix` 0.2, `dly.mix` 0.15 and `p.volume` −12 dB. Sixteen different notes sound all 32 voices; with the Hold button they can be played one after the other. Comment: "All 32 voices with everything switched on. Turn on Hold in the Play view and play 16 different notes."
 
 ## Appendix B. Stage by synth
 

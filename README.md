@@ -102,7 +102,8 @@ The results are in `build/<preset>/plugins/PolySub/PolySub_artefacts/Release/`:
 Every "Full build" run on GitHub also offers the plugins of all three systems as a zip to download.
 
 **Benchmarks** (SPEC.md §9.1). The limits are meant for a Core i7-4770: 33 % of one core for 32 voices with everything
-switched on. The second line of the output says whether the engine uses AVX2.
+switched on. The second line of the output says whether the engine uses AVX2. High notes need more than
+the benchmark: on that machine the CPU display of the plugin went up to 40 % with this load.
 
 ```bash
 cmake --build --preset linux-release --target polysub_bench
