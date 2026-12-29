@@ -2,7 +2,6 @@
 
 #include "Patch.h"
 #include "Rig.h"
-#include "Scenarios.h"
 #include "Upgrade.h"
 
 using namespace polysub;
@@ -48,7 +47,7 @@ double sideBySide(const Patch& p)
 }
 } // namespace
 
-TEST_CASE("AC-P3.1 the factory bank holds the sixty-five presets")
+TEST_CASE("AC-P3.1 the factory bank holds the sixty-four presets")
 {
     const std::vector<std::pair<std::string, std::string>> presets {
         { "Init", "Other" },
@@ -115,7 +114,6 @@ TEST_CASE("AC-P3.1 the factory bank holds the sixty-five presets")
         { "PS wooden keys", "Keys" },
         { "Tokyo sparks", "Pluck" },
         { "Speaking resonators", "Pad" },
-        { "CPU stress test", "Effect" },
     };
     REQUIRE(factoryBank().size() == presets.size());
     for (size_t i = 0; i < presets.size(); ++i)
@@ -129,29 +127,8 @@ TEST_CASE("AC-P3.1 the factory bank holds the sixty-five presets")
     }
     CHECK(factoryBank()[0].sound.positions == EnginePatch::init().positions);
     for (const auto& category : categoryLabels()) // something to hear under every chip of the browser
-        CHECK(std::any_of(factoryBank().begin(), factoryBank().end() - 1, [&](const Patch& p) { return p.category == category; }));
+        CHECK(std::any_of(factoryBank().begin(), factoryBank().end(), [&](const Patch& p) { return p.category == category; }));
 
-    // The stress test is the benchmark apart from what makes it playable, and nothing in it is switched off.
-    const auto benchmark = bench::fullLoad(Style::P6).patch;
-    const std::vector<std::string> playable { "noise.level", "env2.sustain", "env2.release", "ring.depth", "res.mix", "dly.mix",
-                                              "volume" };
-    for (int i = 0; i < static_cast<int>(benchmark.positions.size()); ++i)
-    {
-        const std::string id = paramInfo(i).id;
-        if (std::none_of(playable.begin(), playable.end(), [&](const std::string& p) { return id.ends_with(p); }))
-        {
-            CAPTURE(i, id);
-            CHECK(factoryBank().back().sound.positions[static_cast<size_t>(i)] == Approx(benchmark.positions[static_cast<size_t>(i)]));
-        }
-    }
-    Rig stress;
-    stress.patch = factoryBank().back().sound;
-    stress.start();
-    for (int i = 0; i < 16; ++i)
-        stress.on(36 + 3 * i);
-    stress.run(0.5);
-    CHECK(stress.engine->numSounding() == 32);
-    CHECK(peak(stress.left) < 0.9);
     const auto value = [](int preset, const char* id) { return valueOf(factoryBank()[static_cast<size_t>(preset)], id); };
     CHECK(value(1, "a.flt.cutoff") == Approx(800));
     CHECK(value(2, "a.env2.sustain") == Approx(0.6));
@@ -237,7 +214,7 @@ double loudest(const Rig& r)
 TEST_CASE("AC-P3.2 the factory presets are equally loud and stay below the limiter")
 {
     const auto& bank = factoryBank();
-    for (size_t i = 1; i + 1 < bank.size(); ++i) // without Init, which is all defaults, and the stress test
+    for (size_t i = 1; i < bank.size(); ++i) // without Init, which is all defaults
     {
         const auto& p = bank[i];
         CAPTURE(p.name);
