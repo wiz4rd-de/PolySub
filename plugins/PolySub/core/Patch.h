@@ -60,6 +60,12 @@ void forAllStyles(int layer, int style, Change&& change)
     change(layerParam(layer, lp::dlyOn), e.delay ? 1.0 : 0.0);
 }
 
+/** Puts layer A of `preset` into one layer of `sound`; the other layer and the settings of the patch stay. The patch
+    volumes of the presets bring them to the same loudness (Appendix A.13), so the difference goes into the layer levels.
+    Only where the new layer would have to be louder than its level allows, the patch volume rises and the level of the
+    other layer falls by as much. */
+void placeInLayer(EnginePatch& sound, const EnginePatch& preset, int layer);
+
 /** The style shared by all stages of a layer, or -1. */
 int commonStyle(const PositionSource& all, int layer);
 /** "all J6" or the distinct labels in order of appearance (§5.2). */

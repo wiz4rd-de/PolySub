@@ -314,3 +314,13 @@ the simplest behaviour that fits the spec where the spec leaves room.
 190. **A file of its own for the bank**: with 64 presets the bank moved from `core/Patch.cpp` to `core/FactoryBank.cpp`.
 191. **`Tokyo sparks` stays 4 dB quieter** (Appendix A.13): with eight notes at full velocity its first milliseconds would reach the limiter.
 192. **Up to 40 % with high notes** (§9.1): on the i7-4770 the owner measured 28 % with low and 38 % with high notes held, and 40 % while sliding over the keys, all with the full load. The limit of 33 % stays: it is for the notes of the benchmark. Making high notes cheaper is issue #83, for a later version.
+
+## Changes of 1.2.1
+
+193. **The LFO only widens the pulse in J8, J6 and P6** (R-E4, issue #90): in the originals the PWM knob sets how far the LFO moves the width away from the square. PolySub moved it to both sides, twice as far, which is heard as a detuning that doubles with every octave downwards: ±50 cents instead of ±25 on C2 with the Juno at full depth. The other six styles are right as they are.
+194. **The delay of the LFO does not hold up the pulse width** (R-E4): the Jupiter-8, Juno-6 and Juno-60 take the pulse width in front of the delay, and the Polysix has an oscillator of its own for it.
+195. **Stored sounds are converted, factory presets are not** (R-P1a): a user's sound should stay what it is. `Juno strings`, `After hours pad` and `P6 phaser keys` keep their values and become calmer, because they were meant to sound like the originals. `J6 Pure` was set up around the old behaviour (width 0.5, depth 0.4) and has got the values of the same sweep. All four stay within the loudness of Appendix A.13.
+196. **Format version 3 in a patch release** (§4.5): the same numbers mean another sound now, so a file must say which meaning it has. Version 1.2.0 therefore refuses presets saved with 1.2.1.
+197. **A preset goes into the selected layer while two layers play** (F-2, issue #87): no extra switch or menu entry, because the layer selector already says which layer the player works on. The exception for a preset with two layers of its own keeps browsing through such presets possible.
+198. **Layer A of a preset, always** (F-2): a layer has room for one, and layer A is the main sound of all factory presets with two layers.
+199. **Loudness by the layer level** (F-2): without it a preset loaded into a layer would be up to 12 dB too loud or too quiet, because the loudness of the presets is set with the patch volume.

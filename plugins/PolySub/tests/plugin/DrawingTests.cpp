@@ -754,6 +754,18 @@ TEST_CASE("AC-U11.9 LFO waveforms that only push upwards")
         CHECK(text.contains(toJuce(plusMinus) + "3.00 st (Cubic)"));
         CHECK(text.contains(toJuce(plusMinus) + "1.00 oct"));
     }
+    // The pulse width: only upwards in J8, J6 and P6, whatever the waveform is
+    instance.set("a.osc1.pulse", 1);
+    instance.set("a.osc1.pwmSrc", 1);
+    instance.set("a.osc1.pwmDepth", 0.5);
+    instance.set("a.osc1.style", static_cast<int>(Style::J6));
+    CHECK(entries(Style::J8, 0).contains("Osc 1 pulse width, 0 to +50.0 %"));
+    CHECK(entries(Style::MM, 4).contains("Osc 1 pulse width, 0 to +50.0 %"));
+    instance.set("a.osc1.style", static_cast<int>(Style::P5));
+    CHECK(entries(Style::J8, 0).contains("Osc 1 pulse width, " + toJuce(plusMinus) + "50.0 %"));
+    CHECK(entries(Style::MM, 4).contains("Osc 1 pulse width, 0 to +100 %"));
+    instance.set("a.osc1.pwmSrc", 3);
+    CHECK(entries(Style::J8, 0).contains("Osc 1 pulse width, 50.0 %"));
 }
 
 TEST_CASE("AC-U11.6 the use of an envelope")

@@ -124,6 +124,92 @@ TEST_CASE("AC-F2.1 loading a preset ends the old sound within 10 ms")
     CHECK(s.texts().name == "Init");
 }
 
+TEST_CASE("AC-F2.2 a preset goes into the selected layer while the key mode plays two")
+{
+    Folders folders;
+    Instance i;
+    auto& s = i.session();
+    const auto isLayerOf = [&](int layer, const juce::String& preset, int presetLayer = 0)
+    {
+        const auto& p = factoryBank()[static_cast<size_t>(entry(i, preset).factoryIndex)].sound;
+        for (int n = 0; n < lp::count; ++n)
+            if (n != lp::layerLevel && std::abs(s.position(layerParam(layer, n)) - p.positions[static_cast<size_t>(layerParam(presetLayer, n))]) > 1e-6)
+                return false;
+        return s.chords()[static_cast<size_t>(layer)] == p.chords[static_cast<size_t>(presetLayer)];
+    };
+
+    // One layer: a preset is the whole patch, whichever layer the editor shows.
+    s.selectLayer(1);
+    CHECK(s.loadTarget() == Session::wholePatch);
+    s.loadPreset(entry(i, "OB Pure"));
+    CHECK(isLayerOf(0, "OB Pure"));
+    CHECK_FALSE(s.isModified());
+
+    // Two layers: only the selected one changes, in one step.
+    i.set("p.keyMode", 2);
+    i.set("p.split", 50);
+    const auto before = i.positions();
+    CHECK(s.loadTarget() == 1);
+    s.loadPreset(entry(i, "PS Pure"));
+    CHECK(isLayerOf(0, "OB Pure"));
+    CHECK(isLayerOf(1, "PS Pure"));
+    CHECK(s.choice(idOf("p.keyMode")) == 2);
+    CHECK(i.value("p.split") == Approx(50));
+    CHECK(s.origin().name == "PS Pure");
+    CHECK(s.texts().name == "OB Pure");
+    CHECK(s.isModified());
+    const auto next = s.neighbour(1)->name;
+    s.undo();
+    CHECK(i.positions() == before);
+    CHECK(s.origin().name == "OB Pure");
+    s.redo();
+    CHECK(s.neighbour(1)->name == next);
+
+    s.selectLayer(0);
+    CHECK(s.loadTarget() == 0);
+    CHECK(s.origin().name == "OB Pure");
+    s.loadPreset(entry(i, "J6 Pure"));
+    CHECK(isLayerOf(0, "J6 Pure"));
+    CHECK(isLayerOf(1, "PS Pure"));
+    CHECK(s.texts().name == "J6 Pure"); // the patch had the name of the preset before
+    s.setTexts({ "My split", "Other", {}, {} });
+    s.loadPreset(entry(i, "J8 Pure"));
+    CHECK(s.texts().name == "My split");
+    CHECK(s.origin().name == "J8 Pure");
+
+    s.swapLayers();
+    CHECK(s.origin().name == "PS Pure");
+    s.selectLayer(1);
+    CHECK(s.origin().name == "J8 Pure");
+
+    // Of a preset with two layers the first goes into the layer.
+    s.loadPreset(entry(i, "CS Pure"));
+    CHECK(isLayerOf(1, "CS Pure"));
+    CHECK(isLayerOf(0, "PS Pure"));
+
+    // What a program change loads does not depend on the editor.
+    i.play(0.01, { juce::MidiMessage::programChange(1, s.presets().indexOf(false, "CS Pure")) });
+    CHECK(isLayerOf(0, "CS Pure"));
+    CHECK(isLayerOf(1, "CS Pure", 1));
+    CHECK_FALSE(s.isModified());
+
+    // A preset with two layers gives way as a whole with layer A selected, until one of its layers is another sound.
+    s.selectLayer(0);
+    CHECK(s.loadTarget() == Session::wholePatch);
+    s.selectLayer(1);
+    CHECK(s.loadTarget() == 1);
+    s.loadPreset(entry(i, "OB Pure"));
+    s.selectLayer(0);
+    CHECK(s.loadTarget() == 0);
+
+    CHECK(s.savePreset({ "Pair", "Pad", {}, {} }, false) == Session::SaveResult::Saved);
+    CHECK(s.origin().name == "Pair");
+    CHECK(s.loadTarget() == Session::wholePatch);
+    s.loadPreset(entry(i, "J6 Pure"));
+    CHECK(s.choice(idOf("p.keyMode")) == 0);
+    CHECK_FALSE(s.isModified());
+}
+
 TEST_CASE("AC-F4.1 start from one synth")
 {
     Folders folders;
@@ -440,7 +526,7 @@ TEST_CASE("AC-F13.1 import and export")
     };
     CHECK(rejected("") == PresetResult::NotAPreset);
     CHECK(rejected("{}") == PresetResult::NotAPreset);
-    CHECK(rejected("{\"format\": \"polysub-patch\", \"version\": 3}") == PresetResult::Newer);
+    CHECK(rejected("{\"format\": \"polysub-patch\", \"version\": 4}") == PresetResult::Newer);
     CHECK(rejected(juce::String(writePreset(Patch())) + juce::String::repeatedString(" ", 1100000)) == PresetResult::NotAPreset);
 }
 

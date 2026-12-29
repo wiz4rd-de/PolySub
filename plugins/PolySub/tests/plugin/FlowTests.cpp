@@ -118,6 +118,36 @@ TEST_CASE("AC-F2.1 selecting a preset in the browser")
     CHECK(browser.emptyText() == "No user presets yet. Save a patch to create one.");
 }
 
+TEST_CASE("AC-F2.2 the browser says which layer a preset goes into")
+{
+    Folders folders;
+    Instance instance;
+    Screen s(instance);
+    auto& browser = s->playView().browser();
+    CHECK(browser.targetText().isEmpty());
+    s.click(row(s, "OB Pure"));
+    instance.set("p.keyMode", 1);
+    s.settle();
+    CHECK(browser.targetText() == "Loads into layer A");
+    CHECK(s->header().patchName().startsWith("A: OB Pure"));
+    s.session().selectLayer(1);
+    s.settle();
+    CHECK(browser.targetText() == "Loads into layer B");
+    s.click(row(s, "PS Pure"));
+    CHECK(s->header().patchName().startsWith("B: PS Pure"));
+    CHECK(browser.listBox().getSelectedRow() == rowOf(s, "PS Pure"));
+    s.session().selectLayer(0);
+    s.settle();
+    CHECK(s->header().patchName().startsWith("A: OB Pure"));
+    CHECK(browser.listBox().getSelectedRow() == rowOf(s, "OB Pure"));
+    s.session().initPatch();
+    s.settle();
+    CHECK(browser.targetText().isEmpty());
+    s.click(row(s, "CS Pure"));
+    CHECK(browser.targetText() == "Replaces both layers");
+    CHECK(s->header().patchName() == "CS Pure");
+}
+
 TEST_CASE("AC-F3.1 the Save dialog")
 {
     Folders folders;
@@ -642,7 +672,7 @@ TEST_CASE("AC-P1.1 the messages about files that cannot be loaded")
     CHECK(drop("other.polysub", R"({"format": "other", "version": 1})") == "other.polysub is not a PolySub preset.");
     CHECK(drop("empty.polysub", {}) == "empty.polysub is not a PolySub preset.");
     CHECK(drop("big.polysub", juce::String::repeatedString(" ", 1'100'000)) == "big.polysub is not a PolySub preset.");
-    CHECK(drop("new.polysub", R"({"format": "polysub-patch", "version": 3})")
+    CHECK(drop("new.polysub", R"({"format": "polysub-patch", "version": 4})")
           == "new.polysub was saved by a newer version of PolySub and cannot be loaded.");
 }
 

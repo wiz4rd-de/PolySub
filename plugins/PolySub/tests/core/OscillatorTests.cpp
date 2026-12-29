@@ -211,22 +211,38 @@ TEST_CASE("AC-E4.3 pulse width reaches the limit of each style")
 
 TEST_CASE("AC-E4.4 pulse-width modulation and the sum of two waveforms")
 {
-    {
-        Rig r;
-        r.set("a.osc1.saw", 0).set("a.osc1.pulse", 1).set("a.osc1.pw", 0.5).set("a.osc1.pwmSrc", 1);
-        r.set("a.osc1.pwmDepth", 0.5).pos("a.lfo1.rate", 0.9).start();
-        r.on(60);
-        double low = 1, high = 0;
-        r.run(1.0,
-              [&]
-              {
-                  const double duty = static_cast<double>(r.voice().last[ChDuty1]);
-                  low = std::min(low, duty);
-                  high = std::max(high, duty);
-              });
-        CHECK(low == Approx(0.5).margin(0.005));
-        CHECK(high == Approx(oscStyle(0).pwMax).margin(0.005));
-    }
+    // An LFO moves the width around the set one. In J8, J6 and P6 it only widens the pulse from there, at once
+    // whatever the LFO delay is.
+    for (int style = 0; style < numStyles; ++style)
+        for (const int source : { 1, 2 })
+            for (const bool pushesUp : { false, true }) // a waveform of 0 to 2 in the LFO's own style
+            {
+                const bool widens = oscStyle(style).lfoWidens;
+                CHECK(widens == (style == 0 || style == 1 || style == 7));
+                const std::string lfo = "a.lfo" + std::to_string(source) + ".";
+                Rig r;
+                r.set("a.osc1.saw", 0).set("a.osc1.pulse", 1).set("a.osc1.style", style).set("a.osc1.pwmSrc", source);
+                r.set("a.osc1.pw", widens ? 0 : 0.5).set("a.osc1.pwmDepth", widens ? 1 : 0.5).pos(lfo + "rate", 0.9);
+                if (pushesUp)
+                    r.set(lfo + "style", static_cast<int>(Style::MM)).set(lfo + "wave", 4);
+                if (widens)
+                    r.pos(lfo + "delay", 1);
+                r.start();
+                r.on(60);
+                double low = 1, high = 0;
+                r.run(1.0,
+                      [&]
+                      {
+                          const double duty = static_cast<double>(r.voice().last[ChDuty1]);
+                          low = std::min(low, duty);
+                          high = std::max(high, duty);
+                      });
+                CAPTURE(style, source, pushesUp);
+                const double max = oscStyle(style).pwMax;
+                CHECK(low == Approx(!widens && pushesUp ? 0.5 * (0.5 + max) : 0.5).margin(0.005));
+                CHECK(high == Approx(!widens && pushesUp ? 0.5 + 1.5 * (max - 0.5) : max).margin(0.005));
+                CHECK(low > 0.5 - 1.0e-6);
+            }
     // Waveforms add up, each at its own level: together they are exactly the sum of what each one gives alone.
     const std::array<std::string, 4> names { "saw", "pulse", "tri", "sine" };
     const auto oscillator = [&](int style, unsigned waveforms)

@@ -201,7 +201,10 @@ void Header::paint(juce::Graphics& g) { g.fillAll(ui.theme.frame); }
 
 juce::String Header::patchName() const
 {
-    return ui.session.texts().name + (ui.session.isModified() ? juce::String::fromUTF8(" \xe2\x80\xa2") : juce::String());
+    const auto& s = ui.session;
+    const int target = s.loadTarget();
+    const auto shown = target == Session::wholePatch ? s.texts().name : juce::String(target == 0 ? "A: " : "B: ") + s.origin().name;
+    return shown + (s.isModified() ? juce::String::fromUTF8(" \xe2\x80\xa2") : juce::String());
 }
 
 void Header::refresh()

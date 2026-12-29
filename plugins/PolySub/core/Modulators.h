@@ -175,10 +175,9 @@ struct Lfo
 
     double output(double level) const { return wave * gain * level; }
     /** The same shape between -1 and +1 in every style, for the tremolo. */
-    double centred(double level) const
-    {
-        return peak > 0 ? (2.0 * wave / peak - 1.0) * gain * level : output(level);
-    }
+    double centred(double level) const { return shape() * gain * level; }
+    /** The same shape between 0 and `level`, in front of the delay, for the pulse width of some styles (R-E4). */
+    double raised(double level) const { return 0.5 * (shape() + 1.0) * level; }
 
     /** `lockedPhase` >= 0 sets the phase (host position); `sampled` is the source of the Sample wave. */
     void advance(double dt, double hz, double lockedPhase, const LfoSettings& s, double sampled)
@@ -207,6 +206,9 @@ struct Lfo
     void updateGain(const LfoSettings& s) { gain = lfoDelayGain(s.style, s.delaySeconds, delayTime); }
 
 private:
+    /** The waveform between -1 and +1, also where it only pushes upwards. */
+    double shape() const { return peak > 0 ? 2.0 * wave / peak - 1.0 : wave; }
+
     void refresh(double dt, double hz, const LfoSettings& s, double sampled)
     {
         double w = 0;

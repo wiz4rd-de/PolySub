@@ -59,6 +59,7 @@ Browser::Browser(Ui& u) : Group(u), list("Sounds", nullptr)
     };
     factory = addSource("Factory", 14, &PresetFilter::factory);
     user = addSource("User", 100, &PresetFilter::user);
+    target = &caption({}, { 192, y, 178, 26 }, true, juce::Justification::centredRight);
     y += 34;
 
     list.setModel(this);
@@ -105,14 +106,26 @@ juce::String Browser::emptyText() const
     return f.user && !f.factory && !hasUserPresets ? "No user presets yet. Save a patch to create one." : "No sound matches. Try another word or category.";
 }
 
+juce::String Browser::targetText() const
+{
+    const auto& s = ui.session;
+    if (s.choice(patchParam(pp::keyMode)) == 0)
+        return {};
+    const int layer = s.loadTarget();
+    return layer == Session::wholePatch ? "Replaces both layers" : layer == 0 ? "Loads into layer A" : "Loads into layer B";
+}
+
 void Browser::refresh()
 {
     auto& s = ui.session;
     const auto& f = s.display.filter;
-    if (isStale || shownRevision != s.revision())
+    target->setText(targetText());
+    // The selected layer and the key mode decide which preset counts as the loaded one.
+    if (isStale || shownRevision != s.revision() || shownOrigin != s.origin())
     {
         isStale = false;
         shownRevision = s.revision();
+        shownOrigin = s.origin();
         auto& library = s.presets();
         rows = library.filter(f);
         notes.clear();
