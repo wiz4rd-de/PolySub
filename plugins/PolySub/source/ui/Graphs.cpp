@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 using namespace polysub;
 
@@ -23,18 +24,28 @@ juce::Path through(const std::vector<juce::Point<float>>& points)
 
 juce::Point<float> point(double x, double y) { return { static_cast<float>(x), static_cast<float>(y) }; }
 
-/** Samples f(0..1) -> -1..1 over the width. */
+/** Scale of a waveform drawing that shows -1 to `highest`. */
+struct WaveScale
+{
+    double zero, reach; ///< zero line from the top, and height of 1
+    WaveScale(float height, double highest)
+        : zero((0.08 + 0.84 * highest / (1 + highest)) * static_cast<double>(height)), reach(0.84 / (1 + highest) * static_cast<double>(height))
+    {
+    }
+};
+
+/** Samples f(0..1) -> -1..highest over the width. */
 template <typename F>
-juce::Path wave(float width, float height, F&& f)
+juce::Path wave(float width, float height, F&& f, double highest = 1)
 {
     const int n = juce::jmax(2, static_cast<int>(2 * width));
-    const double middle = 0.5 * static_cast<double>(height), reach = 0.42 * static_cast<double>(height);
+    const WaveScale scale(height, highest);
     std::vector<juce::Point<float>> points;
     points.reserve(static_cast<size_t>(n) + 1);
     for (int i = 0; i <= n; ++i)
     {
         const double u = static_cast<double>(i) / n;
-        points.push_back(point(u * static_cast<double>(width), middle - reach * f(u)));
+        points.push_back(point(u * static_cast<double>(width), scale.zero - scale.reach * f(u)));
     }
     return through(points);
 }
@@ -160,9 +171,11 @@ double frequencyPlace(double hz) { return std::log(hz / lowestHz) / std::log(hig
 double responseDb(const PositionSource& v, int layer, int style, double hz)
 {
     const auto at = [layer](int local) { return layerParam(layer, local); };
-    const double magnitude =
+    double magnitude =
         filterMagnitude(style, v.choice(at(lp::fltMode)), v.value(at(lp::fltCutoff)), v.value(at(lp::fltReso)), hz)
         * highpassMagnitude(v.choice(at(lp::hpfMode)) == 1, v.value(at(lp::hpfCutoff)), v.value(at(lp::hpfReso)), hz);
+    if (const int step = v.choice(at(lp::hpfJ6Step)); step > 0)
+        magnitude *= highpassMagnitude(false, j6HighpassCutoff(step), 0, hz);
     return 20 * std::log10(std::max(magnitude, 1.0e-9));
 }
 
@@ -184,9 +197,10 @@ juce::Path response(const PositionSource& v, int layer, int style, float width, 
 // LFO, oscillator, cross-modulation
 // ================================================================================================
 
-juce::Path lfoWave(int kind, double cycles, double level, double startPhase, float width, float height)
+juce::Path lfoWave(int style, int kind, double cycles, double level, double startPhase, float width, float height)
 {
     constexpr int random = 5, noise = 6;
+    const double peak = lfoPeak(style, kind);
     return wave(width, height,
                 [=](double u)
                 {
@@ -195,24 +209,33 @@ juce::Path lfoWave(int kind, double cycles, double level, double startPhase, flo
                         return level * pictureValue(static_cast<int>(12 * t));
                     if (kind >= random)
                         return level * pictureValue(static_cast<int>(t) + (kind == random ? 0 : 5));
-                    return level * lfoShape(kind, fraction(t));
-                });
+                    return level * lfoShape(kind, fraction(t), peak);
+                },
+                juce::jmax(1.0, peak));
+}
+
+float lfoZeroLine(int style, int kind, float height)
+{
+    return static_cast<float>(WaveScale(height, juce::jmax(1.0, lfoPeak(style, kind))).zero);
 }
 
 juce::Path oscillatorWave(const PositionSource& v, int layer, int oscillator, float width, float height)
 {
-    std::vector<lp::OscField> on;
-    for (const auto w : { lp::OscSaw, lp::OscPulse, lp::OscTri, lp::OscSine })
-        if (v.on(layerParam(layer, lp::osc(oscillator, w))))
+    const auto& levels = oscStyle(v.choice(layerParam(layer, lp::osc(oscillator, lp::OscStyle)))).levels;
+    std::vector<std::pair<lp::OscField, float>> on;
+    for (const auto& w : { std::pair { lp::OscSaw, levels.saw }, { lp::OscPulse, levels.pulse }, { lp::OscTri, levels.tri }, { lp::OscSine, levels.sine } })
+        if (v.on(layerParam(layer, lp::osc(oscillator, w.first))))
             on.push_back(w);
     const double d = duty(v, layer, oscillator);
+    // The sound adds them up at the level of each (R-E4); the drawing is scaled so that it always fits.
+    const double most = static_cast<double>(levels.loudest()) * static_cast<double>(on.size());
     return wave(width, height,
                 [&](double u)
                 {
                     double sum = 0;
-                    for (const auto w : on)
-                        sum += oscillatorShape(w, fraction(2 * u), d);
-                    return on.empty() ? 0.0 : sum / static_cast<double>(on.size());
+                    for (const auto& [w, level] : on)
+                        sum += static_cast<double>(level) * oscillatorShape(w, fraction(2 * u), d);
+                    return on.empty() ? 0.0 : sum / most;
                 });
 }
 
@@ -223,14 +246,16 @@ juce::Path crossModulatedWave(const PositionSource& v, int layer, float width, f
     for (const auto w : { lp::OscSaw, lp::OscSine, lp::OscTri, lp::OscPulse }) // the last one that is on counts
         if (v.on(at(lp::osc(0, w))))
             shape = w;
-    const double amount = v.value(at(lp::xmodOscAmt)) * (v.on(at(lp::xmodInvert)) ? -1 : 1);
+    const double sign = v.on(at(lp::xmodInvert)) ? -1 : 1, amount = v.value(at(lp::xmodOscAmt)) * sign;
+    // Four octaves are drawn as one and a half, so that the cycles stay visible.
+    const double octaves = 0.375 * crossModOctaves(v.choice(at(lp::osc(0, lp::OscStyle))), std::abs(amount)) * sign;
     const bool pitch = v.on(at(lp::xmodToOsc1)), width1 = v.on(at(lp::xmodToPw1));
     double phase = 0, last = 0;
     return wave(width, height,
                 [&](double u)
                 {
-                    const double s = amount * std::sin(juce::MathConstants<double>::twoPi * 2 * u);
-                    phase += 5 * (u - last) * (pitch ? std::exp2(1.5 * s) : 1.0);
+                    const double sine = std::sin(juce::MathConstants<double>::twoPi * 2 * u), s = amount * sine;
+                    phase += 5 * (u - last) * (pitch ? std::exp2(octaves * sine) : 1.0);
                     last = u;
                     return oscillatorShape(shape, fraction(phase), duty(v, layer, 0, width1 ? s : 0));
                 });

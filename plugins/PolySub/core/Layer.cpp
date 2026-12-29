@@ -15,7 +15,9 @@ constexpr double dampSeconds = 0.02;
 constexpr double coreFadeSeconds = 0.005;
 constexpr double driftSegment = 2.0;
 constexpr double fcLowest = 16.0, fcHighest = 30000.0;
-constexpr double bandLimit = 20000.0; ///< in front of Core A (R-E9)
+constexpr double bandLimit = 20000.0; ///< in front of the filter (R-E9)
+constexpr double doubledBelow = 130000.0; ///< oversampled rate below which the filter runs at twice that rate
+constexpr double postSineLevel = 1.25; ///< the CS-80's sine against its square (R-E10)
 
 constexpr double feetSemitones[5] = { -24, -12, 0, 12, 24 };
 
@@ -134,14 +136,20 @@ void Layer::setOversampling(int oversampling)
 {
     os = oversampling;
     const double fo = os * fs;
+    effects.setSourceRate(fo);
     logUnit = std::log2(440.0 * twoTo32 / fo);
     kernel.numSamples = step * os;
     kernel.oversampling = os;
     const double g = std::tan(pi * 5.0 / fo);
     kernel.dcCoefficient = static_cast<float>(g / (1.0 + g));
     kernel.bandG = static_cast<float>(std::tan(pi * bandLimit / fo));
-    kernel.logFcMin = static_cast<float>(std::log2(fcLowest / fo));
+    kernel.filterRate = fo < doubledBelow ? 2 : 1;
+    fFilter = kernel.filterRate * fo;
+    const double gFilter = std::tan(pi * 5.0 / fFilter);
+    kernel.filterDcCoefficient = static_cast<float>(gFilter / (1.0 + gFilter));
+    kernel.logFcMin = static_cast<float>(std::log2(fcLowest / fFilter));
     kernel.logFhMin = static_cast<float>(std::log2(5.0 / fo));
+    kernel.logFhMax = static_cast<float>(std::log2(0.45));
 
     // Pink noise at the host rate: poles two octaves apart from 12 Hz, a zero one octave above each.
     double energy = 0;
@@ -240,18 +248,16 @@ void Layer::refreshDerived()
     {
         d.semitones[o] = feetSemitones[choice(lp::osc(o, lp::OscFeet))] + value(lp::osc(o, lp::OscSemi));
         d.follows[o] = o == 0 || on(lp::osc(o, lp::OscKbd));
-        if (o > 0 && on(lp::osc(o, lp::OscLow)))
-            d.semitones[o] -= 84.0;
         const int style = choice(lp::osc(o, lp::OscStyle));
+        if (o > 0 && on(lp::osc(o, lp::OscLow)))
+            d.semitones[o] -= lowRangeSemitones(style);
         d.anyDivider = d.anyDivider || static_cast<Style>(style) == Style::PS;
 
         const auto& data = oscStyle(style);
         kernel.dutyMin[o] = static_cast<float>(1.0 - data.pwMax);
-        const int waves = (on(lp::osc(o, lp::OscSaw)) ? WaveSaw : 0) | (on(lp::osc(o, lp::OscPulse)) ? WavePulse : 0)
+        kernel.levels[o] = data.levels;
+        kernel.waves[o] = (on(lp::osc(o, lp::OscSaw)) ? WaveSaw : 0) | (on(lp::osc(o, lp::OscPulse)) ? WavePulse : 0)
                           | (on(lp::osc(o, lp::OscTri)) ? WaveTri : 0) | (on(lp::osc(o, lp::OscSine)) ? WaveSine : 0);
-        kernel.waves[o] = waves;
-        const int count = std::popcount(static_cast<unsigned>(waves));
-        kernel.waveNorm[o] = count > 0 ? static_cast<float>(1.0 / std::sqrt(count)) : 0.0f;
     }
     kernel.sync = on(lp::oscSync);
     kernel.subTwo = choice(lp::subOct) == 1;
@@ -268,6 +274,8 @@ void Layer::refreshDerived()
     for (int n = 0; n < numEnvs; ++n)
     {
         const int style = choice(lp::env(n, lp::EnvStyle));
+        d.envLimit[n][0] = envAttackLimit(style);
+        d.envLimit[n][1] = d.envLimit[n][2] = envDecayLimit(style);
         d.envBase[n][0] = envAttackTime(style, value(lp::env(n, lp::EnvAttack)));
         d.envBase[n][1] = envDecayTime(style, value(lp::env(n, lp::EnvDecay)));
         d.envBase[n][2] = envDecayTime(style, value(lp::env(n, lp::EnvRelease)));
@@ -276,8 +284,10 @@ void Layer::refreshDerived()
     {
         const int style = choice(lp::lfo(n, lp::LfoStyle));
         d.lfoRate[n] = lfoRateHz(style, value(lp::lfo(n, lp::LfoRate)));
+        d.lfo[n].style = style;
         d.lfo[n].delaySeconds = lfoDelaySeconds(style, value(lp::lfo(n, lp::LfoDelay)));
         d.lfo[n].wave = choice(lp::lfo(n, lp::LfoWave));
+        d.lfo[n].peak = lfoPeak(style, d.lfo[n].wave);
         d.lfo[n].lag = on(lp::lfo(n, lp::LfoLag));
     }
     d.logCutoff = std::log2(value(lp::fltCutoff));
@@ -376,12 +386,25 @@ void Layer::noteOn(int key, double velocity, bool fromArp)
     if (!accepts(key))
         return;
 
-    if (const int again = findHeld(key); again >= 0)
+    // A key that the pedal still holds counts as the latest one, except in Shared, where it keeps its turn.
+    const bool shared = monoMode == sharedMode;
+    int again = findHeld(key);
+    if (again >= 0 && !shared)
+    {
         removeHeld(again);
-    const bool detached = numHeld == 0;
+        again = -1;
+    }
+    const bool detached = numHeld == (again >= 0 ? 1 : 0);
+    if (shared && fromArp) // the arpeggiator plays one key at a time, also where a note overlaps the next
+        for (int i = numHeld - 1; i >= 0; --i)
+            if (held[static_cast<size_t>(i)].arp && i != again)
+            {
+                removeHeld(i);
+                again -= i < again ? 1 : 0;
+            }
     if (numHeld == static_cast<int>(held.size()))
         removeHeld(0);
-    held[static_cast<size_t>(numHeld++)] = { key, velocity, true, fromArp };
+    held[static_cast<size_t>(again >= 0 ? again : numHeld++)] = { key, velocity, true, fromArp };
 
     if (detached && on(lp::voiceDamp))
         for (auto& v : voices)
@@ -391,6 +414,11 @@ void Layer::noteOn(int key, double velocity, bool fromArp)
                 v.env[1].forceRelease();
             }
 
+    if (shared)
+    {
+        shareVoices(key, detached);
+        return;
+    }
     if (monoMode != 0)
     {
         const auto& pick = held[static_cast<size_t>(pickKey())];
@@ -426,11 +454,28 @@ void Layer::noteOff(int key, double releaseVelocity, bool fromArp)
 
 void Layer::releaseKey(int key, double releaseVelocity)
 {
-    if (monoMode == 0)
+    if (monoMode == 0 || monoMode == sharedMode)
     {
+        bool released = false;
         for (auto& v : voices)
             if (v.active && v.keyDown && v.key == key)
+            {
                 releaseVoice(v, releaseVelocity);
+                released = true;
+            }
+        if (monoMode == 0 || !released)
+            return;
+        // The voices go to the keys that have waited for one; without such a key they fade.
+        for (int i = 0; i < numHeld; ++i)
+        {
+            const int waiting = held[static_cast<size_t>(i)].key;
+            if (std::none_of(voices.begin(), voices.end(),
+                             [waiting](const Voice& v) { return v.active && v.keyDown && v.key == waiting; }))
+            {
+                shareVoices(-1, false);
+                return;
+            }
+        }
         return;
     }
     if (key != soloKey)
@@ -484,6 +529,63 @@ void Layer::startMono(int key, double velocity, bool detached, bool legatoMove)
         }
         else
             startVoice(i, key, note, velocity, detached, cents, gain);
+    }
+}
+
+/** Shared: all voices for the held keys, first come, first served. A key keeps the voices it has as far as its
+    share allows. `pressed` starts all of its voices, the other keys only those that they gain. */
+void Layer::shareVoices(int pressed, bool detached)
+{
+    const int count = voiceLimit, keys = std::min(numHeld, count);
+    if (keys == 0)
+        return;
+    const auto shareOf = [=](int turn) { return count / keys + (turn < count % keys ? 1 : 0); };
+
+    std::array<int, numVoices> turnOf {}, numOwned {};
+    std::array<bool, numVoices> gained {};
+    turnOf.fill(-1);
+    for (const bool gains : { false, true })
+        for (int turn = 0; turn < keys; ++turn)
+            for (int j = 0; j < count && numOwned[static_cast<size_t>(turn)] < shareOf(turn); ++j)
+            {
+                const auto k = static_cast<size_t>(j);
+                const auto& v = voices[k];
+                const bool has = v.active && v.keyDown && v.key == held[static_cast<size_t>(turn)].key;
+                if (turnOf[k] >= 0 || !(has || gains))
+                    continue;
+                turnOf[k] = turn;
+                gained[k] = gains;
+                ++numOwned[static_cast<size_t>(turn)];
+            }
+
+    // Every voice sounds at the same level however many keys are held, so the sum stays the same.
+    const double gain = 1.0 / std::sqrt(count);
+    bool hasStarted = false;
+    for (int turn = 0; turn < keys; ++turn)
+    {
+        const auto& k = held[static_cast<size_t>(turn)];
+        const int share = shareOf(turn);
+        int place = 0;
+        for (int j = 0; j < count; ++j)
+        {
+            if (turnOf[static_cast<size_t>(j)] != turn)
+                continue;
+            const double cents = share > 1 ? value(lp::voiceUniDetune) * (2.0 * place / (share - 1) - 1.0) : 0.0;
+            ++place;
+            if (gained[static_cast<size_t>(j)] || k.key == pressed)
+            {
+                if (!hasStarted)
+                    layerNoteStart(detached);
+                hasStarted = true;
+                startVoice(j, k.key, k.key, k.velocity, detached, cents, gain);
+            }
+            else
+            {
+                auto& v = voices[static_cast<size_t>(j)];
+                v.unisonCents = cents;
+                v.unisonGain = gain;
+            }
+        }
     }
 }
 
@@ -545,7 +647,8 @@ void Layer::layerNoteStart(bool detached)
 
 double Layer::uniformPhase(Voice& v, int o, double random)
 {
-    if (static_cast<Style>(choice(lp::osc(o, lp::OscStyle))) != Style::PS)
+    // In Shared the divider starts like the others: all voices of a key in phase would be up to 12 dB too loud.
+    if (static_cast<Style>(choice(lp::osc(o, lp::OscStyle))) != Style::PS || monoMode == sharedMode)
         return random;
     // Divider: the phase of the master oscillator of this pitch class, divided down (R-E5).
     const int note = static_cast<int>(std::lround((derived.follows[o] ? v.note : 60) + derived.semitones[o]
@@ -796,8 +899,7 @@ void Layer::advanceLayerModulators(const StepClock& clock)
     {
         if (!derived.srcNeeded[SrcLfo1 + n] || choice(lp::lfo(n, lp::LfoScope)) != 1)
             continue;
-        const double sampled =
-            latest != nullptr ? latest->sources[static_cast<size_t>(choice(lp::lfo(n, lp::LfoSampleSrc)))] : 0.0;
+        const double sampled = latest != nullptr ? sampledValue(n, latest->sources) : 0.0;
         layerLfo[static_cast<size_t>(n)].advance(dt, lfoHz(n, latest, clock), lockedPhase(n, clock), derived.lfo[n],
                                                  sampled);
     }
@@ -869,8 +971,10 @@ void Layer::refreshSources(Voice& v) const
         const auto& sums = ofLayer && lastVoice >= 0 ? voices[static_cast<size_t>(lastVoice)].sums : v.sums;
         const double level =
             clamp01(value(lp::lfo(n, lp::LfoAmp)) + sums[static_cast<size_t>(DstLfo1Rate + 2 * n + 1)]);
-        s[static_cast<size_t>(SrcLfo1 + n)] =
-            (ofLayer ? layerLfo[static_cast<size_t>(n)] : v.lfo[n]).output(level);
+        const auto& l = ofLayer ? layerLfo[static_cast<size_t>(n)] : v.lfo[n];
+        s[static_cast<size_t>(SrcLfo1 + n)] = l.output(level);
+        if (n == 0)
+            v.tremolo = l.centred(level);
     }
     s[SrcVibrato] = vibratoValue;
     s[SrcBend] = bend;
@@ -883,7 +987,7 @@ void Layer::refreshSources(Voice& v) const
         if (!need[SrcTrack1 + n])
             continue;
         int input = choice(lp::trkSrc(n));
-        const double x = s[static_cast<size_t>(input)];
+        const double x = s[static_cast<size_t>(input)], peak = lfoPeakOf(input);
         if (input == SrcLag)
             input = choice(lp::lagSrc);
         const bool envelope = input >= SrcEnv1 && input <= SrcEnv5;
@@ -891,10 +995,25 @@ void Layer::refreshSources(Voice& v) const
         double points[5];
         for (int p = 0; p < 5; ++p)
             points[p] = value(lp::trkPoint(n, p));
-        s[static_cast<size_t>(SrcTrack1 + n)] =
-            trackingValue(points, envelope ? clamp01(x) : (bipolar ? 0.5 * (x + 1.0) : x));
+        s[static_cast<size_t>(SrcTrack1 + n)] = trackingValue(
+            points, peak > 0 ? x / peak : (envelope ? clamp01(x) : (bipolar ? 0.5 * (x + 1.0) : x)));
     }
     applyForcedSources(v);
+}
+
+/** lfoPeak behind a source, also through the lag; 0 for everything else. */
+double Layer::lfoPeakOf(int source) const
+{
+    if (source == SrcLag)
+        source = choice(lp::lagSrc);
+    return source >= SrcLfo1 && source <= SrcLfo5 ? derived.lfo[source - SrcLfo1].peak : 0.0;
+}
+
+/** Input of the Sample waveform; an LFO that reaches above 1 is scaled down so that its whole shape fits. */
+double Layer::sampledValue(int n, const std::array<double, numSources>& sources) const
+{
+    const int source = choice(lp::lfo(n, lp::LfoSampleSrc));
+    return sources[static_cast<size_t>(source)] / std::max(1.0, lfoPeakOf(source));
 }
 
 /** Test interface. */
@@ -904,6 +1023,8 @@ void Layer::applyForcedSources(Voice& v) const
         for (size_t i = 0; i < forced.size(); ++i)
             if (!std::isnan(forced[i]))
                 v.sources[i] = forced[i];
+    if (forceSources && !std::isnan(forced[SrcLfo1]))
+        v.tremolo = forced[SrcLfo1];
 }
 
 void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
@@ -912,6 +1033,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
     const auto& sum = v.sums;
     const auto sumOf = [&](int destination) { return sum[static_cast<size_t>(destination)]; };
     const auto now = v.sources; // of the previous control step (R-E14)
+    const double tremolo = v.tremolo;
     const double lfo1 = now[SrcLfo1], lfo2 = now[SrcLfo2], e1 = now[SrcEnv1], pressureNow = now[SrcPressure];
     const double macro3 = patch(pp::macro(2)), macro4 = patch(pp::macro(3));
 
@@ -947,8 +1069,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
             continue;
         if (choice(lp::lfo(n, lp::LfoScope)) == 0)
         {
-            v.lfo[n].advance(dt, lfoHz(n, &v, clock), lockedPhase(n, clock), d.lfo[n],
-                             now[static_cast<size_t>(choice(lp::lfo(n, lp::LfoSampleSrc)))]);
+            v.lfo[n].advance(dt, lfoHz(n, &v, clock), lockedPhase(n, clock), d.lfo[n], sampledValue(n, now));
             wrapped[n] = v.lfo[n].wrapped;
         }
         else
@@ -978,7 +1099,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
         const auto time = [&](int which, double macro)
         {
             const double x = common + 4.0 * sumOf(destination + 1 + which) + (n < 2 ? 3.0 * macro : 0.0);
-            return std::clamp(x == 0 ? d.envBase[n][which] : d.envBase[n][which] * fastExp2(x), 0.0005, 60.0);
+            return std::clamp(x == 0 ? d.envBase[n][which] : d.envBase[n][which] * fastExp2(x), 0.0005, d.envLimit[n][which]);
         };
         using Segment = Envelope::Segment;
         EnvTimes times;
@@ -1020,8 +1141,9 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
 
     // ---- Cross-modulation ----
     const double sign = on(lp::xmodInvert) ? -1.0 : 1.0;
-    const double xmodOsc =
-        sign * clamp01(value(lp::xmodOscAmt) + sumOf(DstXmod)) * (on(lp::xmodContour) ? e1 : 1.0);
+    const double xmodAmount = clamp01(value(lp::xmodOscAmt) + sumOf(DstXmod));
+    const double xmodShape = sign * (on(lp::xmodContour) ? e1 : 1.0);
+    const double xmodOsc = xmodAmount * xmodShape;
     const double xmodEnv = sign * value(lp::xmodEnvAmt) * e1;
     out[ChXmod] = static_cast<float>(xmodOsc);
 
@@ -1033,6 +1155,8 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
     const double bendSemitones = bendNow * (bendNow >= 0 ? value(lp::bendUp) : value(lp::bendDown));
     const double shared = value(lp::layerDetune) + masterTune + v.unisonCents;
     const double beat = 25.0 * patch(pp::macro(5));
+    std::array<double, 3> levels {};
+    double levelSum = 0;
     static constexpr int pitchSwitches[2] = { lp::xmodToOsc1, lp::xmodToOsc2 };
     static constexpr int widthSwitches[2] = { lp::xmodToPw1, lp::xmodToPw2 };
     for (int o = 0; o < 3; ++o)
@@ -1060,6 +1184,9 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
             st += envSemitones;
         if (o < 2 && on(pitchSwitches[o]))
             st += 48.0 * xmodEnv;
+        if (o < 2)
+            out[static_cast<size_t>(ChXmodPitch1 + o)] =
+                static_cast<float>(crossModOctaves(style, xmodAmount) * xmodShape);
         st += 60.0 * (sumOf(DstPitch) + sumOf(DstOsc1Pitch + o)) + cents / 100.0;
 
         const double logPitch = (st - 69.0) / 12.0;
@@ -1069,7 +1196,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
         out[static_cast<size_t>(ChInc1 + o)] = static_cast<float>(f / fo * twoTo32);
         out[static_cast<size_t>(ChPitch1 + o)] = static_cast<float>(logPitch + logUnit);
 
-        // ---- Pulse width and level ----
+        // ---- Pulse width and level, before the share ----
         double width = value(lp::osc(o, lp::OscPw)) + sumOf(DstOsc1Pw + o);
         const int from = choice(lp::osc(o, lp::OscPwmSrc));
         if (from != 0)
@@ -1077,11 +1204,18 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
         if (o < 2 && on(widthSwitches[o]))
             width += xmodEnv;
         out[static_cast<size_t>(ChDuty1 + o)] = static_cast<float>(0.5 + (data.pwMax - 0.5) * width);
-        out[static_cast<size_t>(ChLevel1 + o)] =
-            static_cast<float>(clamp01(value(lp::osc(o, lp::OscLevel)) + sumOf(DstOsc1Level + o)));
+        levels[static_cast<size_t>(o)] = clamp01(value(lp::osc(o, lp::OscLevel)) + sumOf(DstOsc1Level + o));
+        if (kernel.waves[o] != 0)
+            levelSum += levels[static_cast<size_t>(o)];
     }
+    // ---- Levels: with a constant sum, several oscillators share the level of one ----
+    const double share = on(lp::oscConstantSum) ? 1.0 / std::max(1.0, levelSum) : 1.0;
+    for (int o = 0; o < 3; ++o)
+        out[static_cast<size_t>(ChLevel1 + o)] = static_cast<float>(share * levels[static_cast<size_t>(o)]);
     out[ChSub] = static_cast<float>(clamp01(value(lp::subLevel) + sumOf(DstSubLevel)));
-    out[ChNoise] = noiseOff ? 0.0f : static_cast<float>(clamp01(value(lp::noiseLevel) + sumOf(DstNoiseLevel)));
+    out[ChNoise] = noiseOff ? 0.0f
+                            : static_cast<float>(clamp01(value(lp::noiseLevel) + sumOf(DstNoiseLevel))
+                                                 * oscStyle(choice(lp::osc(0, lp::OscStyle))).noise);
 
     // ---- Filters ----
     {
@@ -1106,8 +1240,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
         v.resonance = resonance;
         out[ChRes] = static_cast<float>(activeFilter.core == FilterCore::Svf ? 1.0 / resonance : resonance);
 
-        const bool cascade = activeFilter.core == FilterCore::Ota || activeFilter.core == FilterCore::Ladder;
-        const double tune = cascade ? filterTune(activeStyle, resonance) : 1.0;
+        const double tune = filterTune(activeStyle, activeFilter, resonance);
         double forcedOctaves = 0;
         if (const auto* probe = probes[static_cast<size_t>(&v - voices.data())];
             probe != nullptr && probe->forceSource && toFilter)
@@ -1116,9 +1249,9 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
         const double wanted = d.logCutoff + octaves;
         v.fc = std::clamp(fastExp2(wanted + forcedOctaves), fcLowest, top);
         const double fcControl = forcedOctaves == 0 ? v.fc : std::clamp(fastExp2(wanted), fcLowest, top);
-        out[ChG] = static_cast<float>(tanPi(std::min(fcControl * tune / fo, 0.47)));
+        out[ChG] = static_cast<float>(tanPi(std::min(fcControl * tune, filterStyle(activeStyle).highest * fo) / fFilter));
         const double logTune = tune == 1.0 ? 0.0 : std::log2(tune);
-        out[ChLogFc] = static_cast<float>(std::clamp(wanted, -40.0, 40.0) - logFo + logTune);
+        out[ChLogFc] = static_cast<float>(std::clamp(wanted, -40.0, 40.0) - logFo - (kernel.filterRate - 1) + logTune);
 
         const double wantedHp = d.logHighpass + (on(lp::hpfLink) ? octaves : 0.0) + 5.0 * sumOf(DstHpf);
         v.fh = std::clamp(fastExp2(wantedHp), 5.0, 0.45 * fo);
@@ -1139,7 +1272,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
 
         double gain = contour * value(lp::ampLevel) * v.unisonGain;
         gain *= 1.0 - value(lp::ampVelAmt) * (1.0 - now[SrcVelocity]);
-        gain *= 1.0 - d.ampLfoDepth * (1.0 - lfo1) / 2.0;
+        gain *= 1.0 - d.ampLfoDepth * (1.0 - tremolo) / 2.0;
         const double keyLevel = value(lp::kbdLevelLow) * low + value(lp::kbdLevelHigh) * high;
         if (keyLevel != 0)
             gain *= std::pow(10.0, 12.0 * keyLevel / 20.0);
@@ -1161,7 +1294,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
             std::clamp(value(lp::ampPan) + value(lp::ampSpread) * side + sumOf(DstPan), -1.0, 1.0);
         out[ChLeft] = static_cast<float>(gain * std::cos((pan + 1.0) * pi / 4.0));
         out[ChRight] = static_cast<float>(gain * std::sin((pan + 1.0) * pi / 4.0));
-        out[ChSine] = static_cast<float>(value(lp::ampSine));
+        out[ChSine] = static_cast<float>(postSineLevel * value(lp::ampSine));
     }
 }
 
@@ -1225,7 +1358,6 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
     if (!kernel.xmodOn)
         kernel.xmodPitch[0] = kernel.xmodPitch[1] = kernel.xmodWidth[0] = kernel.xmodWidth[1] = kernel.xmodFilter =
             false;
-
     kernel.subOn = used(ChSub) || computeEverything;
     kernel.noiseOn = !noiseOff && (used(ChNoise) || computeEverything);
     kernel.sineOn = used(ChSine) || computeEverything;
@@ -1251,19 +1383,27 @@ void Layer::setUpKernel(const Channels* starts, const Channels* ends, int count)
 
     const auto& data = filterStyle(activeStyle);
     kernel.core = activeFilter.core;
+    kernel.threeSections = activeFilter.threeSections;
     kernel.vs = static_cast<float>(
         static_cast<Style>(activeStyle) == Style::OB && activeFilter.core == FilterCore::Svf ? 2.0 : data.vs);
     kernel.vf = static_cast<float>(data.vf);
     kernel.compensation = static_cast<float>(data.c);
+    kernel.averaged = data.averaged;
+    kernel.mixerLimit = static_cast<float>(data.mixerLimit);
+    kernel.ampVs = static_cast<float>(data.ampVs);
+    kernel.ampPeak = static_cast<float>(data.ampPeak);
+    kernel.biasS = static_cast<float>(data.biasS);
+    kernel.biasF = static_cast<float>(data.biasF);
+    kernel.clip = static_cast<float>(data.clip);
     kernel.svfMode = activeFilter.mode;
-    const auto& weights = modeWeights(activeFilter.mode);
+    const auto& weights = modeWeights(activeStyle, activeFilter.mode);
     for (size_t i = 0; i < weights.size(); ++i)
         kernel.weights[i] = static_cast<float>(weights[i]);
-    const double tune = activeFilter.core == FilterCore::Ota || activeFilter.core == FilterCore::Ladder
-                            ? filterTune(activeStyle, filterResonance(activeStyle, activeFilter.core, clamp01(value(lp::fltReso))))
-                            : 1.0;
+    const double tune =
+        filterTune(activeStyle, activeFilter,
+                   filterResonance(activeStyle, activeFilter.core, clamp01(value(lp::fltReso))));
     kernel.logFcMax =
-        static_cast<float>(std::log2(std::min(std::min(0.45 * fo, fcHighest) * tune / fo, 0.47)));
+        static_cast<float>(std::log2(std::min(std::min(0.45 * fo, fcHighest) * tune, data.highest * fo) / fFilter));
 }
 
 void Layer::render(float* out, const StepClock& clock)
@@ -1317,13 +1457,14 @@ void Layer::render(float* out, const StepClock& clock)
         setUpKernel(starts.data(), ends.data(), count);
 
         std::memset(bus, 0, sizeof(float) * 2 * static_cast<size_t>(n));
-        VoiceDsp spare[KernelGroup::size - 1];
+        VoiceDsp spare[KernelGroup::capacity];
         Channels zero {};
         zero[ChHpfDamp] = 1;
-        for (int first = 0; first < count; first += KernelGroup::size)
+        for (int first = 0, size = 4; first < count; first += size)
         {
             KernelGroup group;
-            for (int l = 0; l < KernelGroup::size; ++l)
+            group.size = size = groupSize != 0 ? groupSize : (count - first > 4 ? widestGroup() : 4);
+            for (int l = 0; l < size; ++l)
             {
                 if (first + l < count)
                 {
@@ -1336,7 +1477,7 @@ void Layer::render(float* out, const StepClock& clock)
                 }
                 else
                 {
-                    group.voice[l] = &spare[l - 1];
+                    group.voice[l] = &spare[l];
                     group.start[l] = group.end[l] = &zero;
                 }
             }
@@ -1349,17 +1490,8 @@ void Layer::render(float* out, const StepClock& clock)
         decimatorQuiet = std::min(decimatorQuiet + step, 1 << 20);
     }
 
-    const bool silent = decimatorQuiet > Decimator::tail + step;
-    if (silent)
-        std::memset(out, 0, sizeof(float) * 2 * static_cast<size_t>(step));
-    else
-    {
-        if (count == 0)
-            std::memset(bus, 0, sizeof(float) * 2 * static_cast<size_t>(n));
-        decimator.process(bus, out, step, os);
-    }
-
     EffectParams p;
+    p.j6HighpassStep = choice(lp::hpfJ6Step);
     const double macro8 = patch(pp::macro(7));
     p.ringOn = on(lp::ringOn);
     p.ringDepth = value(lp::ringDepth);
@@ -1380,6 +1512,8 @@ void Layer::render(float* out, const StepClock& clock)
         p.fxSpeed[k] = value(lp::fx(k, lp::FxSpeed));
         p.fxDepth[k] = value(lp::fx(k, lp::FxDepth));
         p.fxMix[k] = clamp01(value(lp::fx(k, lp::FxMix)) + macro8);
+        p.fxTogether[k] = choice(lp::fxJ6Motion(k)) == 1;
+        p.fxMono[k] = choice(lp::fxP6Output(k)) == 1;
     }
     p.dlyOn = on(lp::dlyOn);
     p.dlySeconds = delaySeconds(on(lp::dlySync), targetValue(lp::dlyTime), choice(lp::dlyNote), choice(lp::dlyFeel),
@@ -1389,6 +1523,19 @@ void Layer::render(float* out, const StepClock& clock)
     p.dlyMix = clamp01(value(lp::dlyMix) + macro8);
     p.level = value(lp::layerLevel);
     p.pan = value(lp::layerPan);
+
+    if (count == 0 && effects.hasSourceTail())
+        decimatorQuiet = 0;
+    const bool silent = decimatorQuiet > Decimator::tail + step;
+    if (silent)
+        std::memset(out, 0, sizeof(float) * 2 * static_cast<size_t>(step));
+    else
+    {
+        if (count == 0)
+            std::memset(bus, 0, sizeof(float) * 2 * static_cast<size_t>(n));
+        effects.processSource(bus, n, p);
+        decimator.process(bus, out, step, os);
+    }
     effects.process(out, step, p, silent);
 }
 

@@ -26,6 +26,8 @@ public:
 
 /** The value of parameter `index` at `position`, e.g. "77.5 ms", "+7.00 cents", "LP4". */
 std::string valueText(int index, double position, const PositionSource& all);
+/** A depth with a curve (R-M3) times `factor`, e.g. "3.00 st". */
+std::string depthText(int index, double position, const PositionSource& all, double factor = 1);
 /** The position for a text as a player types it; a missing unit means the one that is shown now. */
 std::optional<double> parseValue(int index, std::string_view text, const PositionSource& all);
 

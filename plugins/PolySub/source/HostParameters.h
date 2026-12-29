@@ -1,6 +1,6 @@
 #pragma once
 
-// The 820 host parameters (§4.1, "Host side"). They are generated from the parameter table; the values
+// The host parameters (§4.1, "Host side"). They are generated from the parameter table; the values
 // themselves live in one ParameterStore that the audio thread, the host and the interface share.
 
 #include "Format.h"
@@ -125,7 +125,7 @@ class HostParameter final : public juce::RangedAudioParameter
 {
 public:
     HostParameter(int number, ParameterStore& parameterStore)
-        : RangedAudioParameter(juce::ParameterID { toJuce(polysub::paramInfo(number).id), 1 }, hostName(number)),
+        : RangedAudioParameter(juce::ParameterID { toJuce(polysub::paramInfo(number).id), polysub::versionHint(number) }, hostName(number)),
           index(number),
           info(polysub::paramInfo(number)),
           store(parameterStore),

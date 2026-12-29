@@ -89,6 +89,7 @@ public:
                               ui.session.touch();
                           });
         routing->setTooltip("Which modulation each oscillator follows");
+        toggle(added(lp::oscConstantSum), "Constant sum", { x, 40, 128, 26 });
         toggle(lp::oscSync, "Sync 2 to 1", { x, 71, 128, 26 });
         selector(lp::subOct, "Sub octave", { x, 130, 62, 26 });
         selector(lp::noiseColor, "Noise colour", { x + 66, 130, 62, 26 });
@@ -115,7 +116,8 @@ private:
 // Filter, amplifier
 // ================================================================================================
 
-/** The high-pass in front of the main filter, a filter of its own with every style (R-E8). */
+/** The high-pass in front of the main filter, a filter of its own with every style (R-E8), and the four steps of the
+    Juno behind the sum of the voices (R-E18). */
 class HighPassBlock final : public Group
 {
 public:
@@ -124,8 +126,10 @@ public:
         heading("High-pass", { 10, 4, 120, 20 });
         knob(lp::hpfCutoff, "Cutoff", 4, 25);
         knob(lp::hpfReso, "Resonance", 62, 25).isEffective = [this] { return isOn(lp::hpfMode); };
-        multiSwitch(lp::hpfMode, "High-pass slope", { 126, 28, 124, 28 });
-        toggle(lp::hpfLink, "Moves with filter", { 126, 62, 124, 26 });
+        multiSwitch(lp::hpfMode, "High-pass slope", { 126, 8, 124, 26 });
+        toggle(lp::hpfLink, "Moves with filter", { 126, 38, 124, 26 });
+        caption("Juno", { 126, 68, 34, 26 });
+        multiSwitch(added(lp::hpfJ6Step), "Juno high-pass, all voices together", { 160, 68, 90, 26 });
     }
     void paint(juce::Graphics& g) override { ui.look->block(g, getLocalBounds().toFloat()); }
 };
@@ -308,12 +312,25 @@ public:
     {
         const auto fx = [this](lp::FxField f) { return lp::fx(k, f); };
         heading("Effect " + juce::String(k + 1), { 10, 10, 100, 26 });
-        selector(fx(lp::FxType), "Type", { 10, 46, 176, 26 });
-        text = &keep(std::make_unique<Caption>(ui, juce::String(), Weight::Regular, ui.theme.valueSize), { 10, 80, 176, 40 });
+        selector(fx(lp::FxType), "Type", { 10, 40, 176, 26 });
+        text = &keep(std::make_unique<Caption>(ui, juce::String(), Weight::Regular, ui.theme.valueSize), { 10, 69, 176, 20 });
+        // Switches that belong to some of the types, one row each
+        const auto option = [this](int row, int parameter, const juce::String& label, const juce::String& name) -> MultiSwitch&
+        {
+            const int y = 93 + 30 * row;
+            caption(label, { 10, y, 54, 26 });
+            return multiSwitch(parameter, name, { 66, y, 120, 26 });
+        };
+        option(0, added(lp::fxJ6Motion(k)), "I+II sides", "Chorus I+II motion").isEffective = [this] { return choice(lp::fx(k, lp::FxType)) == FxJ6Chorus12; };
+        option(1, added(lp::fxP6Output(k)), "P6 output", "Polysix effect output").isEffective = [this]
+        {
+            const int type = choice(lp::fx(k, lp::FxType));
+            return type == FxP6Chorus || type == FxP6Phase || type == FxP6Ensemble;
+        };
         int x = 12;
         for (const auto& [field, label] : { std::pair { lp::FxSpeed, "Speed" }, { lp::FxDepth, "Depth" }, { lp::FxMix, "Mix" } })
         {
-            knob(fx(field), label, x, 134).isEffective = [this] { return isOn(lp::fx(k, lp::FxType)); };
+            knob(fx(field), label, x, 154).isEffective = [this] { return isOn(lp::fx(k, lp::FxType)); };
             x += 60;
         }
     }
@@ -479,16 +496,16 @@ public:
     {
         const auto mode = [this] { return choice(lp::voiceMono); };
         heading("Voices", { 16, 12, 200, 22 });
-        multiSwitch(lp::voiceMono, "Voice mode", { 16, 42, 184, 28 });
-        selector(lp::voiceAssign, "Assignment", { 212, 43, 154, 26 }, 64).isEffective = [mode] { return mode() == 0; };
-        selector(lp::voicePriority, "Note priority", { 378, 43, 154, 26 }, 72).isEffective = [mode] { return mode() != 0; };
+        multiSwitch(lp::voiceMono, "Voice mode", { 16, 42, 204, 28 });
+        selector(lp::voiceAssign, "Assignment", { 230, 43, 146, 26 }, 64).isEffective = [mode] { return mode() == 0; };
+        selector(lp::voicePriority, "Note priority", { 386, 43, 146, 26 }, 72).isEffective = [mode] { return mode() == 1 || mode() == 2; };
         wideKnob(lp::voiceCount, "Voices", 16, 86);
         wideKnob(lp::voiceVariation, "Variation", 94, 86);
         wideKnob(lp::voiceUniVoices, "Unison voices", 172, 86).isEffective = [mode] { return mode() == 2; };
-        wideKnob(lp::voiceUniDetune, "Unison detune", 250, 86).isEffective = [mode] { return mode() == 2; };
-        toggle(lp::voiceLegato, "Legato", { 16, 182, 70, 26 }).isEffective = [mode] { return mode() != 0; };
-        toggle(lp::voiceDamp, "Damp old notes", { 92, 182, 112, 26 });
-        toggle(lp::voiceChord, "Chord memory", { 210, 182, 112, 26 });
+        wideKnob(lp::voiceUniDetune, "Unison detune", 250, 86).isEffective = [mode] { return mode() >= 2; };
+        toggle(lp::voiceLegato, "Legato", { 16, 182, 70, 26 }).isEffective = [mode] { return mode() == 1 || mode() == 2; };
+        toggle(lp::voiceDamp, "Damp old notes", { 92, 182, 112, 26 }).isEffective = [mode] { return mode() != 3; };
+        toggle(lp::voiceChord, "Chord memory", { 210, 182, 112, 26 }).isEffective = [mode] { return mode() != 3; };
         caption("Chord", { 348, 94, 60, 20 });
         chord = &keep(std::make_unique<Caption>(ui, juce::String(), Weight::Medium, ui.theme.headingSize, false), { 348, 116, 184, 40 });
         learn = &button("Learn chord", { 348, 182, 110, 26 }, [this] { ui.session.toggleChordLearning(ui.layer()); });

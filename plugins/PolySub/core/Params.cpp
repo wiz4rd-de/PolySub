@@ -28,10 +28,13 @@ const Labels retrigLabels { "Off", "Single", "Multi" };
 const Labels scopeLabels { "Voice", "Layer" };
 const Labels vibWaveLabels { "Sine", "Triangle", "Square", "Random" };
 const Labels assignLabels { "Rotate", "Reassign", "Reset" };
-const Labels monoLabels { "Poly", "Solo", "Unison" };
+const Labels monoLabels { "Poly", "Solo", "Unison", "Shared" };
 const Labels priorityLabels { "Last", "Low", "High" };
 const Labels glideModeLabels { "Off", "On", "Legato" };
 const Labels glideCurveLabels { "Linear", "Exponential", "Equal time" };
+const Labels j6MotionLabels { "Opposite", "Together" };
+const Labels p6OutputLabels { "Stereo", "Mono" };
+const Labels j6StepLabels { "0", "1", "2", "3" };
 const Labels dlyNoteLabels { "1/4", "1/8", "1/16" };
 const Labels dlyFeelLabels { "Straight", "Triplet", "Dotted" };
 const Labels keyModeLabels { "Single", "Layer", "Split" };
@@ -320,7 +323,7 @@ void addLayer(std::vector<ParamInfo>& out, const std::string& scope, int base)
     t.panel = "Effects";
     t.sw("ring.on", "Ring modulator", false);
     t.lin("ring.depth", "Ring modulator depth", 0, 1, 0.5, Unit::Percent);
-    t.exp("ring.speed", "Ring modulator speed", 0.5, 3000, 100, Unit::Hertz);
+    t.exp("ring.speed", "Ring modulator speed", 0.2, 3000, 100, Unit::Hertz);
     t.lin("ring.envDepth", "Ring modulator envelope", 0, 4, 0, Unit::Octaves);
     t.pow("ring.attack", "Ring modulator attack", 2, 0.001, 2, 0.001, Unit::Seconds);
     t.pow("ring.decay", "Ring modulator decay", 2, 0.01, 5, 0.5, Unit::Seconds);
@@ -357,6 +360,24 @@ void addLayer(std::vector<ParamInfo>& out, const std::string& scope, int base)
     t.choice("layer.channel", "Layer MIDI channel", channelLabels(), 0);
 }
 
+/** The parameters of one layer that came after the first release, in the order of lp. */
+void addLayerAdditions(std::vector<ParamInfo>& out, const std::string& scope, int base)
+{
+    Builder t { out, scope, "Effects", base };
+    for (int k = 1; k <= 2; ++k)
+        t.choice("fx" + std::to_string(k) + ".j6Motion", "Effect " + std::to_string(k) + " chorus I+II motion", j6MotionLabels, 0);
+
+    t.panel = "Filter";
+    t.choice("hpf.j6Step", "Juno high-pass", j6StepLabels, 0);
+
+    t.panel = "Effects";
+    for (int k = 1; k <= 2; ++k)
+        t.choice("fx" + std::to_string(k) + ".p6Output", "Effect " + std::to_string(k) + " Polysix output", p6OutputLabels, 0);
+
+    t.panel = "Oscillators";
+    t.sw("osc.constantSum", "Constant oscillator sum", false);
+}
+
 void addPatch(std::vector<ParamInfo>& out, int base)
 {
     Builder t { out, "p", "Header", base };
@@ -380,7 +401,7 @@ void addPatch(std::vector<ParamInfo>& out, int base)
     t.integer("arp.range", "Arpeggiator octaves", 1, 4, 1, Unit::None);
     t.sw("arp.sync", "Arpeggiator sync", true);
     t.choice("arp.div", "Arpeggiator note value", divisionLabels(), 14);
-    t.exp("arp.rate", "Arpeggiator speed", 1, 50, 8, Unit::StepsPerSecond);
+    t.exp("arp.rate", "Arpeggiator speed", 0.4, 50, 8, Unit::StepsPerSecond);
     t.lin("arp.gate", "Arpeggiator gate", 5, 100, 50, Unit::PercentPlain);
     t.sw("arp.latch", "Arpeggiator latch", false);
     t.choice("arp.target", "Arpeggiator plays layer", arpTargetLabels, 2);
@@ -487,8 +508,10 @@ const std::vector<ParamInfo>& paramTable()
         std::vector<ParamInfo> t;
         t.reserve(static_cast<size_t>(numParams));
         addLayer(t, "a", 0);
-        addLayer(t, "b", lp::count);
-        addPatch(t, 2 * lp::count);
+        addLayer(t, "b", lp::firstCount);
+        addPatch(t, 2 * lp::firstCount);
+        addLayerAdditions(t, "a", 0);
+        addLayerAdditions(t, "b", lp::firstCount);
         return t;
     }();
     return table;

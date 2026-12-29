@@ -17,19 +17,20 @@ struct Counter final : juce::AudioProcessorParameter::Listener
 };
 } // namespace
 
-TEST_CASE("AC-D1.1 the host sees the 820 parameters of the table")
+TEST_CASE("AC-D1.1 the host sees the parameters of the table")
 {
     Folders folders;
     Instance i;
     const auto& list = i.processor->getParameters();
-    REQUIRE(list.size() == 820);
-    for (int n = 0; n < 820; ++n)
+    REQUIRE(list.size() == 832);
+    REQUIRE(numParams == 832);
+    for (int n = 0; n < numParams; ++n)
     {
         const auto& info = paramInfo(n);
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(list[n]);
         REQUIRE(p != nullptr);
         CHECK(p->getParameterID() == juce::String(info.id));
-        CHECK(p->getVersionHint() == 1);
+        CHECK(p->getVersionHint() == (n < 820 ? 1 : 2));
         CHECK(p->isDiscrete() == info.isDiscrete());
         CHECK(p->isAutomatable());
         CHECK(static_cast<double>(p->getValue()) == Approx(info.defaultPosition).margin(1e-6));
@@ -37,6 +38,18 @@ TEST_CASE("AC-D1.1 the host sees the 820 parameters of the table")
         if (info.isDiscrete())
             CHECK(p->getNumSteps() == info.numSteps());
     }
+    // Later parameters stand behind those of the first release, first layer A, then layer B.
+    CHECK(paramInfo(819).id == "p.arp.target");
+    for (const auto& [n, id] : { std::pair { 820, "a.fx1.j6Motion" }, { 821, "a.fx2.j6Motion" }, { 822, "a.hpf.j6Step" },
+                                { 823, "a.fx1.p6Output" }, { 824, "a.fx2.p6Output" }, { 825, "a.osc.constantSum" },
+                                { 826, "b.fx1.j6Motion" }, { 827, "b.fx2.j6Motion" }, { 828, "b.hpf.j6Step" },
+                                { 829, "b.fx1.p6Output" }, { 830, "b.fx2.p6Output" }, { 831, "b.osc.constantSum" } })
+    {
+        CHECK(paramInfo(n).id == id);
+        CHECK(layerParam(layerOf(n), localOf(n)) == n);
+        CHECK(layerOf(n) == (n < 826 ? 0 : 1));
+    }
+    CHECK(list[826]->getName(100) == "B Effect 1 chorus I+II motion");
     CHECK(list[0]->getName(100) == "A " + juce::String(paramInfo(0).name));
 
     const juce::File docs(juce::String(POLYSUB_SOURCE_DIR) + "/docs/PARAMETERS.md");
@@ -128,6 +141,79 @@ TEST_CASE("AC-P1.1 states with missing, unknown and damaged content")
     CHECK(i.pos("a.flt.reso") == 0);
     CHECK(i.session().chords()[0] == makeChord({ 0, 7 }));
     CHECK(i.session().settings() == Settings());
+}
+
+TEST_CASE("AC-P1.1 a state of 1.1.0 gets the defaults of later parameters")
+{
+    Folders folders;
+    Instance i;
+    i.set("a.fx1.j6Motion", 1);
+    i.set("b.fx2.j6Motion", 1);
+    i.set("a.hpf.j6Step", 3);
+    i.set("b.fx1.p6Output", 1);
+    loadState(*i.processor, stateFromXml(R"(<PolySub stateVersion="1"><PARAM id="a.fx1.type" value="3"/></PolySub>)"));
+    CHECK(i.value("a.fx1.type") == 3);
+    CHECK(i.value("a.fx1.j6Motion") == 0);
+    CHECK(i.value("b.fx2.j6Motion") == 0);
+    CHECK(i.value("a.hpf.j6Step") == 0);
+    CHECK(i.value("b.fx1.p6Output") == 0);
+}
+
+TEST_CASE("AC-P1.2 a state of 1.1.0 keeps its voice mode")
+{
+    Folders folders;
+    for (int mode = 0; mode < 3; ++mode)
+    {
+        Instance i;
+        i.set("b.voice.mono", 3);
+        loadState(*i.processor, stateFromXml(R"(<PolySub stateVersion="1"><PARAM id="a.voice.mono" value=")"
+                                             + juce::String(mode) + R"(.0"/></PolySub>)"));
+        CHECK(i.value("a.voice.mono") == mode);
+        CHECK(i.value("b.voice.mono") == 0);
+        loadState(*i.processor, saveState(*i.processor));
+        CHECK(i.value("a.voice.mono") == mode);
+    }
+}
+
+TEST_CASE("AC-P1.2 a state of version 1 keeps its times, rates and speeds")
+{
+    Folders folders;
+    Instance i;
+    loadState(*i.processor, stateFromXml(R"(<PolySub stateVersion="1">
+        <PARAM id="a.env1.style" value="4"/><PARAM id="a.env1.release" value="0.5"/><PARAM id="a.env1.sustain" value="0.25"/>
+        <PARAM id="b.env2.style" value="3"/><PARAM id="b.env2.attack" value="0.5"/>
+        <PARAM id="a.lfo1.style" value="5"/><PARAM id="a.lfo1.rate" value="0.5"/><PARAM id="a.lfo2.rate" value="0.5"/>
+        <PARAM id="b.lfo1.style" value="4"/><PARAM id="b.lfo1.rate" value="0.5"/>
+        <PARAM id="b.lfo2.style" value="8"/><PARAM id="b.lfo2.rate" value="0.75"/>
+        <PARAM id="a.fx1.type" value="6"/><PARAM id="a.fx1.speed" value="0.5"/>
+        <PARAM id="a.ring.speed" value="0.5"/><PARAM id="p.arp.rate" value="0.5"/></PolySub>)"));
+    CHECK(envDecayTime(4, i.pos("a.env1.release")) == Approx(std::sqrt(0.001 * 20)).epsilon(1e-4));
+    CHECK(envAttackTime(3, i.pos("b.env2.attack")) == Approx(std::sqrt(0.001 * 10)).epsilon(1e-4));
+    CHECK(lfoRateHz(5, i.pos("a.lfo1.rate")) == Approx(std::sqrt(0.7 * 60)).epsilon(1e-4));
+    CHECK(lfoRateHz(4, i.pos("b.lfo1.rate")) == Approx(std::sqrt(0.05 * 40)).epsilon(1e-4));
+    CHECK(lfoRateHz(8, i.pos("b.lfo2.rate")) == Approx(0.1 * std::pow(1000.0, 0.75)).epsilon(1e-4));
+    CHECK(fxRateHz(6, i.pos("a.fx1.speed")) == Approx(0.6).epsilon(1e-4));
+    CHECK(i.value("a.ring.speed") == Approx(std::sqrt(0.5 * 3000)).epsilon(1e-4));
+    CHECK(i.value("p.arp.rate") == Approx(std::sqrt(50.0)).epsilon(1e-4));
+    CHECK(i.pos("a.env1.sustain") == 0.25);
+    CHECK(i.pos("a.lfo2.rate") == 0.5); // J8, whose range is the same
+
+    // Saved again it has today's version, and nothing is converted twice.
+    const auto positions = i.positions();
+    const auto saved = saveState(*i.processor);
+    loadState(*i.processor, saved);
+    CHECK(i.positions() == positions);
+
+    // The whole range of the CS LFO rate and of the ring modulator speed
+    for (const double x : { 0.0, 0.3, 0.8, 1.0 })
+    {
+        CAPTURE(x);
+        const juce::String at(x);
+        loadState(*i.processor, stateFromXml(R"(<PolySub stateVersion="1"><PARAM id="b.lfo2.style" value="5"/><PARAM id="b.lfo2.rate" value=")"
+                                             + at + R"("/><PARAM id="b.ring.speed" value=")" + at + R"("/></PolySub>)"));
+        CHECK(lfoRateHz(5, i.pos("b.lfo2.rate")) == Approx(0.7 * std::pow(60 / 0.7, x)).epsilon(1e-4));
+        CHECK(i.value("b.ring.speed") == Approx(0.5 * std::pow(6000.0, x)).epsilon(1e-4));
+    }
 }
 
 TEST_CASE("R-P2 a state set or read by another thread")

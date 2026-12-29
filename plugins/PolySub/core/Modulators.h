@@ -141,7 +141,9 @@ private:
 
 struct LfoSettings
 {
+    int style = 0;
     int wave = 0;
+    double peak = 0; ///< of a waveform that only pushes upwards (lfoPeak)
     bool lag = false;
     double delaySeconds = 0;
 };
@@ -154,6 +156,7 @@ struct Lfo
     double delayTime = -1; ///< seconds since the last delay start, -1 before the first
     double wave = 0;     ///< waveform after the lag, before delay and level
     double gain = 1;     ///< delay gain
+    double peak = 0;     ///< lfoPeak of the waveform
     bool wrapped = false;
     Random random;
 
@@ -171,6 +174,11 @@ struct Lfo
     void startDelay() { delayTime = 0; }
 
     double output(double level) const { return wave * gain * level; }
+    /** The same shape between -1 and +1 in every style, for the tremolo. */
+    double centred(double level) const
+    {
+        return peak > 0 ? (2.0 * wave / peak - 1.0) * gain * level : output(level);
+    }
 
     /** `lockedPhase` >= 0 sets the phase (host position); `sampled` is the source of the Sample wave. */
     void advance(double dt, double hz, double lockedPhase, const LfoSettings& s, double sampled)
@@ -196,12 +204,7 @@ struct Lfo
         updateGain(s);
     }
 
-    void updateGain(const LfoSettings& s)
-    {
-        gain = s.delaySeconds <= 0 || delayTime < 0
-                   ? 1.0
-                   : std::clamp((delayTime / s.delaySeconds - 0.25) / 0.75, 0.0, 1.0);
-    }
+    void updateGain(const LfoSettings& s) { gain = lfoDelayGain(s.style, s.delaySeconds, delayTime); }
 
 private:
     void refresh(double dt, double hz, const LfoSettings& s, double sampled)
@@ -220,7 +223,7 @@ private:
                     held = std::clamp(sampled, -1.0, 1.0);
                 w = held;
                 break;
-            default: w = lfoShape(s.wave, phase); break;
+            default: w = lfoShapeSmoothed(s.wave, phase, hz * dt, s.peak); break;
         }
         if (s.lag)
         {
@@ -230,6 +233,7 @@ private:
         else
             smooth = w;
         wave = w;
+        peak = s.peak;
     }
 };
 

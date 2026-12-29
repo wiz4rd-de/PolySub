@@ -288,7 +288,7 @@ void EnvelopeView::paint(juce::Graphics& g)
 std::vector<double> FilterView::inputs() const
 {
     std::vector<double> list { static_cast<double>(ui.layer()) };
-    addPositions(list, { lp::fltStyle, lp::fltMode, lp::fltCutoff, lp::fltReso, lp::hpfMode, lp::hpfCutoff, lp::hpfReso });
+    addPositions(list, { lp::fltStyle, lp::fltMode, lp::fltCutoff, lp::fltReso, lp::hpfMode, lp::hpfCutoff, lp::hpfReso, lp::hpfJ6Step });
     return list;
 }
 
@@ -403,7 +403,7 @@ void OscillatorView::paint(juce::Graphics& g)
 std::vector<double> LfoView::inputs() const
 {
     std::vector<double> list { static_cast<double>(ui.layer()) };
-    addPositions(list, { lp::lfo(lfo, lp::LfoWave), lp::lfo(lfo, lp::LfoAmp), lp::lfo(lfo, lp::LfoPhase) });
+    addPositions(list, { lp::lfo(lfo, lp::LfoStyle), lp::lfo(lfo, lp::LfoWave), lp::lfo(lfo, lp::LfoAmp), lp::lfo(lfo, lp::LfoPhase) });
     return list;
 }
 
@@ -411,12 +411,14 @@ void LfoView::paint(juce::Graphics& g)
 {
     const auto area = getLocalBounds().toFloat();
     ui.look->inset(g, area);
-    g.setColour(ui.theme.line);
-    g.drawLine(0, area.getCentreY(), area.getWidth(), area.getCentreY(), ui.theme.hairline);
     const auto inner = area.reduced(6);
     auto& s = ui.session;
+    const int style = s.choice(ui.at(lp::lfo(lfo, lp::LfoStyle))), wave = s.choice(ui.at(lp::lfo(lfo, lp::LfoWave)));
+    const float zero = inner.getY() + graphs::lfoZeroLine(style, wave, inner.getHeight());
+    g.setColour(ui.theme.line);
+    g.drawLine(0, zero, area.getWidth(), zero, ui.theme.hairline);
     strokeAt(g,
-             graphs::lfoWave(s.choice(ui.at(lp::lfo(lfo, lp::LfoWave))), 2, s.value(ui.at(lp::lfo(lfo, lp::LfoAmp))),
+             graphs::lfoWave(style, wave, 2, s.value(ui.at(lp::lfo(lfo, lp::LfoAmp))),
                              s.position(ui.at(lp::lfo(lfo, lp::LfoPhase))), inner.getWidth(), inner.getHeight()),
              inner.getPosition(), ui.theme.source[static_cast<size_t>(SrcLfo1 + lfo)], ui.theme.graphLine);
 }

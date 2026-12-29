@@ -62,7 +62,7 @@ TEST_CASE("AC-F1.1 the first launch")
         CHECK(s->playView().isShowing());
         CHECK_FALSE(s->soundView().isShowing());
         auto& browser = s->playView().browser();
-        CHECK(browser.numPresets() == 16);
+        CHECK(browser.numPresets() == static_cast<int>(factoryBank().size()));
         CHECK(browser.searchField().isEmpty());
         s.press(s.centre(s.named("Keyboard")));
         CHECK(instance.run(0.2).getMagnitude(0, 9600) > 0.01f);
@@ -94,7 +94,7 @@ TEST_CASE("AC-F2.1 selecting a preset in the browser")
     auto& browser = s->playView().browser();
     s.click(row(s, browser.rowTexts(0)[0]));
     s.click("Previous");
-    CHECK(s->header().patchName() == browser.rowTexts(15)[0]);
+    CHECK(s->header().patchName() == browser.rowTexts(browser.numPresets() - 1)[0]);
     s.click("Next");
     CHECK(s->header().patchName() == browser.rowTexts(0)[0]);
 
@@ -486,7 +486,7 @@ TEST_CASE("AC-F12.1 renaming and deleting a user preset")
     s.pick("Delete");
     s.click("Delete");
     CHECK_FALSE(presetFile("New name").existsAsFile());
-    CHECK(s->playView().browser().numPresets() == 16);
+    CHECK(s->playView().browser().numPresets() == static_cast<int>(factoryBank().size()));
 }
 
 TEST_CASE("AC-F13.1 a file dropped on the editor")
@@ -642,7 +642,7 @@ TEST_CASE("AC-P1.1 the messages about files that cannot be loaded")
     CHECK(drop("other.polysub", R"({"format": "other", "version": 1})") == "other.polysub is not a PolySub preset.");
     CHECK(drop("empty.polysub", {}) == "empty.polysub is not a PolySub preset.");
     CHECK(drop("big.polysub", juce::String::repeatedString(" ", 1'100'000)) == "big.polysub is not a PolySub preset.");
-    CHECK(drop("new.polysub", R"({"format": "polysub-patch", "version": 2})")
+    CHECK(drop("new.polysub", R"({"format": "polysub-patch", "version": 3})")
           == "new.polysub was saved by a newer version of PolySub and cannot be loaded.");
 }
 

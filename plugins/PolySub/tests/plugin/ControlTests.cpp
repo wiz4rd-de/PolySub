@@ -464,6 +464,23 @@ TEST_CASE("AC-U3.2 a control without effect is dimmed and still works")
     s.click("Effects");
     for (const auto* id : { "a.ring.speed", "a.res.f1", "a.fx1.mix", "a.dly.time", "a.dly.note" })
         CHECK(isDimmed(id));
+    for (int type = 0; type < numFxTypes; ++type)
+    {
+        instance.set("a.fx1.type", type);
+        INFO("effect " << type);
+        CHECK(isDimmed("a.fx1.j6Motion") == (type != FxJ6Chorus12));
+        CHECK(isDimmed("a.fx2.j6Motion"));
+        CHECK(isDimmed("a.fx1.p6Output") == (type != FxP6Chorus && type != FxP6Phase && type != FxP6Ensemble));
+        CHECK(isDimmed("a.fx2.p6Output"));
+    }
+    instance.set("a.fx1.type", FxJ6Chorus1); // dimmed, and still works
+    for (const auto* id : { "a.fx1.j6Motion", "a.fx1.p6Output" })
+    {
+        const auto area = s.areaOf(s.control<MultiSwitch>(id)).toFloat();
+        s.click(area.getCentre().translated(area.getWidth() / 4, 0));
+        CHECK(isDimmed(id));
+        CHECK(instance.value(id) == 1);
+    }
     instance.set("a.dly.on", 1);
     CHECK_FALSE(isDimmed("a.dly.time"));
     CHECK(isDimmed("a.dly.note"));
@@ -475,6 +492,19 @@ TEST_CASE("AC-U3.2 a control without effect is dimmed and still works")
     instance.set("a.voice.mono", 2);
     CHECK(isDimmed("a.voice.assign"));
     CHECK_FALSE(isDimmed("a.voice.uniDetune"));
+    for (const auto* id : { "a.voice.priority", "a.voice.uniVoices", "a.voice.legato", "a.voice.damp", "a.voice.chord" })
+        CHECK_FALSE(isDimmed(id));
+    instance.set("a.voice.mono", 3);
+    CHECK_FALSE(isDimmed("a.voice.uniDetune"));
+    CHECK_FALSE(isDimmed("a.voice.count"));
+    for (const auto* id : { "a.voice.assign", "a.voice.priority", "a.voice.uniVoices", "a.voice.legato", "a.voice.damp",
+                            "a.voice.chord" })
+        CHECK(isDimmed(id));
+    auto& mode = s.control<MultiSwitch>("a.voice.mono");
+    s.click(s.areaOf(mode).toFloat().getTopLeft().translated(6, 6));
+    CHECK(instance.value("a.voice.mono") == 0);
+    s.click(s.areaOf(mode).toFloat().getBottomRight().translated(-6, -6));
+    CHECK(instance.value("a.voice.mono") == 3);
 }
 
 TEST_CASE("AC-U3.3 the header knobs that come and go, and Routing")

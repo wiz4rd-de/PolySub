@@ -56,6 +56,7 @@ TEST_CASE("AC-D1.2 every law at the positions 0, 0.5 and 1")
     CHECK(value("a.voice.uniDetune", 1) == Approx(50));
     CHECK(value("a.glide.time", 0.2) == Approx(0.2));
     CHECK(value("a.ramp2.time", 1) == Approx(30));
+    CHECK(value("a.ring.speed", 0) == Approx(0.2));
     CHECK(value("a.ring.speed", 1) == Approx(3000));
     CHECK(value("a.ring.decay", 0.5) == Approx(0.01 + 4.99 / 4));
     CHECK(value("a.res.f2", 0) == Approx(60));
@@ -63,6 +64,7 @@ TEST_CASE("AC-D1.2 every law at the positions 0, 0.5 and 1")
     CHECK(value("a.dly.feedback", 1) == Approx(95));
     CHECK(value("p.volume", 0) == Approx(-24));
     CHECK(value("p.tempo", 1) == Approx(300));
+    CHECK(value("p.arp.rate", 0) == Approx(0.4));
     CHECK(value("p.arp.rate", 1) == Approx(50));
     CHECK(value("p.arp.gate", 0) == Approx(5));
 }
@@ -183,7 +185,7 @@ TEST_CASE("AC-N1.3 skipping what is not heard does not change a sample")
 TEST_CASE("AC-N6.1 random values every block for 60 s")
 {
     const int part = GENERATE(range(0, 6)); // 10 s each
-    const double seconds = sanitized ? 1 : 10;
+    const double seconds = sanitized ? 3 : 10; // the CS-80 part stays quiet for the first two
     Rig r;
     r.patch = bench::fullLoad(static_cast<Style>(part)).patch;
     r.start();

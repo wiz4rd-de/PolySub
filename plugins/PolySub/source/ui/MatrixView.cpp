@@ -182,9 +182,13 @@ std::vector<MatrixView::PanelEntry> MatrixView::panelEntries() const
         const int index = ui.at(local);
         if (juce::exactlyEqual(s.value(index), 0.0))
             return;
-        const int curve = paramInfo(index).curveParam; // only depths of LFOs and vibrato have one: they swing both ways
-        auto text = source + " " + toJuce(arrow) + " " + destination + ", " + (curve >= 0 ? toJuce(plusMinus) : juce::String())
-                    + toJuce(valueText(index, s.position(index), s.values()));
+        const int curve = paramInfo(index).curveParam; // only depths of LFOs and vibrato have one: they swing both ways ...
+        const double peak = local == lp::oscLfoDepth || local == lp::fltLfoDepth ? lfoPeak(choice(lp::lfo(0, lp::LfoStyle)), choice(lp::lfo(0, lp::LfoWave))) : 0;
+        auto text = source + " " + toJuce(arrow) + " " + destination + ", ";
+        if (peak > 0) // ... except for the waveforms that only push upwards
+            text += "0 to +" + toJuce(depthText(index, s.position(index), s.values(), peak));
+        else
+            text += (curve >= 0 ? toJuce(plusMinus) : juce::String()) + toJuce(valueText(index, s.position(index), s.values()));
         if (curve >= 0)
             text += " (" + toJuce(curveLabels()[static_cast<size_t>(s.choice(curve))]) + ")";
         entries.push_back({ local, text });

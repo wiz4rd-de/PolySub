@@ -83,6 +83,8 @@ struct Rig
     {
         engine->loadPatch(patch);
         engine->prepare(fs, settings);
+        for (int l = 0; l < numLayers; ++l)
+            layer(l).groupSize = groupSize;
         started = true;
         return *this;
     }
@@ -213,6 +215,7 @@ struct Rig
     }
 
     double fs;
+    int groupSize = 0; ///< see Layer::groupSize
     EngineSettings settings;
     EnginePatch patch = EnginePatch::init();
     std::unique_ptr<Engine> engine = std::make_unique<Engine>();

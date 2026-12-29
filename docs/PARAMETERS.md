@@ -240,7 +240,7 @@ for the host; the default is shown as the interface shows it.
 | 231 | `a.voice.count` | Voices | INT(1, 16) | 8 | 0.466667 | yes | Voice |
 | 232 | `a.voice.assign` | Assignment | CHOICE(Rotate, Reassign, Reset) | Rotate | 0.000000 | yes | Voice |
 | 233 | `a.voice.damp` | Damp old notes | SW | Off | 0.000000 | yes | Voice |
-| 234 | `a.voice.mono` | Voice mode | CHOICE(Poly, Solo, Unison) | Poly | 0.000000 | yes | Voice |
+| 234 | `a.voice.mono` | Voice mode | CHOICE(Poly, Solo, Unison, Shared) | Poly | 0.000000 | yes | Voice |
 | 235 | `a.voice.priority` | Note priority | CHOICE(Last, Low, High) | Last | 0.000000 | yes | Voice |
 | 236 | `a.voice.legato` | Legato | SW | Off | 0.000000 | yes | Voice |
 | 237 | `a.voice.uniVoices` | Unison voices | INT(2, 16) | 4 | 0.142857 | yes | Voice |
@@ -367,7 +367,7 @@ for the host; the default is shown as the interface shows it.
 | 358 | `a.mx20.curve` | Slot 20 curve | CHOICE(Linear, Soft, Quadratic, Cubic) | Linear | 0.000000 | yes | Matrix |
 | 359 | `a.ring.on` | Ring modulator | SW | Off | 0.000000 | yes | Effects |
 | 360 | `a.ring.depth` | Ring modulator depth | LIN(0.00, 1.00) | 50.0 % | 0.500000 | no | Effects |
-| 361 | `a.ring.speed` | Ring modulator speed | EXP(0.50, 3000) | 100 Hz | 0.609036 | no | Effects |
+| 361 | `a.ring.speed` | Ring modulator speed | EXP(0.20, 3000) | 100 Hz | 0.646291 | no | Effects |
 | 362 | `a.ring.envDepth` | Ring modulator envelope | LIN(0.00, 4.00) | 0.00 oct | 0.000000 | no | Effects |
 | 363 | `a.ring.attack` | Ring modulator attack | POW(2.00; 0.00, 2.00) | 1.00 ms | 0.000000 | no | Effects |
 | 364 | `a.ring.decay` | Ring modulator decay | POW(2.00; 0.01, 5.00) | 500 ms | 0.313363 | no | Effects |
@@ -633,7 +633,7 @@ for the host; the default is shown as the interface shows it.
 | 624 | `b.voice.count` | Voices | INT(1, 16) | 8 | 0.466667 | yes | Voice |
 | 625 | `b.voice.assign` | Assignment | CHOICE(Rotate, Reassign, Reset) | Rotate | 0.000000 | yes | Voice |
 | 626 | `b.voice.damp` | Damp old notes | SW | Off | 0.000000 | yes | Voice |
-| 627 | `b.voice.mono` | Voice mode | CHOICE(Poly, Solo, Unison) | Poly | 0.000000 | yes | Voice |
+| 627 | `b.voice.mono` | Voice mode | CHOICE(Poly, Solo, Unison, Shared) | Poly | 0.000000 | yes | Voice |
 | 628 | `b.voice.priority` | Note priority | CHOICE(Last, Low, High) | Last | 0.000000 | yes | Voice |
 | 629 | `b.voice.legato` | Legato | SW | Off | 0.000000 | yes | Voice |
 | 630 | `b.voice.uniVoices` | Unison voices | INT(2, 16) | 4 | 0.142857 | yes | Voice |
@@ -760,7 +760,7 @@ for the host; the default is shown as the interface shows it.
 | 751 | `b.mx20.curve` | Slot 20 curve | CHOICE(Linear, Soft, Quadratic, Cubic) | Linear | 0.000000 | yes | Matrix |
 | 752 | `b.ring.on` | Ring modulator | SW | Off | 0.000000 | yes | Effects |
 | 753 | `b.ring.depth` | Ring modulator depth | LIN(0.00, 1.00) | 50.0 % | 0.500000 | no | Effects |
-| 754 | `b.ring.speed` | Ring modulator speed | EXP(0.50, 3000) | 100 Hz | 0.609036 | no | Effects |
+| 754 | `b.ring.speed` | Ring modulator speed | EXP(0.20, 3000) | 100 Hz | 0.646291 | no | Effects |
 | 755 | `b.ring.envDepth` | Ring modulator envelope | LIN(0.00, 4.00) | 0.00 oct | 0.000000 | no | Effects |
 | 756 | `b.ring.attack` | Ring modulator attack | POW(2.00; 0.00, 2.00) | 1.00 ms | 0.000000 | no | Effects |
 | 757 | `b.ring.decay` | Ring modulator decay | POW(2.00; 0.01, 5.00) | 500 ms | 0.313363 | no | Effects |
@@ -822,7 +822,19 @@ for the host; the default is shown as the interface shows it.
 | 813 | `p.arp.range` | Arpeggiator octaves | INT(1, 4) | 1 | 0.000000 | yes | Play |
 | 814 | `p.arp.sync` | Arpeggiator sync | SW | On | 1.000000 | yes | Play |
 | 815 | `p.arp.div` | Arpeggiator note value | CHOICE(8/1, 4/1, 2/1, 1/1, 1/2., 1/2, 1/2T, 1/4., 1/4, 1/4T, 1/8., 1/8, 1/8T, 1/16., 1/16, 1/16T, 1/32) | 1/16 | 0.875000 | yes | Play |
-| 816 | `p.arp.rate` | Arpeggiator speed | EXP(1.00, 50.0) | 8.00 steps/s | 0.531551 | no | Play |
+| 816 | `p.arp.rate` | Arpeggiator speed | EXP(0.40, 50.0) | 8.00 steps/s | 0.620451 | no | Play |
 | 817 | `p.arp.gate` | Arpeggiator gate | LIN(5.00, 100) | 50.0 % | 0.473684 | no | Play |
 | 818 | `p.arp.latch` | Arpeggiator latch | SW | Off | 0.000000 | yes | Play |
 | 819 | `p.arp.target` | Arpeggiator plays layer | CHOICE(A, B, Both) | Both | 1.000000 | yes | Play |
+| 820 | `a.fx1.j6Motion` | Effect 1 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
+| 821 | `a.fx2.j6Motion` | Effect 2 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
+| 822 | `a.hpf.j6Step` | Juno high-pass | CHOICE(0, 1, 2, 3) | 0 | 0.000000 | yes | Filter |
+| 823 | `a.fx1.p6Output` | Effect 1 Polysix output | CHOICE(Stereo, Mono) | Stereo | 0.000000 | yes | Effects |
+| 824 | `a.fx2.p6Output` | Effect 2 Polysix output | CHOICE(Stereo, Mono) | Stereo | 0.000000 | yes | Effects |
+| 825 | `a.osc.constantSum` | Constant oscillator sum | SW | Off | 0.000000 | yes | Oscillators |
+| 826 | `b.fx1.j6Motion` | Effect 1 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
+| 827 | `b.fx2.j6Motion` | Effect 2 chorus I+II motion | CHOICE(Opposite, Together) | Opposite | 0.000000 | yes | Effects |
+| 828 | `b.hpf.j6Step` | Juno high-pass | CHOICE(0, 1, 2, 3) | 0 | 0.000000 | yes | Filter |
+| 829 | `b.fx1.p6Output` | Effect 1 Polysix output | CHOICE(Stereo, Mono) | Stereo | 0.000000 | yes | Effects |
+| 830 | `b.fx2.p6Output` | Effect 2 Polysix output | CHOICE(Stereo, Mono) | Stereo | 0.000000 | yes | Effects |
+| 831 | `b.osc.constantSum` | Constant oscillator sum | SW | Off | 0.000000 | yes | Oscillators |

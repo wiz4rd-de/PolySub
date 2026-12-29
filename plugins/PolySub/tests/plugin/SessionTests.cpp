@@ -136,8 +136,9 @@ TEST_CASE("AC-F4.1 start from one synth")
     const auto& p5 = recipe(2).sound.positions;
     for (int n = 0; n < lp::count; ++n)
     {
-        CHECK(s.position(n) == static_cast<double>(before[static_cast<size_t>(n)]));
-        CHECK(s.position(layerParam(1, n)) == Approx(p5[static_cast<size_t>(n)]).margin(1e-6));
+        const auto a = static_cast<size_t>(layerParam(0, n));
+        CHECK(s.position(layerParam(0, n)) == static_cast<double>(before[a]));
+        CHECK(s.position(layerParam(1, n)) == Approx(p5[a]).margin(1e-6));
     }
     CHECK(i.value("p.keyMode") == 0);
     CHECK(s.texts().name == "Init");
@@ -213,8 +214,8 @@ TEST_CASE("AC-F11.1 copy, swap and init are one step each")
     s.swapLayers();
     for (int n = 0; n < lp::count; ++n)
     {
-        CHECK(s.position(n) == static_cast<double>(before[static_cast<size_t>(layerParam(1, n))]));
-        CHECK(s.position(layerParam(1, n)) == static_cast<double>(before[static_cast<size_t>(n)]));
+        CHECK(s.position(layerParam(0, n)) == static_cast<double>(before[static_cast<size_t>(layerParam(1, n))]));
+        CHECK(s.position(layerParam(1, n)) == static_cast<double>(before[static_cast<size_t>(layerParam(0, n))]));
     }
     CHECK(s.chords()[1] == chords[0]);
     s.undo();
@@ -222,7 +223,7 @@ TEST_CASE("AC-F11.1 copy, swap and init are one step each")
     CHECK(s.chords() == chords);
     s.copyLayer(0);
     for (int n = 0; n < lp::count; ++n)
-        CHECK(s.position(layerParam(1, n)) == s.position(n));
+        CHECK(s.position(layerParam(1, n)) == s.position(layerParam(0, n)));
     CHECK(s.chords()[1] == chords[0]);
     s.undo();
     CHECK(i.positions() == before);
@@ -334,7 +335,7 @@ TEST_CASE("AC-P3.1 saving under a factory name creates a user preset")
     i.set("a.flt.cutoff", 432);
     CHECK(s.savePreset({ "Init", "Bass", "Me", "x" }, false) == Session::SaveResult::Saved);
     CHECK(presetFile("Init").existsAsFile());
-    CHECK(s.presets().all().size() == 17);
+    CHECK(s.presets().all().size() == factoryBank().size() + 1);
     s.loadPreset(entry(i, "Init"));
     CHECK(i.value("a.flt.cutoff") == Approx(paramInfo(idOf("a.flt.cutoff")).valueAt(paramInfo(idOf("a.flt.cutoff")).defaultPosition)).epsilon(1e-4));
     s.loadPreset(entry(i, "Init", true));
@@ -439,7 +440,7 @@ TEST_CASE("AC-F13.1 import and export")
     };
     CHECK(rejected("") == PresetResult::NotAPreset);
     CHECK(rejected("{}") == PresetResult::NotAPreset);
-    CHECK(rejected("{\"format\": \"polysub-patch\", \"version\": 2}") == PresetResult::Newer);
+    CHECK(rejected("{\"format\": \"polysub-patch\", \"version\": 3}") == PresetResult::Newer);
     CHECK(rejected(juce::String(writePreset(Patch())) + juce::String::repeatedString(" ", 1100000)) == PresetResult::NotAPreset);
 }
 
@@ -483,7 +484,7 @@ TEST_CASE("AC-P5.1 two thousand user presets")
     presetFile("Aa broken").replaceWithText("no");
     Instance i;
     auto& library = i.session().presets();
-    CHECK(library.all().size() == 16 + 1999); // the broken file is one of the first 2,000
+    CHECK(library.all().size() == factoryBank().size() + 1999); // the broken file is one of the first 2,000
     CHECK(library.isTruncated());
     CHECK(library.unreadable() == juce::StringArray("Aa broken.polysub"));
     size_t found = 0;
@@ -514,7 +515,9 @@ TEST_CASE("AC-U11.1 characters in the list and the search")
     i.session().savePreset({ juce::String::fromUTF8("Caf\xc3\xa9"), "Pad", {}, {} }, false);
     CHECK(library.filter({ "CAFE", {}, true, true }).size() == 1);
     CHECK(library.filter({ {}, "Pad", false, true }).size() == 1);
-    CHECK(library.filter({ {}, "Bass", true, true }).size() == 1);
+    const auto& bank = factoryBank();
+    CHECK(library.filter({ {}, "Bass", true, true }).size()
+          == static_cast<size_t>(std::count_if(bank.begin(), bank.end(), [](const Patch& p) { return p.category == "Bass"; })));
 }
 
 TEST_CASE("R-U2 nudges of one control join to one gesture until 500 ms pass")

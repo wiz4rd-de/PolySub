@@ -1,5 +1,6 @@
 // AC-E10 to AC-E14: amplifier, envelopes, LFOs, ramps, tracking generators, lag; AC-M: the matrix.
 
+#include "Patch.h"
 #include "Rig.h"
 
 using namespace polysub;
@@ -36,21 +37,25 @@ TEST_CASE("AC-E10.1 velocity, tremolo, keyboard and pressure act on the level")
         r.run(0.1);
         CHECK(gainOf(r.voice()) / level == Approx(0.752).margin(0.002));
     }
-    {
-        Rig r;
-        r.pos("a.amp.lfoDepth", std::sqrt(0.5)).pos("a.lfo1.rate", 0.9).start();
-        r.on(60);
-        r.run(0.1);
-        double low = 9, high = 0;
-        r.run(0.5,
-              [&]
-              {
-                  low = std::min(low, gainOf(r.voice()) / level);
-                  high = std::max(high, gainOf(r.voice()) / level);
-              });
-        CHECK(low == Approx(0.5).margin(0.01));
-        CHECK(high == Approx(1.0).margin(0.01));
-    }
+    for (int style = 0; style < numStyles; ++style)
+        for (int wave = 0; wave < 5; ++wave)
+        {
+            CAPTURE(style, wave);
+            Rig r;
+            r.pos("a.amp.lfoDepth", std::sqrt(0.5)).set("a.lfo1.style", style).set("a.lfo1.wave", wave);
+            r.pos("a.lfo1.rate", lfoRatePosition(style, 10)).start();
+            r.on(60);
+            r.run(0.1);
+            double low = 9, high = 0;
+            r.run(0.5,
+                  [&]
+                  {
+                      low = std::min(low, gainOf(r.voice()) / level);
+                      high = std::max(high, gainOf(r.voice()) / level);
+                  });
+            CHECK(low == Approx(0.5).margin(0.01));
+            CHECK(high == Approx(1.0).margin(0.01));
+        }
     {
         Rig r;
         r.set("a.kbd.levelHigh", 1).start();
@@ -104,6 +109,25 @@ TEST_CASE("AC-E10.3 post-filter sine and the gate contour")
         for (int n = 2; n < 6; ++n)
             CHECK(decibels(toneLevel(r.left, 440 * n, r.fs, 9600) / toneLevel(r.left, 440, r.fs, 9600)) < -60);
     }
+    // On the CS-80 the sine has 1.00 V and the square 0.80 V, peak to peak. The fundamental of a square is 4/pi
+    // times its height.
+    const auto fundamental = [](int style, bool post, double level)
+    {
+        Rig r;
+        r.set("a.flt.style", style).set("a.osc1.style", style).set("a.flt.cutoff", 20000).set("a.flt.reso", 0);
+        r.set("a.osc1.saw", 0).set("a.osc1.pulse", 1).pos("a.osc1.level", post ? 0 : level);
+        r.pos("a.amp.sine", post ? level : 0).start();
+        r.on(57);
+        r.run(1);
+        return decibels(toneLevel(r.left, 220, r.fs, 9600));
+    };
+    const int cs = static_cast<int>(Style::CS);
+    for (const double level : { 0.25, 0.5, 1.0 })
+        CHECK(fundamental(cs, true, level) - fundamental(cs, false, level)
+              == Approx(decibels(1.25 * std::numbers::pi / 4)).margin(0.1));
+    for (int style = 0; style < numStyles; ++style)
+        CHECK(fundamental(style, true, 1) == Approx(fundamental(cs, true, 1)).margin(0.01));
+
     Rig r;
     r.set("a.amp.envMode", 1).set("a.env2.attack", 1).start();
     r.on(60);
@@ -174,6 +198,122 @@ TEST_CASE("AC-E10.4 start below the base line, delayed notes, free voices")
     CHECK(peak(r.left) == 0);
 }
 
+TEST_CASE("AC-E10.5 the filter of the Memorymoog overdrives the amplifier")
+{
+    struct Harmonics
+    {
+        double third, highest, level;
+    };
+    const auto analyse = [](const std::vector<float>& x, double f, double rate)
+    {
+        const double first = toneLevel(x, f, rate);
+        Harmonics h { decibels(toneLevel(x, 3 * f, rate) / first), -200, decibels(first) };
+        for (int n = 2; n <= 15; ++n)
+            h.highest = std::max(h.highest, decibels(toneLevel(x, n * f, rate) / first));
+        return h;
+    };
+    const auto triangles = [&](int count, double amplitude, double sustain, bool atFilter)
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::MM)).set("a.flt.cutoff", 20000).set("a.flt.keyTrack", 0);
+        r.set("a.env2.sustain", sustain).set("a.env2.decay", 0.01);
+        for (int o = 1; o <= 3; ++o)
+        {
+            const auto osc = "a.osc" + std::to_string(o);
+            r.set(osc + ".saw", 0).set(osc + ".tri", 1).set(osc + ".level", o <= count ? amplitude : 0);
+        }
+        r.start();
+        r.on(48);
+        r.step();
+        for (int o = 1; o < 3; ++o)
+            r.voice().dsp.u[VoiceDsp::UsPhase1 + o] = r.voice().dsp.u[VoiceDsp::UsPhase1];
+        auto& t = r.tap();
+        r.run(0.5);
+        r.clearAudio();
+        r.run(1);
+        return analyse(atFilter ? t.filter : t.voice, 440.0 * std::exp2((48 - 69) / 12.0), r.fo());
+    };
+    const auto sine = triangles(1, 0.6, 1, false);
+    CHECK(sine.highest < -35);
+    CHECK(triangles(1, 0.6, 1, true).third == Approx(-19).margin(1));
+    CHECK(triangles(1, 1, 1, false).third > -22);
+    CHECK(triangles(3, 1, 1, false).third > -13);
+
+    // The overdrive does not depend on the envelope.
+    const auto quiet = triangles(1, 1, 0.1, false), loud = triangles(1, 1, 1, false);
+    CHECK(quiet.level < loud.level - 15);
+    CHECK(quiet.third == Approx(loud.third).margin(0.5));
+
+    // The resonance does not pass through it.
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::MM)).set("a.flt.cutoff", 500).set("a.flt.reso", 1);
+        r.set("a.flt.keyTrack", 0).set("a.osc1.level", 0).start();
+        r.on(60);
+        auto& t = r.tap();
+        r.run(2);
+        r.clearAudio();
+        r.run(1.5);
+        CHECK(analyse(t.filter, strongest(t.filter, r.fo(), 0, 262144), r.fo()).highest < -30);
+    }
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::MM)).set("a.flt.cutoff", 20).set("a.osc1.level", 0);
+        r.set("a.amp.sine", 1).start();
+        r.on(69);
+        auto& t = r.tap();
+        r.run(0.5);
+        r.clearAudio();
+        r.run(1);
+        CHECK(analyse(t.voice, 440, r.fo()).highest < -60);
+    }
+}
+
+TEST_CASE("AC-E10.6 mixer clipping and overdrive of the Memorymoog alias little")
+{
+    for (const int waves : { +WaveSaw, +WavePulse, WaveSaw | WavePulse | WaveTri })
+        for (const int note : { 60, 84, 96, 108 })
+            for (const int os : { 2, 4 })
+            {
+                Rig r(48000, os);
+                r.set("a.flt.style", static_cast<double>(Style::MM)).set("a.flt.cutoff", 12000).set("a.flt.reso", 0.65);
+                r.set("a.flt.keyTrack", 0);
+                for (int o = 1; o <= 3; ++o)
+                {
+                    const auto osc = "a.osc" + std::to_string(o);
+                    r.set(osc + ".saw", (waves & WaveSaw) != 0).set(osc + ".pulse", (waves & WavePulse) != 0);
+                    r.set(osc + ".tri", (waves & WaveTri) != 0).set(osc + ".pw", 0.4).set(osc + ".level", 1);
+                }
+                r.start();
+                r.on(note);
+                auto& t = r.tap();
+                r.run(1.7);
+                CAPTURE(waves, note, os);
+                CHECK(aliasLevel(decimate(t.voice, os), 440.0 * std::exp2((note - 69) / 12.0), r.fs, 20000, 12000)
+                      < (os == 2 ? -50 : -80));
+            }
+}
+
+TEST_CASE("AC-E10.7 the presets with the filter of the Memorymoog kept their loudness")
+{
+    // RMS before the overdrive was added, chord of four notes at velocity 127
+    const std::pair<const char*, double> before[] = { { "MM Pure", -21.3 }, { "Three makers", -22.2 }, { "Moog ensemble", -18.5 } };
+    for (const auto& [name, level] : before)
+    {
+        const auto& bank = factoryBank();
+        const auto found = std::find_if(bank.begin(), bank.end(), [&](const Patch& p) { return p.name == name; });
+        REQUIRE(found != bank.end());
+        Rig r;
+        r.patch = found->sound;
+        r.set("p.volume", 0).start();
+        for (const int key : { 48, 55, 60, 64 })
+            r.on(key, 127);
+        r.run(1.5);
+        CAPTURE(name);
+        CHECK(decibels(rms(r.left)) == Approx(level).margin(1));
+    }
+}
+
 // ================================ Envelopes ================================
 
 TEST_CASE("AC-E11.1 times of every envelope style")
@@ -222,8 +362,12 @@ TEST_CASE("AC-E11.1 times of every envelope style")
     CHECK(envAttackTime(1, 0.5) == Approx(0.001 + 0.25 * 2.999));
     CHECK(envDecayTime(1, 1) == Approx(12));
     CHECK(envAttackTime(2, 0.5) == Approx(0.001 * std::pow(30000, std::pow(0.5, 0.73))));
-    CHECK(envDecayTime(3, 1) == Approx(15));
-    CHECK(envAttackTime(4, 1) == Approx(20));
+    CHECK(envAttackTime(3, 0) == Approx(0.0017));
+    CHECK(envAttackTime(3, 1) == Approx(25));
+    CHECK(envDecayTime(3, 0) == Approx(0.006));
+    CHECK(envDecayTime(3, 1) == Approx(85));
+    CHECK(envAttackTime(4, 1) == Approx(16));
+    CHECK(envDecayTime(4, 1) == Approx(90));
     CHECK(envAttackTime(5, 1) == Approx(1));
     CHECK(envDecayTime(5, 0) == Approx(0.01));
     CHECK(envDecayTime(6, 1) == Approx(20));
@@ -388,21 +532,112 @@ TEST_CASE("AC-E11.6 a style change keeps the level and uses the new times")
     CHECK(t == Approx(tau).margin(0.02 * tau + r.dt()));
 }
 
+TEST_CASE("AC-E11.7 the longest times of M12 and OB and the limit of modulated times")
+{
+    // Position 1 of the attack and the release, measured on the voice and on the sound
+    struct Longest
+    {
+        Style style;
+        double attack, release;
+    };
+    for (const auto& row : { Longest { Style::M12, 16, 90 }, Longest { Style::OB, 25, 85 } })
+    {
+        CAPTURE(styleLabels()[static_cast<size_t>(row.style)]);
+        const double tau = row.release / 5;
+        Rig r;
+        r.set("a.env2.style", static_cast<double>(row.style)).pos("a.env2.attack", 1).pos("a.env2.release", 1);
+        r.set("a.flt.envAmt", 0).start();
+        r.on(60);
+        CHECK(secondsUntil(r, 40, [&] { return r.voice().env[1].segment == Segment::Decay; }) == Approx(row.attack).epsilon(0.02));
+        const auto loudness = [&]
+        {
+            r.clearAudio();
+            r.run(0.5);
+            return rms(r.left);
+        };
+        const double full = loudness();
+        r.off(60);
+        r.run(tau - 0.25);
+        CHECK(loudness() / full == Approx(std::exp(-1.0)).epsilon(0.02));
+        r.run(4 * tau - 0.5);
+        CHECK(loudness() / full == Approx(std::exp(-5.0)).epsilon(0.02)); // -43 dB
+        r.clearAudio();
+        const double rest = secondsUntil(r, 60, [&] { return !r.voice().active; });
+        CHECK(row.release + 0.25 + rest == Approx(tau * std::log(2000.0)).epsilon(0.02));
+        r.run(0.01);
+        r.clearAudio();
+        r.run(0.1);
+        CHECK(peak(r.left) == 0);
+    }
+
+    // Position 0 of OB, at the resolution of the control step
+    {
+        Rig r;
+        r.set("a.env2.style", static_cast<double>(Style::OB)).pos("a.env2.attack", 0).pos("a.env2.release", 0).start();
+        r.on(60);
+        const auto& e = r.voice().env[1];
+        CHECK(secondsUntil(r, 1, [&] { return e.segment == Segment::Decay; }) == Approx(0.0017).margin(r.dt()));
+        r.run(0.1);
+        r.off(60);
+        const double from = e.level;
+        CHECK(secondsUntil(r, 1, [&] { return e.level <= from * std::exp(-1.0); }) == Approx(0.0012).margin(r.dt()));
+    }
+
+    // The matrix asks for 16 times the longest time.
+    struct Row
+    {
+        Style style;
+        double attack, release;
+    };
+    for (const auto& row : { Row { Style::M12, 60, 180 }, Row { Style::OB, 60, 170 }, Row { Style::J8, 60, 60 },
+                             Row { Style::P5, 60, 60 } })
+    {
+        CAPTURE(styleLabels()[static_cast<size_t>(row.style)]);
+        for (const bool attack : { true, false })
+        {
+            Rig r;
+            r.set("a.env1.style", static_cast<double>(row.style)).pos("a.env1.attack", attack ? 1 : 0).pos("a.env1.release", 1);
+            r.set("a.env1.sustain", 1).set("a.mx01.src", SrcVelocity).set("a.mx01.dst", DstEnv1Delay + (attack ? 1 : 3));
+            r.set("a.mx01.amt", 1).pos("a.env2.release", 1).start();
+            r.on(60);
+            const auto& e = r.voice().env[0];
+            if (attack)
+            {
+                const double target = envAttackTarget(static_cast<int>(row.style));
+                r.run(row.attack / 4);
+                CHECK(e.level == Approx(target > 0 ? target * (1 - std::pow((target - 1) / target, 0.25)) : 0.25).epsilon(0.02));
+                continue;
+            }
+            r.run(0.1);
+            r.off(60);
+            r.run(4);
+            CHECK(e.level == Approx(std::exp(-5 * 4 / row.release)).epsilon(0.005));
+        }
+    }
+}
+
 // ================================ LFOs ================================
+
+/** Table of R-E12; the silent part and the fade-in are fractions of the delay time, the fade-in of P6 takes 0.15 s. */
+struct LfoRange
+{
+    double low, high, delay, silent = 0.25, fade = 0.75;
+    double silence(double td) const { return silent * td; }
+    double fadeIn(double td) const { return fade > 0 ? fade * td : std::min(0.15, td); }
+};
+static constexpr LfoRange lfoTable[numStyles] = { { 0.03362, 30, 4, 1, 1 }, { 0.3, 20, 2, 1, 0.5 }, { 0.04, 20, 5 },
+                                                  { 0.1, 20, 5 },           { 1.0 / 30, 25, 5 },    { 0.2, 200, 5 },
+                                                  { 0.1, 100, 5 },          { 0.033, 50, 8, 1, 0 }, { 0.1, 200, 5 } };
+
+/** Top of the sawtooths and the square that start at 0 (P5, OB, MM); 0: they swing between -1 and +1. */
+static constexpr double highestOfRising[numStyles] = { 0, 0, 2, 1, 0, 0, 2, 0, 0 };
 
 TEST_CASE("AC-E12.1 rate and delay of every LFO style")
 {
-    struct Range
-    {
-        double low, high, delay;
-    };
-    static constexpr Range table[numStyles] = { { 0.03362, 30, 4 }, { 0.3, 20, 2 }, { 0.04, 20, 5 },
-                                                { 0.1, 20, 5 },     { 0.05, 40, 5 }, { 0.7, 60, 5 },
-                                                { 0.1, 100, 5 },    { 0.033, 50, 8 }, { 0.1, 100, 5 } };
     for (int style = 0; style < numStyles; ++style)
     {
         CAPTURE(styleLabels()[static_cast<size_t>(style)]);
-        const auto& row = table[style];
+        const auto& row = lfoTable[style];
         CHECK(lfoDelaySeconds(style, 1) == Approx(row.delay));
         for (const double x : { 0.0, 0.5, 1.0 })
         {
@@ -422,10 +657,10 @@ TEST_CASE("AC-E12.1 rate and delay of every LFO style")
         CHECK(r.layer().layerLfo[0].gain == 1);
         r.on(60);
         const double td = row.delay * 0.25;
-        r.run(1.1 * td,
+        r.run(1.1 * (row.silence(td) + row.fadeIn(td)),
               [&]
               {
-                  const double ideal = std::clamp((r.time / td - 0.25) / 0.75, 0.0, 1.0);
+                  const double ideal = std::clamp((r.time - row.silence(td)) / row.fadeIn(td), 0.0, 1.0);
                   if (std::abs(r.layer().layerLfo[0].gain - ideal) > 0.005)
                       FAIL_CHECK("gain " << r.layer().layerLfo[0].gain << " instead of " << ideal);
               });
@@ -434,21 +669,31 @@ TEST_CASE("AC-E12.1 rate and delay of every LFO style")
 
 TEST_CASE("AC-E12.2 waveforms, random values, sampling and lag")
 {
-    for (int wave = 0; wave < 5; ++wave)
-    {
-        Rig r;
-        r.set("a.lfo1.wave", wave).pos("a.flt.lfoDepth", 0.5).pos("a.lfo1.rate", 0.6).start();
-        r.run(2,
-              [&]
-              {
-                  const auto& l = r.layer().layerLfo[0];
-                  const double p = l.phase;
-                  const double ideal[5] = { p < 0.25 ? 4 * p : (p < 0.75 ? 2 - 4 * p : 4 * p - 4),
-                                            std::sin(2 * std::numbers::pi * p), 2 * p - 1, 1 - 2 * p, p < 0.5 ? 1.0 : -1.0 };
-                  if (std::abs(l.wave - ideal[wave]) > 0.02)
-                      FAIL_CHECK("wave " << wave << " at " << p);
-              });
-    }
+    for (int style = 0; style < numStyles; ++style)
+        for (int wave = 0; wave < 5; ++wave)
+        {
+            const double highest = wave < 2 ? 0 : highestOfRising[style];
+            Rig r;
+            r.set("a.lfo1.style", style).set("a.lfo1.wave", wave).pos("a.flt.lfoDepth", 0.5);
+            r.pos("a.lfo1.rate", lfoRatePosition(style, 2)).start();
+            r.run(2,
+                  [&]
+                  {
+                      const auto& l = r.layer().layerLfo[0];
+                      const double p = l.phase;
+                      const double ideal[5] = { p < 0.25 ? 4 * p : (p < 0.75 ? 2 - 4 * p : 4 * p - 4),
+                                                std::sin(2 * std::numbers::pi * p), 2 * p - 1, 1 - 2 * p,
+                                                p < 0.5 ? 1.0 : -1.0 };
+                      const double expected = highest > 0 ? highest * (ideal[wave] + 1) / 2 : ideal[wave];
+                      // A jump is spread over the control step on each side of it.
+                      const double cycles = 2 * r.dt() * (1 + 1e-6);
+                      const auto isNear = [&](double at) { return std::abs(p - at - std::round(p - at)) < cycles; };
+                      const bool jumps = wave >= 2 && (isNear(0) || (wave == 4 && isNear(0.5)));
+                      const double top = highest > 0 ? highest : 1, bottom = highest > 0 ? 0 : -1;
+                      if (jumps ? l.wave < bottom || l.wave > top : std::abs(l.wave - expected) > 0.02)
+                          FAIL_CHECK("style " << style << " wave " << wave << " at " << p);
+                  });
+        }
     {
         Rig r;
         r.set("a.lfo1.wave", 5).pos("a.flt.lfoDepth", 0.5).start();
@@ -483,6 +728,85 @@ TEST_CASE("AC-E12.2 waveforms, random values, sampling and lag")
     const double from = r.layer().layerLfo[0].wave;
     const double t = secondsUntil(r, 1 / f, [&] { return 1 - r.layer().layerLfo[0].wave < (1 - from) * std::exp(-1.0); });
     CHECK(t == Approx(0.1 / f).epsilon(0.1));
+}
+
+TEST_CASE("AC-E12.8 fast LFOs are in tune and alias little")
+{
+    constexpr int ps = static_cast<int>(Style::PS);
+    for (const double fs : { 44100.0, 48000.0 })
+        for (const double rate : { 97.3, 143.9, 191.3, 199.3, 200.0 })
+            for (int wave = 0; wave < 5; ++wave)
+            {
+                CAPTURE(fs, rate, wave);
+                Rig r(fs);
+                r.set("a.lfo1.style", ps).set("a.lfo1.wave", wave).pos("a.lfo1.rate", lfoRatePosition(ps, rate));
+                r.set("a.osc1.saw", 0).set("a.osc1.sine", 1).set("a.flt.cutoff", 20000).set("a.flt.reso", 0);
+                r.pos("a.osc.lfoDepth", 0.4).start(); // 77 cents
+                r.on(88);
+                r.tap();
+                r.run(0.2);
+                r.clearAudio();
+
+                // The LFO as the kernel sees it: straight lines from control step to control step
+                std::vector<float> lfo;
+                const auto& l = r.layer().layerLfo[0];
+                const double begin = r.time, phase = l.phase;
+                double before = r.source(SrcLfo1);
+                int wraps = 0;
+                r.run(1.6,
+                      [&]
+                      {
+                          const double now = r.source(SrcLfo1);
+                          for (int i = 1; i <= 16; ++i)
+                              lfo.push_back(static_cast<float>(before + (now - before) * i / 16.0));
+                          before = now;
+                          wraps += l.wrapped ? 1 : 0;
+                      });
+                CHECK((wraps + l.phase - phase) / (r.time - begin) == Approx(rate).epsilon(0.001));
+                CHECK(aliasLevel(lfo, rate, fs, 20000, 0) < (wave < 2 ? -40 : -30));
+
+                // The sound: a carrier near note 88 with side lines at whole multiples of the rate
+                const auto sound = decimate(r.tap().osc[0], 2);
+                const auto lines = spectrum(sound, 1000, 65536);
+                const double bin = fs / 65536;
+                const auto carrier = static_cast<size_t>(
+                    std::max_element(lines.begin(), lines.end()) - lines.begin());
+                double worst = 0;
+                for (size_t i = 16; static_cast<double>(i) * bin < 20000; ++i)
+                {
+                    const double steps = (static_cast<double>(i) - static_cast<double>(carrier)) * bin / rate;
+                    const double image = (static_cast<double>(i) + static_cast<double>(carrier)) * bin / rate;
+                    const double distance = std::min(std::abs(steps - std::round(steps)), std::abs(image - std::round(image)));
+                    if (distance * rate / bin > 9)
+                        worst = std::max(worst, lines[i]);
+                }
+                CHECK(decibels(worst / lines[carrier]) < -60);
+            }
+}
+
+TEST_CASE("AC-E12.9 pulse-width modulation at the speeds of the CS-80")
+{
+    for (const auto& [x, hz] : { std::pair { 0.5, 6.32 }, { 1.0, 200.0 } })
+    {
+        CAPTURE(x);
+        Rig r;
+        r.set("a.lfo2.style", static_cast<double>(Style::CS)).set("a.lfo2.wave", 1).pos("a.lfo2.rate", x);
+        r.set("a.osc1.saw", 0).set("a.osc1.pulse", 1).set("a.osc1.pw", 0.3).set("a.osc1.fine", 1200 * std::log2(1000 / 440.0) - 1400);
+        r.set("a.osc1.pwmSrc", 2).set("a.osc1.pwmDepth", 0.2).set("a.flt.cutoff", 20000).start();
+        r.on(83);
+        r.run(3.2);
+        const size_t size = 131072;
+        const auto lines = spectrum(r.left, 9600, size);
+        const double bin = r.fs / static_cast<double>(size);
+        const auto carrier = static_cast<size_t>(std::lround(1000 / bin));
+        CHECK(lines[carrier] > 0.01);
+        size_t side = carrier + 6; // beyond the window's own width
+        for (size_t i = side; static_cast<double>(i) * bin < 1500; ++i)
+            if (lines[i] > lines[side])
+                side = i;
+        CHECK(decibels(lines[side] / lines[carrier]) > -30);
+        CHECK(std::abs(static_cast<double>(side - carrier) * bin - hz) < std::max(0.01 * hz, bin));
+    }
 }
 
 TEST_CASE("AC-E12.3 scope and retrigger")
@@ -583,6 +907,123 @@ TEST_CASE("AC-E12.5 vibrato from the wheel rises linearly")
     CHECK(cents(r.voice().frequency[1], 440 * std::exp2(-9 / 12.0)) == Approx(0).margin(0.01));
 }
 
+TEST_CASE("AC-E12.6 the longest LFO delay is heard as silence and fade-in")
+{
+    for (int style = 0; style < numStyles; ++style)
+    {
+        CAPTURE(styleLabels()[static_cast<size_t>(style)]);
+        const auto& row = lfoTable[style];
+        const double silence = row.silence(row.delay), fade = row.fadeIn(row.delay);
+        Rig r;
+        r.set("a.lfo1.style", style).pos("a.lfo1.delay", 1).pos("a.lfo1.rate", lfoRatePosition(style, 10));
+        r.set("a.lfo1.wave", 4).pos("a.amp.lfoDepth", 1).set("a.amp.envMode", 1).start();
+        r.on(96);
+        r.run(silence + fade + 0.5);
+        // The square swings the level between (1 - g)/2 and (1 + g)/2, so the contrast within one cycle is g.
+        const auto block = static_cast<size_t>(0.01 * r.fs);
+        std::vector<double> level;
+        for (size_t at = 0; at + block <= r.left.size(); at += block)
+            level.push_back(rms(r.left, at, at + block));
+        double begins = -1, full = -1;
+        for (size_t i = 5; i + 10 <= level.size(); ++i) // the first blocks hold the attack of the gate
+        {
+            const auto first = level.begin() + static_cast<std::ptrdiff_t>(i);
+            const auto [low, high] = std::minmax_element(first, first + 10);
+            const double g = (*high - *low) / (*high + *low);
+            const double time = 0.01 * static_cast<double>(i + 5);
+            if (begins < 0 && g > 0.03)
+                begins = time;
+            if (full < 0 && g > 0.97)
+                full = time;
+        }
+        CHECK(begins == Approx(silence + 0.03 * fade).margin(0.1));
+        CHECK(full == Approx(silence + 0.97 * fade).margin(0.1));
+    }
+}
+
+TEST_CASE("AC-E12.7 the pitch only goes up with the sawtooths and the square of P5, OB and MM")
+{
+    const double played = 440 * std::exp2(-9 / 12.0);
+    const auto setUp = [](Rig& r, int style, int wave)
+    {
+        r.set("a.lfo1.style", style).set("a.lfo1.wave", wave).pos("a.lfo1.rate", lfoRatePosition(style, 2));
+        r.pos("a.osc.lfoDepth", std::cbrt(100.0 / 1200)).set("a.lfo1.retrig", 2);
+    };
+    struct Reach
+    {
+        double low = 1e9, high = -1e9;
+    };
+    const auto reach = [&](Rig& r, double seconds)
+    {
+        Reach found;
+        r.run(seconds,
+              [&]
+              {
+                  const double c = cents(r.voice().frequency[0], played);
+                  found = { std::min(found.low, c), std::max(found.high, c) };
+              });
+        return found;
+    };
+    for (int style = 0; style < numStyles; ++style)
+        for (int wave = 0; wave < 5; ++wave)
+        {
+            CAPTURE(style, wave);
+            const double top = wave < 2 ? 0 : highestOfRising[style];
+            {
+                Rig r;
+                setUp(r, style, wave);
+                r.start();
+                r.on(60);
+                r.run(0.01);
+                const auto swing = reach(r, 1);
+                CHECK(swing.low == Approx(top > 0 ? 0 : -100).margin(3));
+                CHECK(swing.high == Approx(top > 0 ? 100 * top : 100).margin(3));
+            }
+            if (wave == 4) // the oscillator itself, in the two halves of the square
+            {
+                Rig r;
+                setUp(r, style, wave);
+                r.start();
+                r.on(60);
+                r.run(0.05);
+                CHECK(cents(r.measureFrequency(0, 0.1), played)
+                      == Approx(top > 0 ? 100 * top : 100).margin(1));
+                r.run(0.15);
+                CHECK(cents(r.measureFrequency(0, 0.1), played) == Approx(top > 0 ? 0 : -100).margin(1));
+            }
+            if (top == 0)
+                continue;
+            {
+                Rig r;
+                setUp(r, style, wave);
+                r.set("a.lfo1.amp", 0.5).set("a.lfo1.lag", 1).start();
+                r.on(60);
+                const auto swing = reach(r, 2);
+                CHECK(swing.low >= -0.01);
+                CHECK(swing.high <= 50 * top + 0.01);
+                CHECK(swing.high > 25 * top);
+            }
+            {
+                Rig r;
+                setUp(r, style, wave);
+                r.pos("a.lfo1.delay", 1).start();
+                r.on(60);
+                const auto silent = reach(r, 0.24 * lfoDelaySeconds(style, 1));
+                CHECK(std::abs(silent.low) < 0.01);
+                CHECK(std::abs(silent.high) < 0.01);
+            }
+            if (wave == 2)
+            {
+                Rig r;
+                setUp(r, style, wave);
+                r.start();
+                r.on(60);
+                r.run(0.002);
+                CHECK(cents(r.voice().frequency[0], played) == Approx(0).margin(2));
+            }
+        }
+}
+
 // ================================ Ramps, tracking, lag ================================
 
 TEST_CASE("AC-E13.1 ramps")
@@ -625,6 +1066,34 @@ TEST_CASE("AC-E13.2 tracking generators")
     }
     CHECK(track(SrcBend, 0) == Approx(0).margin(1e-9));
     CHECK(track(SrcEnv3, 0.5) == Approx(0).margin(1e-9));
+
+    // The whole range of a sawtooth reaches the generator in every LFO style: directly, lagged and sampled.
+    for (int style = 0; style < numStyles; ++style)
+        for (int path = 0; path < 3; ++path)
+        {
+            CAPTURE(style, path);
+            Rig r;
+            for (int p = 1; p <= 5; ++p)
+                r.set("a.trk1.p" + std::to_string(p), (p - 1) / 4.0);
+            r.set("a.lfo2.style", style).set("a.lfo2.wave", 2).pos("a.lfo2.rate", lfoRatePosition(style, 1));
+            r.set("a.lfo3.style", style).set("a.lfo3.wave", 7).set("a.lfo3.sampleSrc", SrcLfo2).pos("a.lfo3.rate", 1);
+            r.set("a.lag.src", SrcLfo2).set("a.lag.rate", 0);
+            r.set("a.trk1.src", path == 0 ? SrcLfo2 : (path == 1 ? SrcLag : SrcLfo3));
+            r.set("a.mx01.src", SrcTrack1).set("a.mx01.dst", DstPan).set("a.mx01.amt", 0.1).start();
+            r.on(60);
+            r.run(0.1);
+            double worst = 0;
+            r.run(0.85, // before the sawtooth falls
+                  [&]
+                  {
+                      // The sample keeps -1 to +1; a rising sawtooth fills the upper half of that.
+                      const double phase = r.layer().layerLfo[1].phase;
+                      const double ideal =
+                          path == 2 && highestOfRising[style] > 0 ? 0.5 + 0.5 * phase : phase;
+                      worst = std::max(worst, std::abs(r.source(SrcTrack1) - ideal));
+                  });
+            CHECK(worst < (path == 2 ? 0.06 : 0.01));
+        }
 }
 
 TEST_CASE("AC-E13.3 lag modes")
@@ -898,7 +1367,7 @@ TEST_CASE("AC-M2.1 every destination moves by its full scale")
         else if (d == DstHpf || d == DstCutoff)
             CHECK(after - before == Approx(2.5).epsilon(0.005));
         else if (d == DstResonance)
-            CHECK(after - before == Approx(3.8 * 0.5).epsilon(0.005));
+            CHECK(after - before == Approx(3.6 * 0.5).epsilon(0.005));
         else if (d == DstAmp)
             CHECK(after / before == Approx(1.5).epsilon(0.005));
         else if (d == DstLagRate)

@@ -5,6 +5,7 @@
 
 #include "Params.h"
 
+#include <algorithm>
 #include <array>
 #include <vector>
 
@@ -26,14 +27,27 @@ struct StyleTexts
 const StyleTexts& styleTexts(int style);
 
 // ---- Oscillator (R-E5) ----------------------------------------------------------------------------------
+/** Level of each waveform on its way to the mixer (R-E4); the sawtooth is the reference. */
+struct WaveLevels
+{
+    float saw = 1, pulse = 1, tri = 1, sine = 1;
+
+    float loudest() const { return std::max({ saw, pulse, tri, sine }); }
+};
 struct OscStyleData
 {
     double spread;   ///< cents, standard deviation
     double drift;    ///< +- cents
     double tauUs;    ///< high-frequency tracking error, microseconds
     double pwMax;
+    WaveLevels levels {};
+    double noise = 1; ///< gain of the noise where Oscillator 1 has this style (R-E6)
 };
 const OscStyleData& oscStyle(int style);
+/** Semitones by which the low-frequency switch lowers an oscillator (R-E3). */
+double lowRangeSemitones(int style);
+/** Octaves by which a source at 1 moves the pitch of an oscillator in this style; `amount` is 0 to 1 (R-E7). */
+double crossModOctaves(int style, double amount);
 
 // ---- Filter (R-E9) ----------------------------------------------------------------------------------------
 enum class FilterCore : std::uint8_t
@@ -71,6 +85,14 @@ struct FilterStyleData
     double kLimit; ///< after the voice variation
     double c;      ///< bass compensation g_in = 1 + c k
     double tuneA, tuneB;
+    double biasS = 0, biasF = 0; ///< asymmetry of the sections and of the feedback, relative to Vs and Vf
+    double clip = 0;             ///< clipping level of the output; 0: none
+    // Stages of the Memorymoog around the ladder (R-E6, R-E10)
+    double mixerLimit = 0; ///< level at which the sum of the oscillators clips; 0: the mixer does not limit
+    double ampVs = 0;      ///< saturation of the amplifier behind the filter; 0: it is linear
+    double ampPeak = 0;    ///< highest level that this amplifier lets through
+    double highest = 0.47; ///< limit of the cutoff including the tuning, over fo
+    bool averaged = false; ///< the current of the first section is averaged over each sample
 };
 const FilterStyleData& filterStyle(int style);
 
@@ -80,6 +102,7 @@ struct ResolvedFilter
     FilterCore core;
     int mode;
     bool fallback; ///< the style does not offer the chosen mode
+    bool threeSections = false; ///< Core A runs without its first section
 };
 ResolvedFilter resolveFilter(int style, int mode);
 
@@ -93,20 +116,28 @@ FilterModes filterModes(int style);
 
 /** Core A: k(r). Core B: Q(r). Core C: K(r). */
 double filterResonance(int style, FilterCore core, double r);
-/** Correction of the self-oscillation pitch of Core A. */
-double filterTune(int style, double k);
-/** Mode weights a0..a4 of Core A, already scaled. */
-const std::array<double, 5>& modeWeights(int mode);
+/** Above this Q the band-pass of Core B is no longer turned down further. */
+inline constexpr double bandpassQ = 12.0;
+/** Correction of the self-oscillation pitch of Core A; 1 for the other cores and for three sections. */
+double filterTune(int style, const ResolvedFilter& filter, double k);
+/** Mode weights a0..a4 of Core A, already scaled: the input node and the sections that are in the circuit. */
+const std::array<double, 5>& modeWeights(int style, int mode);
 
 /** Small-signal magnitude of the main filter at f (R-E9). */
 double filterMagnitude(int style, int mode, double fc, double r, double f);
 /** Small-signal magnitude of the high-pass at f (R-E8). */
 double highpassMagnitude(bool slope12, double fh, double r, double f);
 inline double highpassQ(double r) { return 0.5 * std::pow(10.0, r); }
+inline constexpr int numJ6HighpassSteps = 4;
+/** Cutoff in Hz of the Juno high-pass on the sum of the voices for hpf.j6Step (R-E18); 0: flat. */
+double j6HighpassCutoff(int step);
 
 // ---- Envelope (R-E11) -------------------------------------------------------------------------------------
 double envAttackTime(int style, double x);
 double envDecayTime(int style, double x); ///< also the release
+/** Longest attack, and longest decay or release, that modulation and key follow can reach. */
+double envAttackLimit(int style);
+double envDecayLimit(int style);
 double envAttackPosition(int style, double seconds);
 double envDecayPosition(int style, double seconds);
 /** Target of the exponential attack; 0 for the linear attack of M12. */
@@ -117,9 +148,19 @@ double lfoRateHz(int style, double x);
 double lfoRatePosition(int style, double hz);
 double lfoDelaySeconds(int style, double x);
 double lfoDelayPosition(int style, double seconds);
+/** What the delay time means: true for the silent part before the fade-in, false for the time until full depth. */
+bool lfoDelayIsSilence(int style);
+/** Gain of the LFO `t` seconds after the start of the delay; 1 without a delay and for t < 0. */
+double lfoDelayGain(int style, double delaySeconds, double t);
 
-/** Waveforms of R-E12 that depend on the phase only (Triangle, Sine, Saw up, Saw down, Square). */
-double lfoShape(int wave, double phase);
+/** Top of a waveform that runs from 0 upwards in this style; 0 if it swings around zero. */
+double lfoPeak(int style, int wave);
+/** Waveforms of R-E12 that depend on the phase only (Triangle, Sine, Saw up, Saw down, Square): between -1 and +1,
+    or between 0 and `peak` if that is above 0. */
+double lfoShape(int wave, double phase, double peak = 0);
+/** The same for an LFO that moves by `step` cycles per control step: its jumps and corners are spread over the control
+    steps around them, so that they keep their exact time and alias less. */
+double lfoShapeSmoothed(int wave, double phase, double step, double peak = 0);
 
 // ---- Effects (R-E18) -----------------------------------------------------------------------------------------
 enum FxTypeId : std::uint8_t

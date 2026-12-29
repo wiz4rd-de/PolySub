@@ -9,13 +9,13 @@ namespace
 {
 double noteHz(double note) { return 440.0 * std::exp2((note - 69.0) / 12.0); }
 
-/** Share of time that the band-limited pulse is above zero. */
-double dutyOf(const std::vector<float>& x, size_t from = 0)
+/** Share of time that the band-limited pulse of the given level is above zero. */
+double dutyOf(const std::vector<float>& x, size_t from, double level)
 {
     double high = 0;
     for (size_t i = from; i < x.size(); ++i)
         high += static_cast<double>(x[i]);
-    return 0.5 * (high / static_cast<double>(x.size() - from) + 1.0);
+    return 0.5 * (high / (level * static_cast<double>(x.size() - from)) + 1.0);
 }
 } // namespace
 
@@ -29,6 +29,25 @@ TEST_CASE("AC-E2.1 level of one note of Init on each side")
     {
         CHECK(decibels(rms(*side, 9600)) == Approx(-23.8).margin(0.2));
         CHECK(decibels(peak(*side)) == Approx(-18.2).margin(0.5));
+    }
+}
+
+TEST_CASE("AC-E2.2 headroom of one oscillator with three waveforms")
+{
+    for (int style = 0; style < numStyles; ++style)
+    {
+        Rig r;
+        r.set("a.osc1.style", style).set("a.osc1.pulse", 1).set("a.osc1.tri", 1).set("a.osc1.pw", 0.4);
+        r.set("a.flt.style", style).set("a.flt.cutoff", 20000).set("a.flt.reso", 0).start();
+        CAPTURE(style);
+        r.on(48);
+        r.run(1);
+        CHECK(decibels(std::max(peak(r.left), peak(r.right))) < -9);
+        for (const int key : { 55, 60, 64 })
+            r.on(key);
+        r.run(1);
+        CHECK(allFinite(r.left));
+        CHECK(r.engine->takeLimiterGain() == 1.0f);
     }
 }
 
@@ -89,15 +108,37 @@ TEST_CASE("AC-E3.2 pitch bend follows its two ranges and the switch")
     CHECK(cents(r.measureFrequency(1, 0.5), noteHz(60)) == Approx(0).margin(0.2));
 }
 
-TEST_CASE("AC-E3.3 low range without keyboard runs at 2.04 Hz")
+TEST_CASE("AC-E3.3 the low range lowers an oscillator by the amount of its style")
 {
-    for (const int key : { 24, 60, 96 })
+    for (int style = 0; style < numStyles; ++style)
     {
-        Rig r;
-        r.set("a.osc2.level", 1).set("a.osc2.kbd", 0).set("a.osc2.low", 1).start();
-        r.on(key);
-        r.run(0.05);
-        CHECK(r.measureFrequency(1, 2.0) == Approx(2.04).epsilon(0.01));
+        const auto st = static_cast<Style>(style);
+        const double octaves = st == Style::MM ? 5 : (st == Style::P5 ? 7.5 : 7);
+        const double hz = st == Style::MM ? 8.18 : (st == Style::P5 ? 1.45 : 2.04);
+        CAPTURE(styleLabels()[static_cast<size_t>(style)]);
+        for (const int key : { 24, 60, 96 })
+        {
+            Rig r;
+            r.set("a.osc2.style", style).set("a.osc2.level", 1).set("a.osc2.kbd", 0).set("a.osc2.low", 1).start();
+            r.on(key);
+            r.run(0.05);
+            CHECK(r.measureFrequency(1, 2.0) == Approx(hz).epsilon(0.01));
+        }
+        for (int osc = 1; osc < 3; ++osc)
+        {
+            // The style of the oscillator itself counts, not that of its neighbours.
+            const auto measure = [&](int low)
+            {
+                Rig r;
+                const auto id = "a.osc" + std::to_string(osc + 1) + ".";
+                r.set("a.osc1.style", (style + 1) % numStyles).set(id + "style", style).set(id + "level", 1);
+                r.set(id + "low", low).start();
+                r.on(72);
+                r.run(0.05);
+                return r.measureFrequency(osc, 2.0);
+            };
+            CHECK(cents(measure(0), measure(1)) == Approx(1200 * octaves).margin(0.2));
+        }
     }
 }
 
@@ -161,7 +202,8 @@ TEST_CASE("AC-E4.3 pulse width reaches the limit of each style")
             const double max = oscStyle(style).pwMax;
             CAPTURE(style, pw);
             // Whole cycles only: 110 of them in the last second.
-            CHECK(dutyOf(t.osc[0], t.osc[0].size() - static_cast<size_t>(r.fo())) == Approx(0.5 + (max - 0.5) * pw).margin(0.005));
+            const auto from = t.osc[0].size() - static_cast<size_t>(r.fo());
+            CHECK(dutyOf(t.osc[0], from, static_cast<double>(oscStyle(style).levels.pulse)) == Approx(0.5 + (max - 0.5) * pw).margin(0.005));
             if (max == 1.0 && pw == 1.0)
                 CHECK(decibels(peak(r.left, static_cast<size_t>(1.0 * r.fs))) < -80);
         }
@@ -185,24 +227,51 @@ TEST_CASE("AC-E4.4 pulse-width modulation and the sum of two waveforms")
         CHECK(low == Approx(0.5).margin(0.005));
         CHECK(high == Approx(oscStyle(0).pwMax).margin(0.005));
     }
+    // Waveforms add up, each at its own level: together they are exactly the sum of what each one gives alone.
+    const std::array<std::string, 4> names { "saw", "pulse", "tri", "sine" };
+    const auto oscillator = [&](int style, unsigned waveforms)
     {
-        Rig one, two;
-        one.start();
-        two.set("a.osc1.tri", 1).start();
-        one.on(45);
-        two.on(45);
-        auto& a = one.tap();
-        auto& b = two.tap();
-        one.run(1.0);
-        two.run(1.0);
-        const double f0 = noteHz(45), pi = std::numbers::pi;
-        // At harmonic 2 the triangle has nothing, so the sawtooth shows the factor alone.
-        const double factor = toneLevel(b.osc[0], 2 * f0, two.fo()) / toneLevel(a.osc[0], 2 * f0, one.fo());
-        CHECK(decibels(factor * std::sqrt(2.0)) == Approx(0).margin(0.1));
-        // Sawtooth -2/pi sin(wt), triangle -8/pi^2 cos(wt): the fundamentals are in quadrature.
-        const double sum = std::hypot(2 / pi, 8 / (pi * pi)) / std::sqrt(2.0);
-        CHECK(decibels(toneLevel(b.osc[0], f0, two.fo()) / sum) == Approx(0).margin(0.1));
+        Rig r;
+        r.set("a.osc1.style", style).set("a.osc1.pw", 0.3);
+        for (size_t w = 0; w < names.size(); ++w)
+            r.set("a.osc1." + names[w], (waveforms >> w) & 1u);
+        r.start();
+        r.on(57);
+        auto& t = r.tap();
+        r.run(0.1);
+        return t.osc[0];
+    };
+    for (int style = 0; style < numStyles; ++style)
+    {
+        std::array<std::vector<float>, 4> alone;
+        for (size_t w = 0; w < names.size(); ++w)
+            alone[w] = oscillator(style, 1u << w);
+        for (unsigned waveforms = 1; waveforms < 16; ++waveforms)
+        {
+            const auto together = oscillator(style, waveforms);
+            float error = 0;
+            for (size_t i = 0; i < together.size(); ++i)
+            {
+                float sum = 0;
+                for (size_t w = 0; w < names.size(); ++w)
+                    sum += ((waveforms >> w) & 1u) != 0 ? alone[w][i] : 0.0f;
+                error = std::max(error, std::abs(together[i] - sum));
+            }
+            CAPTURE(style, waveforms);
+            CHECK(peak(together) > 0.9 * static_cast<double>(std::min(1.0f, oscStyle(style).levels.pulse)));
+            CHECK(error < 1.0e-4f);
+        }
     }
+    // The same at the output: a triangle has the power of a sawtooth and is in quadrature with it.
+    const auto output = [](int triangle)
+    {
+        Rig r;
+        r.set("a.osc1.tri", triangle).set("a.osc1.level", 0.05).set("a.flt.cutoff", 20000).start();
+        r.on(45);
+        r.run(1);
+        return decibels(rms(r.left, 9600));
+    };
+    CHECK(output(1) - output(0) == Approx(3.0).margin(0.2));
 }
 
 TEST_CASE("AC-E5.1 spread and drift follow the style and the generator")
@@ -335,6 +404,89 @@ TEST_CASE("AC-E5.4 a style change leaves the phase alone")
           });
 }
 
+TEST_CASE("AC-E5.5 levels of the waveforms")
+{
+    static const std::array<std::string, 4> names { "saw", "pulse", "tri", "sine" };
+    const int m12 = static_cast<int>(Style::M12), ob = static_cast<int>(Style::OB);
+    const auto patch = [&](Rig& r, int oscillator, int style, unsigned waveforms)
+    {
+        const auto id = "a.osc" + std::to_string(oscillator) + ".";
+        r.set(id + "style", style).set(id + "level", 1);
+        for (size_t w = 0; w < names.size(); ++w)
+            r.set(id + names[w], (waveforms >> w) & 1u);
+    };
+
+    // Matrix-12: about 36, 19 and 56 mV peak to peak of sawtooth, pulse and triangle at the filter.
+    // OB-Xa: 10 V of sawtooth, 7.6 to 7.8 V of pulse behind its divider.
+    const std::array<double, 4> millivolts { 35.7, 18.6, 56.3, 35.7 }, volts { 10, 7.7, 10, 10 };
+    const auto ratio = [&](int style, size_t w)
+    { return style == m12 ? millivolts[w] / millivolts[0] : style == ob ? volts[w] / volts[0] : 1.0; };
+    for (size_t w = 0; w < names.size(); ++w)
+    {
+        double first = 0;
+        for (int style = 0; style < numStyles; ++style)
+        {
+            Rig r;
+            patch(r, 1, style, 1u << w);
+            r.set("a.osc1.level", 0.05).set("a.flt.cutoff", 20000).start();
+            r.on(45);
+            r.run(1);
+            const double output = decibels(rms(r.left, 9600));
+            first = style == 0 ? output : first;
+            CAPTURE(names[w], style);
+            CHECK(output - first == Approx(decibels(ratio(style, w))).margin(0.1));
+        }
+    }
+
+    // The band-limiting corrections have the same levels, also at the resets of hard sync and with moving edges.
+    const auto oscillator = [&](int style, unsigned waveforms)
+    {
+        Rig r;
+        patch(r, 2, style, waveforms);
+        r.set("a.osc.sync", 1).set("a.osc2.semi", 7).set("a.osc2.pw", 0).set("a.osc2.pwmSrc", 0).start();
+        r.on(84);
+        auto& t = r.tap();
+        r.run(0.2);
+        return t.osc[1];
+    };
+    for (size_t w = 0; w < names.size(); ++w)
+    {
+        const auto full = oscillator(0, 1u << w);
+        CHECK(peak(full) > 0.9);
+        for (const int style : { ob, m12 })
+        {
+            const auto scaled = oscillator(style, 1u << w);
+            const auto level = static_cast<float>(ratio(style, w));
+            float error = 0;
+            for (size_t i = 0; i < full.size(); ++i)
+                error = std::max(error, std::abs(scaled[i] - level * full[i]));
+            CAPTURE(names[w], style);
+            CHECK(error < 0.01f);
+        }
+    }
+
+    // Cross-modulation takes the waveforms in front of the levels: the modulated oscillator stays the same.
+    const auto modulated = [&](int style, unsigned waveforms, int linear)
+    {
+        Rig r;
+        patch(r, 2, style, waveforms);
+        r.set("a.osc2.semi", 5).set("a.osc2.pw", 0).set("a.osc.sync", linear);
+        r.set("a.xmod.oscAmt", 0.5).set("a.xmod.toOsc1", 1).set("a.xmod.lin", linear).start();
+        r.on(60);
+        auto& t = r.tap();
+        r.run(0.2);
+        return t.osc[0];
+    };
+    for (const int linear : { 0, 1 })
+        for (unsigned waveforms = 1; waveforms < 16; ++waveforms)
+        {
+            CAPTURE(waveforms, linear);
+            const auto plain = modulated(0, waveforms, linear);
+            CHECK(modulated(m12, waveforms, linear) == plain);
+            CHECK(modulated(ob, waveforms, linear) == plain);
+        }
+}
+
 TEST_CASE("AC-E6.1 the sub-oscillator is divided from oscillator 1")
 {
     for (const int two : { 0, 1 })
@@ -408,6 +560,64 @@ TEST_CASE("AC-E6.2 noise level and colour")
     }
 }
 
+TEST_CASE("AC-E6.6 with a constant sum the oscillators share the level of one")
+{
+    const auto levels = [](bool constant, std::array<double, 3> set, int silent, double modulation)
+    {
+        Rig r;
+        for (int o = 0; o < 3; ++o)
+        {
+            const auto id = "a.osc" + std::to_string(o + 1) + ".";
+            r.set(id + "level", set[static_cast<size_t>(o)]).set(id + "saw", o != silent);
+        }
+        r.set("a.osc.constantSum", constant).set("a.sub.level", 1).set("a.noise.level", 1);
+        r.set("a.mx01.src", SrcVelocity).set("a.mx01.dst", DstOsc2Level).set("a.mx01.amt", modulation).start();
+        r.on(60, 127);
+        r.run(0.1);
+        const auto& last = r.voice().last;
+        CHECK(static_cast<double>(last[ChSub]) == Approx(1));
+        CHECK(static_cast<double>(last[ChNoise]) == Approx(1));
+        return std::array<double, 3> { static_cast<double>(last[ChLevel1]), static_cast<double>(last[ChLevel2]),
+                                       static_cast<double>(last[ChLevel3]) };
+    };
+    const auto check = [](const std::array<double, 3>& is, const std::array<double, 3>& expected)
+    {
+        for (size_t o = 0; o < 3; ++o)
+        {
+            CAPTURE(o);
+            CHECK(is[o] == Approx(expected[o]).margin(1e-4));
+        }
+    };
+    const double third = 1.0 / 3;
+    check(levels(false, { 1, 1, 1 }, -1, 0), { 1, 1, 1 });
+    check(levels(true, { 1, 1, 1 }, -1, 0), { third, third, third });
+    check(levels(true, { 1, 1, 0 }, -1, 0), { 0.5, 0.5, 0 });
+    check(levels(true, { 1, 0.25, 0 }, -1, 0), { 0.8, 0.2, 0 });
+    check(levels(true, { 0.5, 0.25, 0 }, -1, 0), { 0.5, 0.25, 0 }); // below the level of one nothing changes
+    check(levels(true, { 1, 0, 0 }, -1, 1), { 0.5, 0.5, 0 });       // the modulated level counts
+    const auto silent = levels(true, { 1, 1, 1 }, 2, 0);            // no waveform on: takes no share
+    CHECK(silent[0] == Approx(0.5).margin(1e-4));
+    CHECK(silent[1] == Approx(0.5).margin(1e-4));
+}
+
+TEST_CASE("AC-E6.4 only the Juno as Oscillator 1 has louder noise")
+{
+    const int pink = GENERATE(0, 1);
+    for (int style = 0; style < numStyles; ++style)
+        for (const int oscillator : { 1, 2 })
+        {
+            Rig r;
+            r.set("a.osc" + std::to_string(oscillator) + ".style", style);
+            r.set("a.osc1.level", 0).set("a.noise.level", 1).set("a.noise.color", pink).start();
+            r.on(60);
+            auto& t = r.tap();
+            r.run(sanitized ? 3 : 6);
+            CAPTURE(pink, style, oscillator);
+            const bool louder = oscillator == 1 && static_cast<Style>(style) == Style::J6;
+            CHECK(decibels(rms(t.mixer) / 0.4) == Approx(louder ? 4.8 : 0).margin(0.5));
+        }
+}
+
 TEST_CASE("AC-E6.3 the mixer adds without a limit")
 {
     Rig r;
@@ -428,6 +638,33 @@ TEST_CASE("AC-E6.3 the mixer adds without a limit")
     r.clearAudio();
     r.run(0.2);
     CHECK(peak(t.mixer) == Approx(0.25).margin(0.005));
+}
+
+TEST_CASE("AC-E6.3 the mixer of the MM filter clips the oscillators, not the noise")
+{
+    const auto mixer = [](int triangles, double noise)
+    {
+        Rig r;
+        r.set("a.flt.style", static_cast<double>(Style::MM)).set("a.noise.level", noise);
+        for (int o = 1; o <= 3; ++o)
+        {
+            const auto osc = "a.osc" + std::to_string(o);
+            r.set(osc + ".saw", 0).set(osc + ".tri", 1).set(osc + ".level", o <= triangles ? 1 : 0);
+        }
+        r.start();
+        r.on(48);
+        r.step();
+        for (int o = 1; o < 3; ++o)
+            r.voice().dsp.u[VoiceDsp::UsPhase1 + o] = r.voice().dsp.u[VoiceDsp::UsPhase1];
+        auto& t = r.tap();
+        r.run(1.0);
+        return std::vector<float>(t.mixer.begin() + static_cast<std::ptrdiff_t>(0.5 * r.fo()), t.mixer.end());
+    };
+    CHECK(peak(mixer(3, 0)) == Approx(1.35).margin(0.05));
+    CHECK(peak(mixer(1, 0)) == Approx(1.0).margin(0.02));
+    // White noise with an RMS of 0.4 reaches sqrt(3) times that.
+    CHECK(peak(mixer(0, 1)) == Approx(0.693).margin(0.02));
+    CHECK(peak(mixer(3, 1)) == Approx(1.35 + 0.693).margin(0.07));
 }
 
 TEST_CASE("AC-E7.1 hard sync is periodic and band-limited")
@@ -493,4 +730,61 @@ TEST_CASE("AC-E7.3 linear modulation and modulation of the filter")
         r.run(0.1);
         CHECK(r.voice().fc / 2000 == Approx(1).epsilon(0.001));
     }
+}
+
+TEST_CASE("AC-E7.4 depth of the exponential modulation in every style")
+{
+    // The source stands still at +1 or -1, as the slow square wave of the calibration does for half a cycle.
+    const auto semitones = [](int destination, int style, double position, bool invert, float source)
+    {
+        Rig r;
+        const auto id = "a.osc" + std::to_string(destination) + ".";
+        r.set(id + "style", style).set(id + "saw", 0).set(id + "sine", 1).set(id + "level", 1);
+        r.set("a.xmod.src", 1).set("a.xmod.toOsc" + std::to_string(destination), 1);
+        r.pos("a.xmod.oscAmt", position).set("a.xmod.invert", invert).start();
+        const int key = source < 0 || invert ? 96 : 36;
+        r.on(key);
+        r.step();
+        auto& t = r.tap();
+        t.probe.forceSource = true;
+        t.probe.forcedSource = source;
+        r.run(0.1);
+        r.clearAudio();
+        r.run(1.5);
+        const auto& x = t.osc[destination - 1];
+        return 12 * std::log2(strongest(x, r.fo(), 0, 1u << 17) / noteHz(key));
+    };
+    for (int style = 0; style < numStyles; ++style)
+        for (const int destination : { 1, 2 })
+        {
+            CAPTURE(style, destination);
+            const bool j8 = static_cast<Style>(style) == Style::J8;
+            CHECK(semitones(destination, style, 0.5, false, 1) == Approx(j8 ? 36 : 12).margin(0.1));
+            CHECK(semitones(destination, style, 1, false, 1) == Approx(j8 ? 72 : 48).margin(0.1));
+            CHECK(semitones(destination, style, 0.5, false, -1) == Approx(j8 ? -36 : -12).margin(0.1));
+            CHECK(semitones(destination, style, 0.5, true, 1) == Approx(j8 ? -36 : -12).margin(0.1));
+        }
+}
+
+TEST_CASE("AC-E7.5 deep modulation of the pitch is free of loud aliasing")
+{
+    const int oversampling = GENERATE(2, 4);
+    const std::string source = GENERATE("saw", "pulse"), carrier = GENERATE("saw", "sine");
+    CAPTURE(oversampling, source, carrier);
+    // Three octaves up and down. The mean of the frequency over a cycle of the source, relative to the pitch
+    const double mean = source == "saw" ? (8 - 0.125) / (6 * std::numbers::ln2) : 0.5 * (8 + 0.125);
+    // Tuned to a multiple of the source, all partials are multiples of its frequency.
+    const double semitones = 12 * std::log2(std::round(mean) / mean);
+    Rig r(48000, oversampling);
+    r.set("a.osc1.style", static_cast<double>(Style::J8)).set("a.osc1.saw", 0).set("a.osc2.saw", 0);
+    r.set("a.osc1." + carrier, 1).set("a.osc2." + source, 1).set("a.osc2.pw", 0);
+    r.set("a.osc1.semi", std::round(semitones)).set("a.osc1.fine", 100 * (semitones - std::round(semitones)));
+    r.set("a.xmod.toOsc1", 1).pos("a.xmod.oscAmt", 0.5).start();
+    r.on(60);
+    auto& t = r.tap();
+    r.run(1.6);
+    double where = 0;
+    const double level = aliasLevel(decimate(t.osc[0], oversampling), noteHz(60), r.fs, 20000, 4800, &where);
+    CAPTURE(where);
+    CHECK(level < (oversampling == 2 ? -65 : -80));
 }

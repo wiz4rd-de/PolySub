@@ -71,6 +71,7 @@ struct Voice
 
     /** Source values of R-M1 of the last control step. */
     std::array<double, numSources> sources {};
+    double tremolo = 0; ///< LFO 1 between -1 and +1 in every style (R-E10)
 
     // ---- Fixed deviations of R-E20 ----
     double spread[3] {}, cutoffDeviation = 0, resonanceDeviation = 0, timeDeviation = 0, levelDeviation = 0;
@@ -158,6 +159,7 @@ public:
     bool computeEverything = false;
     bool noiseOff = false; ///< AC-E20.1
     std::array<KernelProbe*, numVoices> probes {};
+    int groupSize = 0; ///< 4 or 8: always this kernel, 0: the one that suits the number of voices
     bool forceSources = false;
     std::array<double, numSources> forced {}; ///< NaN: not forced
 
@@ -186,7 +188,8 @@ private:
         bool follows[3] {};
         double oscLfoCents = 0, fltLfoOctaves = 0, ampLfoDepth = 0;
         double vibDepth = 0, vibWheel = 0, vibPress = 0;
-        double envBase[numEnvs][3] {}; ///< attack, decay, release times of the position
+        double envBase[numEnvs][3] {};  ///< attack, decay, release times of the position
+        double envLimit[numEnvs][3] {}; ///< longest times after all factors
         LfoSettings lfo[numLfos];
         double lfoRate[numLfos] {};
         double logCutoff = 0, logHighpass = 0;
@@ -209,9 +212,11 @@ private:
     std::uint64_t orderCounter = 0;
     int lastVoice = -1; ///< voice that started last
     int monoMode = 0;
+    static constexpr int sharedMode = 3; ///< the unison that shares its voices among the held keys
     int voiceLimit = 8;
 
     KernelParams kernel;
+    double fFilter = 192000; ///< rate at which the filter runs
     double logUnit = 0; ///< log2(440 * 2^32 / fo)
     alignas(16) float bus[2 * maxStepSamples] {};
 
@@ -224,6 +229,7 @@ private:
     void releaseKey(int key, double releaseVelocity);
     int pickKey() const;
     void startMono(int key, double velocity, bool detached, bool legatoMove);
+    void shareVoices(int pressed, bool detached);
     int allocate(int note);
     void startVoice(int index, int key, int note, double velocity, bool detached, double unisonCents, double gain);
     void moveVoice(Voice& v, int key, int note, bool glides);
@@ -238,6 +244,8 @@ private:
     void sumMatrix(Voice& v) const;
     void refreshSources(Voice& v) const;
     void applyForcedSources(Voice& v) const;
+    double lfoPeakOf(int source) const;
+    double sampledValue(int lfo, const std::array<double, numSources>& sources) const;
     void advanceVoice(Voice& v, const StepClock& clock, Channels& out);
     double lockedPhase(int lfo, const StepClock& clock) const;
     double lfoHz(int lfo, const Voice* v, const StepClock& clock) const;

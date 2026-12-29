@@ -160,7 +160,18 @@ inline constexpr int dlyOn = 380, dlySync = 381, dlyTime = 382, dlyNote = 383, d
                      dlyDecay = 386, dlyMix = 387;
 inline constexpr int layerLevel = 388, layerPan = 389, layerTranspose = 390, layerDetune = 391, layerChannel = 392;
 
-inline constexpr int count = 393;
+/** Number of layer parameters of the first release. */
+inline constexpr int firstCount = 393;
+/** Parameters added since. The table holds them behind all parameters of the first release, first those of
+    layer A, then those of layer B, so that the older ones keep their place in the host's list. */
+inline constexpr int addedCount = 6;
+
+constexpr int fxJ6Motion(int k) { return firstCount + k; }
+inline constexpr int hpfJ6Step = firstCount + 2;
+constexpr int fxP6Output(int k) { return firstCount + 3 + k; }
+inline constexpr int oscConstantSum = firstCount + 5;
+
+inline constexpr int count = firstCount + addedCount;
 } // namespace lp
 
 /** Local indices of the patch parameters, SPEC.md §4.3. */
@@ -175,13 +186,31 @@ inline constexpr int count = 34;
 } // namespace pp
 
 inline constexpr int numParams = 2 * lp::count + pp::count;
-static_assert(numParams == 820);
+/** Parameters of the first release: layer A, layer B, patch. */
+inline constexpr int numFirstParams = 2 * lp::firstCount + pp::count;
+static_assert(numFirstParams == 820);
 
-constexpr int layerParam(int layer, int local) { return layer * lp::count + local; }
-constexpr int patchParam(int local) { return 2 * lp::count + local; }
-constexpr bool isLayerParam(int index) { return index < 2 * lp::count; }
-constexpr int layerOf(int index) { return index < lp::count ? 0 : (index < 2 * lp::count ? 1 : 2); }
-constexpr int localOf(int index) { return index - layerOf(index) * lp::count; }
+constexpr int layerParam(int layer, int local)
+{
+    return local < lp::firstCount ? layer * lp::firstCount + local
+                                  : numFirstParams + layer * lp::addedCount + local - lp::firstCount;
+}
+constexpr int patchParam(int local) { return 2 * lp::firstCount + local; }
+/** 0 and 1 for the layers, 2 for the patch parameters. */
+constexpr int layerOf(int index)
+{
+    if (index < numFirstParams)
+        return index < lp::firstCount ? 0 : (index < 2 * lp::firstCount ? 1 : 2);
+    return index < numFirstParams + lp::addedCount ? 0 : 1;
+}
+constexpr bool isLayerParam(int index) { return layerOf(index) < 2; }
+constexpr int localOf(int index)
+{
+    return index < numFirstParams ? index - layerOf(index) * lp::firstCount
+                                  : index - numFirstParams - layerOf(index) * lp::addedCount + lp::firstCount;
+}
+/** The release that brought a parameter, counted from 1. Hosts use it to keep the order (AU). */
+constexpr int versionHint(int index) { return index < numFirstParams ? 1 : 2; }
 
 /** SPEC.md §4.1. Depth and Position parameters store the position itself. */
 enum class Law : std::uint8_t
