@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cctype>
+#include <cmath>
 
 namespace polysub
 {
@@ -55,6 +56,26 @@ int commonStyle(const PositionSource& all, int layer)
         if (all.choice(layerParam(layer, local)) != first)
             return -1;
     return first;
+}
+
+void placeInLayer(EnginePatch& sound, const EnginePatch& preset, int layer)
+{
+    const auto valueOf = [](const EnginePatch& p, int i) { return paramInfo(i).valueAt(p.positions[static_cast<size_t>(i)]); };
+    const auto setValue = [&sound](int i, double v) { sound.positions[static_cast<size_t>(i)] = paramInfo(i).positionOf(v); };
+    const int volume = patchParam(pp::volume), ownLevel = layerParam(layer, lp::layerLevel), otherLevel = layerParam(1 - layer, lp::layerLevel);
+
+    for (int i = 0; i < lp::count; ++i)
+        sound.positions[static_cast<size_t>(layerParam(layer, i))] = preset.positions[static_cast<size_t>(layerParam(0, i))];
+    sound.chords[static_cast<size_t>(layer)] = preset.chords[0];
+
+    const double decibels = valueOf(sound, volume);
+    const double level = valueOf(sound, ownLevel) * std::pow(10.0, (valueOf(preset, volume) - decibels) / 20.0);
+    setValue(ownLevel, std::min(level, 1.0));
+    if (level > 1.0)
+    {
+        setValue(volume, decibels + 20.0 * std::log10(level));
+        setValue(otherLevel, valueOf(sound, otherLevel) / level);
+    }
 }
 
 std::string characterSummary(const EnginePatch& patch)
@@ -144,6 +165,19 @@ std::string writePreset(const Patch& patch)
     return s + "]}\n}\n";
 }
 
+namespace
+{
+class SoundPositions final : public PositionSource
+{
+public:
+    explicit SoundPositions(const EnginePatch& patch) : sound(patch) {}
+    double position(int index) const override { return sound.positions[static_cast<size_t>(index)]; }
+
+private:
+    const EnginePatch& sound;
+};
+} // namespace
+
 PresetResult readPreset(std::string_view text, Patch& patch)
 {
     using Type = JsonValue::Type;
@@ -204,6 +238,10 @@ PresetResult readPreset(std::string_view text, Patch& patch)
                     auto& x = p.sound.positions[static_cast<size_t>(i)];
                     x = positionFromVersion1(i, x, p.choice(law));
                 }
+        if (version->number < 3)
+        {
+            upgradePulseWidths(SoundPositions(p.sound), [&p](int i, double x) { p.sound.positions[static_cast<size_t>(i)] = x; });
+        }
     }
     if (const auto* chords = root->find("chord"))
         for (size_t l = 0; l < 2; ++l)

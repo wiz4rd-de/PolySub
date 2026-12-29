@@ -247,7 +247,7 @@ PatchSnapshot Session::snapshot() const
         s.sound.positions[at(i)] = position(i);
     s.sound.chords = patchChords;
     s.texts = patchTexts;
-    s.origin = patchOrigin;
+    s.origins = origins;
     s.isModified = isModified();
     return s;
 }
@@ -257,7 +257,8 @@ PatchSnapshot Session::fromPatch(const polysub::Patch& p, bool isUser)
     PatchSnapshot s;
     s.sound = p.sound;
     s.texts = { toJuce(p.name), toJuce(p.category), toJuce(p.author), toJuce(p.comment) };
-    s.origin = { s.texts.name, isUser };
+    s.origins.layers.fill({ s.texts.name, isUser });
+    s.origins.isPair = p.choice(polysub::patchParam(pp::keyMode)) != 0;
     return s;
 }
 
@@ -282,7 +283,7 @@ void Session::load(const PatchSnapshot& s)
     const juce::ScopedLock lock(storedLock);
     patchChords = s.sound.chords;
     patchTexts = s.texts;
-    patchOrigin = s.origin;
+    origins = s.origins;
     setModified(s.isModified);
     touch();
 }
@@ -309,6 +310,7 @@ void Session::startFrom(int style)
     auto s = snapshot();
     auto& x = s.sound.positions;
     s.isModified = true;
+    s.origins.isPair = style == cs;
 
     if (style == cs)
     {
@@ -342,6 +344,8 @@ void Session::copyLayer(int from)
     for (int i = 0; i < lp::count; ++i)
         s.sound.positions[at(polysub::layerParam(1 - from, i))] = s.sound.positions[at(polysub::layerParam(from, i))];
     s.sound.chords[at(1 - from)] = s.sound.chords[at(from)];
+    s.origins.layers[at(1 - from)] = s.origins.layers[at(from)];
+    s.origins.isPair = false;
     s.isModified = true;
     loadAsStep(s);
 }
@@ -352,6 +356,7 @@ void Session::swapLayers()
     for (int i = 0; i < lp::count; ++i)
         std::swap(s.sound.positions[at(polysub::layerParam(0, i))], s.sound.positions[at(polysub::layerParam(1, i))]);
     std::swap(s.sound.chords[0], s.sound.chords[1]);
+    std::swap(s.origins.layers[0], s.origins.layers[1]);
     s.isModified = true;
     loadAsStep(s);
 }
@@ -366,22 +371,47 @@ void Session::copyToOtherLayer(int index)
 // Presets (§4.5, F-2, F-3, F-12, F-13)
 // ================================================================================================
 
-polysub::PresetResult Session::loadPreset(const PresetEntry& entry)
+int Session::loadTarget() const
 {
-    if (!entry.isUser())
-    {
-        loadAsStep(fromPatch(polysub::factoryBank()[at(entry.factoryIndex)], false));
-        return polysub::PresetResult::Loaded;
-    }
-    return importPreset(entry.file);
+    if (choice(polysub::patchParam(pp::keyMode)) == 0)
+        return wholePatch;
+    // With layer A selected, a sound that plays both layers itself is replaced as a whole: its layer B would not fit.
+    return selectedLayer == 0 && origins.isPair ? wholePatch : selectedLayer;
 }
 
-polysub::PresetResult Session::importPreset(const juce::File& file)
+void Session::place(const polysub::Patch& p, bool isUser, int target)
+{
+    auto loaded = fromPatch(p, isUser);
+    if (target == wholePatch)
+    {
+        loadAsStep(loaded);
+        return;
+    }
+    auto s = snapshot();
+    polysub::placeInLayer(s.sound, p.sound, target);
+    // The patch is called like the preset in layer A until the player gives it a name.
+    if (target == 0 && s.texts.name == s.origins.layers[0].name)
+        s.texts = loaded.texts;
+    s.origins.layers[at(target)] = loaded.origins.layers[0];
+    s.origins.isPair = false;
+    s.isModified = true;
+    loadAsStep(s);
+}
+
+polysub::PresetResult Session::loadPreset(const PresetEntry& entry, int target)
+{
+    if (entry.isUser())
+        return importPreset(entry.file, target);
+    place(polysub::factoryBank()[at(entry.factoryIndex)], false, target);
+    return polysub::PresetResult::Loaded;
+}
+
+polysub::PresetResult Session::importPreset(const juce::File& file, int target)
 {
     polysub::Patch p;
     const auto result = PresetLibrary::read(file, p);
     if (result == polysub::PresetResult::Loaded)
-        loadAsStep(fromPatch(p, true));
+        place(p, true, target);
     return result;
 }
 
@@ -396,7 +426,7 @@ const PresetEntry* Session::neighbour(int direction)
     if (list.empty())
         return nullptr;
     const auto& all = library.all();
-    const int here = library.indexOf(patchOrigin.isUser, patchOrigin.name);
+    const int here = library.indexOf(origin().isUser, origin().name);
     const int n = static_cast<int>(list.size());
     int place = direction > 0 ? 0 : n - 1;
     if (const auto found = std::find(list.begin(), list.end(), here); found != list.end())
@@ -420,7 +450,8 @@ Session::SaveResult Session::savePreset(const PatchTexts& newTexts, bool replace
     {
         const juce::ScopedLock lock(storedLock);
         patchTexts = t;
-        patchOrigin = { t.name, true };
+        origins.layers.fill({ t.name, true });
+        origins.isPair = choice(polysub::patchParam(pp::keyMode)) != 0;
         setModified(false);
     }
     library.rescan();
@@ -454,12 +485,14 @@ Session::SaveResult Session::renamePreset(const PresetEntry& entry, const juce::
         return SaveResult::Failed;
     if (!isSameFile)
         old.deleteFile();
-    if (patchOrigin.isUser && patchOrigin.name == oldName)
     {
         const juce::ScopedLock lock(storedLock);
-        patchOrigin.name = name;
-        if (patchTexts.name == oldName)
+        const PatchOrigin before { oldName, true };
+        if (origins.layers[0] == before && patchTexts.name == oldName)
             patchTexts.name = name;
+        for (auto& o : origins.layers)
+            if (o == before)
+                o.name = name;
     }
     library.rescan();
     touch();
@@ -470,7 +503,8 @@ void Session::deletePreset(const PresetEntry& entry)
 {
     if (!entry.isUser())
         return;
-    const bool isLoaded = patchOrigin.isUser && patchOrigin.name == entry.name;
+    const auto& o = origins.layers;
+    const bool isLoaded = std::find(o.begin(), o.end(), PatchOrigin { entry.name, true }) != o.end();
     entry.file.deleteFile();
     if (isLoaded)
     {
@@ -585,7 +619,7 @@ void Session::receive(const PolySubAudioProcessor::MidiReport& r)
             if (current.programChange && r.a < static_cast<int>(library.all().size()))
             {
                 const auto entry = library.all()[at(r.a)];
-                loadPreset(entry);
+                loadPreset(entry, wholePatch); // the same sound whatever the editor shows
             }
             return;
     }
@@ -657,7 +691,8 @@ namespace ids
 {
 const juce::Identifier name { "patchName" }, category { "patchCategory" }, author { "patchAuthor" },
     comment { "patchComment" }, chordA { "chordA" }, chordB { "chordB" }, originName { "presetName" },
-    originIsUser { "presetIsUser" }, modified { "modified" }, layer { "selectedLayer" }, view { "selectedView" },
+    originIsUser { "presetIsUser" }, originNameB { "presetNameB" }, originIsUserB { "presetIsUserB" },
+    originIsPair { "presetIsPair" }, modified { "modified" }, layer { "selectedLayer" }, view { "selectedView" },
     settings { "settings" };
 } // namespace ids
 
@@ -668,7 +703,7 @@ void Session::writeToState(juce::AudioProcessorValueTreeState& apvts)
     {
         const juce::ScopedLock lock(storedLock);
         s = arrived ? *arrived
-                    : Stored { patchTexts, patchOrigin, patchChords, current, selectedLayer, selectedView, isModified() };
+                    : Stored { patchTexts, origins, patchChords, current, selectedLayer, selectedView, isModified() };
     }
     auto& tree = apvts.state;
     const auto set = [&tree](const juce::Identifier& id, const juce::var& v) { tree.setProperty(id, v, nullptr); };
@@ -685,8 +720,11 @@ void Session::writeToState(juce::AudioProcessorValueTreeState& apvts)
     set(ids::comment, s.texts.comment);
     set(ids::chordA, chordText(s.chords[0]));
     set(ids::chordB, chordText(s.chords[1]));
-    set(ids::originName, s.origin.name);
-    set(ids::originIsUser, s.origin.isUser ? 1 : 0);
+    set(ids::originName, s.origins.layers[0].name);
+    set(ids::originIsUser, s.origins.layers[0].isUser ? 1 : 0);
+    set(ids::originNameB, s.origins.layers[1].name);
+    set(ids::originIsUserB, s.origins.layers[1].isUser ? 1 : 0);
+    set(ids::originIsPair, s.origins.isPair ? 1 : 0);
     set(ids::modified, s.isModified ? 1 : 0);
     set(ids::layer, s.layer);
     set(ids::view, static_cast<int>(s.view));
@@ -708,7 +746,11 @@ void Session::readFromState(juce::AudioProcessorValueTreeState& apvts)
                         tree[ids::author].toString(), tree[ids::comment].toString() });
     if (s.texts.name.isEmpty())
         s.texts.name = "Init";
-    s.origin = { tree.getProperty(ids::originName, "Init").toString(), static_cast<int>(tree[ids::originIsUser]) != 0 };
+    auto& [a, b] = s.origins.layers;
+    a = { tree.getProperty(ids::originName, "Init").toString(), static_cast<int>(tree[ids::originIsUser]) != 0 };
+    // Up to 1.2.0 a preset was always the whole patch.
+    b = { tree.getProperty(ids::originNameB, a.name).toString(), static_cast<int>(tree.getProperty(ids::originIsUserB, a.isUser ? 1 : 0)) != 0 };
+    s.origins.isPair = static_cast<int>(tree.getProperty(ids::originIsPair, choice(polysub::patchParam(pp::keyMode)) != 0 ? 1 : 0)) != 0;
     s.chords = { chord(ids::chordA), chord(ids::chordB) };
     s.isModified = static_cast<int>(tree[ids::modified]) != 0;
     s.layer = juce::jlimit(0, 1, static_cast<int>(tree[ids::layer]));
@@ -745,7 +787,7 @@ void Session::adopt(const Stored& s)
     useSettings(s.settings);
     const juce::ScopedLock lock(storedLock);
     patchTexts = s.texts;
-    patchOrigin = s.origin;
+    origins = s.origins;
     patchChords = s.chords;
     selectedLayer = s.layer;
     selectedView = s.view;

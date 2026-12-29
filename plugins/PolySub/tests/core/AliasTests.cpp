@@ -183,6 +183,14 @@ Cases modulatedFilters()
                             r.set("a.xmod.toFlt", 1).set("a.xmod.oscAmt", 1).set("a.flt.cutoff", 2000);
                             r.set("a.flt.reso", 0.6);
                         } });
+    // Eight voices fill every group of the kernel. In this one the cutoff passes the point where the filter needs its
+    // second step in some control steps and not in others.
+    for (int style = 0; style < numStyles; ++style)
+        list.push_back({ label(style) + " cutoff by sawtooth, eight voices", 72, Signal::Filter, [=](Rig& r) {
+                            r.set("a.flt.style", style).set("a.flt.mode", twoPole(style) ? ModeLP2 : ModeLP4);
+                            r.set("a.xmod.toFlt", 1).set("a.xmod.oscAmt", 0.3).set("a.flt.cutoff", 6000).set("a.flt.reso", 0.6);
+                            r.set("a.voice.mono", 2).set("a.voice.uniVoices", 8).set("a.voice.uniDetune", 0).set("a.voice.variation", 0);
+                        } });
     return list;
 }
 

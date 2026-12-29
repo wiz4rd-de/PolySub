@@ -275,34 +275,50 @@ void PolySubAudioProcessor::getStateInformation(juce::MemoryBlock& destination)
 
 namespace
 {
-/** Version 1 has other ranges for some times and rates (Upgrade.h). The tree holds the position of a
-    continuous parameter and the index of a discrete one. */
+/** The parameters in a tree of an older version. It holds the position of a continuous parameter and the index of a
+    discrete one; a missing one has its default. */
+class StoredPositions final : public polysub::PositionSource
+{
+public:
+    explicit StoredPositions(const juce::ValueTree& tree) : state(tree) {}
+    juce::ValueTree find(int index) const
+    {
+        return state.getChildWithProperty("id", juce::String(polysub::paramInfo(index).id));
+    }
+    double position(int index) const override
+    {
+        const auto& info = polysub::paramInfo(index);
+        const auto parameter = find(index);
+        if (!parameter.isValid())
+            return info.defaultPosition;
+        const double stored = parameter["value"];
+        return info.isDiscrete() ? info.positionOfIndex(juce::jlimit(0, info.numSteps() - 1, juce::roundToInt(stored))) : stored;
+    }
+    /** For continuous parameters. */
+    void set(int index, double position) const
+    {
+        if (auto parameter = find(index); parameter.isValid() && !juce::exactlyEqual(position, static_cast<double>(parameter["value"])))
+            parameter.setProperty("value", position, nullptr);
+    }
+
+private:
+    juce::ValueTree state;
+};
+
+/** Older versions have other ranges for some times and rates and another pulse-width modulation (Upgrade.h). */
 void migrateState(juce::ValueTree& state, int fromVersion)
 {
-    if (fromVersion != 1)
-        return;
-    const auto stored = [&state](int index)
-    { return state.getChildWithProperty("id", juce::String(polysub::paramInfo(index).id)); };
-    for (int i = 0; i < polysub::numFirstParams; ++i)
-    {
-        const auto& info = polysub::paramInfo(i);
-        if (info.isDiscrete())
-            continue;
-        auto parameter = stored(i);
-        if (!parameter.isValid())
-            continue;
-        int choice = 0;
-        if (const int law = polysub::lawParam(i); law >= 0)
+    const StoredPositions stored(state);
+    if (fromVersion == 1)
+        for (int i = 0; i < polysub::numFirstParams; ++i)
         {
-            const auto& decides = polysub::paramInfo(law);
-            const auto chosen = stored(law);
-            choice = chosen.isValid() ? juce::jlimit(0, decides.numSteps() - 1, juce::roundToInt(static_cast<double>(chosen["value"])))
-                                      : decides.indexAt(decides.defaultPosition);
+            if (polysub::paramInfo(i).isDiscrete())
+                continue;
+            const int law = polysub::lawParam(i);
+            stored.set(i, polysub::positionFromVersion1(i, stored.position(i), law >= 0 ? stored.choice(law) : 0));
         }
-        const double before = parameter["value"];
-        if (const double after = polysub::positionFromVersion1(i, before, choice); !juce::exactlyEqual(after, before))
-            parameter.setProperty("value", after, nullptr);
-    }
+    if (fromVersion < 3)
+        polysub::upgradePulseWidths(stored, [&stored](int i, double x) { stored.set(i, x); });
 }
 } // namespace
 

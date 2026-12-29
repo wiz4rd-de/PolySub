@@ -19,6 +19,8 @@ public:
     juce::StringArray rowTexts(int row);
     int numPresets() const { return static_cast<int>(rows.size()); }
     juce::String emptyText() const;
+    /** Where a picked preset goes (F-2); empty as long as there is one layer only. */
+    juce::String targetText() const;
 
 private:
     int getNumRows() override { return static_cast<int>(rows.size()) + notes.size(); }
@@ -36,10 +38,11 @@ private:
     std::vector<ActionButton*> categories;
     ActionButton *factory = nullptr, *user = nullptr;
     juce::ListBox list;
-    Caption* empty = nullptr;
+    Caption *empty = nullptr, *target = nullptr;
     std::vector<int> rows;
     juce::StringArray notes, noteTips;
     std::uint32_t shownRevision = 0;
+    PatchOrigin shownOrigin;
     bool isStale = true;
 };
 

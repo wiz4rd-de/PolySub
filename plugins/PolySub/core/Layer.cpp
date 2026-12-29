@@ -975,6 +975,8 @@ void Layer::refreshSources(Voice& v) const
         s[static_cast<size_t>(SrcLfo1 + n)] = l.output(level);
         if (n == 0)
             v.tremolo = l.centred(level);
+        if (n < 2)
+            v.widening[static_cast<size_t>(n)] = l.raised(level);
     }
     s[SrcVibrato] = vibratoValue;
     s[SrcBend] = bend;
@@ -1025,6 +1027,9 @@ void Layer::applyForcedSources(Voice& v) const
                 v.sources[i] = forced[i];
     if (forceSources && !std::isnan(forced[SrcLfo1]))
         v.tremolo = forced[SrcLfo1];
+    for (size_t n = 0; forceSources && n < v.widening.size(); ++n)
+        if (const double x = forced[SrcLfo1 + n]; !std::isnan(x))
+            v.widening[n] = 0.5 * (x + 1.0);
 }
 
 void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
@@ -1034,6 +1039,7 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
     const auto sumOf = [&](int destination) { return sum[static_cast<size_t>(destination)]; };
     const auto now = v.sources; // of the previous control step (R-E14)
     const double tremolo = v.tremolo;
+    const auto widening = v.widening;
     const double lfo1 = now[SrcLfo1], lfo2 = now[SrcLfo2], e1 = now[SrcEnv1], pressureNow = now[SrcPressure];
     const double macro3 = patch(pp::macro(2)), macro4 = patch(pp::macro(3));
 
@@ -1198,9 +1204,11 @@ void Layer::advanceVoice(Voice& v, const StepClock& clock, Channels& out)
 
         // ---- Pulse width and level, before the share ----
         double width = value(lp::osc(o, lp::OscPw)) + sumOf(DstOsc1Pw + o);
-        const int from = choice(lp::osc(o, lp::OscPwmSrc));
-        if (from != 0)
-            width += value(lp::osc(o, lp::OscPwmDepth)) * (from == 1 ? lfo1 : (from == 2 ? lfo2 : e1));
+        if (const int from = choice(lp::osc(o, lp::OscPwmSrc)); from != 0)
+        {
+            const double source = from == 3 ? e1 : (data.lfoWidens ? widening[static_cast<size_t>(from - 1)] : (from == 1 ? lfo1 : lfo2));
+            width += value(lp::osc(o, lp::OscPwmDepth)) * source;
+        }
         if (o < 2 && on(widthSwitches[o]))
             width += xmodEnv;
         out[static_cast<size_t>(ChDuty1 + o)] = static_cast<float>(0.5 + (data.pwMax - 0.5) * width);
@@ -1460,6 +1468,7 @@ void Layer::render(float* out, const StepClock& clock)
         VoiceDsp spare[KernelGroup::capacity];
         Channels zero {};
         zero[ChHpfDamp] = 1;
+        zero[ChLogFc] = zero[ChLogFh] = -20; // a low cutoff, so that an empty lane asks for nothing special
         for (int first = 0, size = 4; first < count; first += size)
         {
             KernelGroup group;

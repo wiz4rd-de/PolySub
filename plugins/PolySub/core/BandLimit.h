@@ -117,37 +117,49 @@ alignas(16) inline constexpr float softSlopeResidual[8][blepTaps] = {
       -1.98412698e-03f, 9.92063492e-04f, -1.98412698e-04f, 0.00000000e+00f },
 };
 
-template <std::size_t Rows>
-void addResidual(const float (&table)[Rows][blepTaps], Ring& ring, int position, int lane, float t, float amount)
+/** One number per output sample of a residual. */
+struct Taps
 {
-    using simd::F4;
-    const F4 x(t), scale(amount);
-    F4 low = F4::load(table[Rows - 1]), high = F4::load(table[Rows - 1] + 4);
-    for (std::size_t row = Rows - 1; row > 0; --row)
+#if defined(POLYSUB_KERNEL_AVX2)
+    simd::F8 all;
+
+    static Taps load(const float* p) { return { simd::F8::load(p) }; }
+    Taps operator*(float x) const { return { all * simd::F8(x) }; }
+    Taps operator+(Taps b) const { return { all + b.all }; }
+    void store(float* p) const { all.store(p); }
+#else
+    simd::F4 low, high;
+
+    static Taps load(const float* p) { return { simd::F4::load(p), simd::F4::load(p + 4) }; }
+    Taps operator*(float x) const { return { low * simd::F4(x), high * simd::F4(x) }; }
+    Taps operator+(Taps b) const { return { low + b.low, high + b.high }; }
+    void store(float* p) const
     {
-        low = low * x + F4::load(table[row - 1]);
-        high = high * x + F4::load(table[row - 1] + 4);
+        low.store(p);
+        high.store(p + 4);
     }
-    alignas(16) float r[blepTaps];
-    (low * scale).store(r);
-    (high * scale).store(r + 4);
+#endif
+};
+
+/** The residual of a table for the time t. Those of one instant are added up before they go into the ring. */
+template <std::size_t Rows>
+Taps residual(const float (&table)[Rows][blepTaps], float t)
+{
+    Taps r = Taps::load(table[Rows - 1]);
+    for (std::size_t row = Rows - 1; row > 0; --row)
+        r = r * t + Taps::load(table[row - 1]);
+    return r;
+}
+inline void addTaps(Ring& ring, int position, int lane, Taps taps)
+{
+    alignas(32) float r[blepTaps];
+    taps.store(r);
     for (int k = 0; k < blepTaps; ++k)
         ring[(position + k) & ringMask][lane] += r[k];
 }
-
 inline void addStep(Ring& ring, int position, int lane, float t, float height)
 {
-    addResidual(stepResidual, ring, position, lane, t, height);
-}
-/** `slope` is the change of slope per sample. */
-inline void addSlope(Ring& ring, int position, int lane, float t, float slope)
-{
-    addResidual(slopeResidual, ring, position, lane, t, slope);
-}
-/** `curvature` is the change of the second derivative per sample squared. */
-inline void addCurve(Ring& ring, int position, int lane, float t, float curvature)
-{
-    addResidual(curveResidual, ring, position, lane, t, curvature);
+    addTaps(ring, position, lane, residual(stepResidual, t) * height);
 }
 
 /** Takes the sample `position` out of the ring, after `now` has been added to the end of the delay. */

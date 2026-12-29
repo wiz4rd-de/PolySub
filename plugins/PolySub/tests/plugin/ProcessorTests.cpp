@@ -68,6 +68,8 @@ TEST_CASE("AC-P2.1 a state round trip restores everything and renders the same s
     a.set("a.osc1.level", 1);
     a.set("p.keyMode", 1);
     a.session().setTexts({ "R\xc3\xb6hre", "Lead", "Me", "A \"comment\" <with> marks & more" });
+    a.session().selectLayer(1);
+    a.session().loadPreset(a.session().presets().all()[5]); // into layer B
     a.session().toggleChordLearning(1);
     a.play(0.05, { on(60), on(64), on(71) });
     a.play(0.05, { off(60), off(64), off(71) });
@@ -84,7 +86,6 @@ TEST_CASE("AC-P2.1 a state round trip restores everything and renders the same s
             s.animations = false;
             s.programChange = false;
         });
-    a.session().selectLayer(1);
     a.session().selectView(View::Matrix);
     a.run(0.05);
     const auto saved = saveState(*a.processor);
@@ -100,7 +101,8 @@ TEST_CASE("AC-P2.1 a state round trip restores everything and renders the same s
     CHECK(b.session().layer() == 1);
     CHECK(b.session().view() == View::Matrix);
     CHECK(b.session().isModified());
-    CHECK(b.session().origin().name == a.session().origin().name);
+    CHECK(b.session().origin() == a.session().origin());
+    CHECK(b.session().loadTarget() == a.session().loadTarget());
     CHECK(b.processor->getLatencySamples() == 19 + 48);
     CHECK(saveState(*b.processor) == saved);
 
@@ -213,6 +215,26 @@ TEST_CASE("AC-P1.2 a state of version 1 keeps its times, rates and speeds")
                                              + at + R"("/><PARAM id="b.ring.speed" value=")" + at + R"("/></PolySub>)"));
         CHECK(lfoRateHz(5, i.pos("b.lfo2.rate")) == Approx(0.7 * std::pow(60 / 0.7, x)).epsilon(1e-4));
         CHECK(i.value("b.ring.speed") == Approx(0.5 * std::pow(6000.0, x)).epsilon(1e-4));
+    }
+}
+
+TEST_CASE("AC-P1.3 a state of version 2 keeps the sweep of its pulse width")
+{
+    Folders folders;
+    Instance i;
+    for (const char* version : { "1", "2" })
+    {
+        loadState(*i.processor, stateFromXml(R"(<PolySub stateVersion=")" + juce::String(version) + R"(">
+            <PARAM id="a.osc1.style" value="1"/><PARAM id="a.osc1.pwmSrc" value="1"/><PARAM id="a.osc1.pw" value="0.5"/><PARAM id="a.osc1.pwmDepth" value="0.375"/>
+            <PARAM id="b.osc3.style" value="2"/><PARAM id="b.osc3.pwmSrc" value="1"/><PARAM id="b.osc3.pw" value="0.5"/><PARAM id="b.osc3.pwmDepth" value="0.375"/>
+            </PolySub>)"));
+        CHECK(i.pos("a.osc1.pw") == 0.125);
+        CHECK(i.pos("a.osc1.pwmDepth") == 0.75);
+        CHECK(i.pos("b.osc3.pw") == 0.5);
+        CHECK(i.pos("b.osc3.pwmDepth") == 0.375);
+        const auto positions = i.positions();
+        loadState(*i.processor, saveState(*i.processor)); // not converted twice
+        CHECK(i.positions() == positions);
     }
 }
 

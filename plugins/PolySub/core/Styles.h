@@ -42,6 +42,7 @@ struct OscStyleData
     double pwMax;
     WaveLevels levels {};
     double noise = 1; ///< gain of the noise where Oscillator 1 has this style (R-E6)
+    bool lfoWidens = false; ///< an LFO only widens the pulse, from the set width upwards (R-E4)
 };
 const OscStyleData& oscStyle(int style);
 /** Semitones by which the low-frequency switch lowers an oscillator (R-E3). */

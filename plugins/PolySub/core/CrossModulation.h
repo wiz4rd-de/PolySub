@@ -36,7 +36,7 @@ struct Trace
     /** Keeps them in order, the latest first. */
     void add(float time, float height, float bend)
     {
-        if (count == capacity)
+        if (count == capacity || (height == 0 && bend == 0))
             return;
         int at = count++;
         for (; at > 0 && t[static_cast<size_t>(at - 1)] > time; --at)
@@ -87,49 +87,64 @@ struct PitchModulation
 
     float tracked(float ideal) const { return ideal / (1.0f + tracking * ideal); }
 
-    /** Increment at one instant. */
-    float at(float s) const
+    /** Increments while the source moves in a straight line. */
+    struct Rates
     {
-        const float x = depth * s;
-        if (linear)
-            return std::min(tracked(std::exp2(std::min(pitch, 40.0f))) * std::max(0.0f, 1.0f + x), maxIncrement);
-        return tracked(std::exp2(std::min(pitch + x, log2MaxIncrement)));
-    }
-
-    /** Mean increment while the source moves in a straight line from s0 to s1. */
-    float mean(float s0, float s1) const
+        float first, last, mean;
+    };
+    Rates rates(float s0, float s1) const
     {
-        // Not std::minmax: its list version can stay a function of its own, which AC-N1.7 forbids.
-        const float first = depth * s0, last = depth * s1;
-        const float low = last < first ? last : first, high = last < first ? first : last;
+        const float x0 = depth * s0, x1 = depth * s1;
         if (linear)
         {
-            const float a = 1.0f + low, b = 1.0f + high;
+            // Not std::minmax: its list version can stay a function of its own, which AC-N1.7 forbids.
+            const float a = 1.0f + std::min(x0, x1), b = 1.0f + std::max(x0, x1);
+            const float ideal = tracked(std::exp2(std::min(pitch, 40.0f)));
             const float factor = a >= 0 ? 0.5f * (a + b) : (b > 0 ? 0.5f * b * b / (b - a) : 0.0f);
-            return std::min(tracked(std::exp2(std::min(pitch, 40.0f))) * factor, maxIncrement);
+            return { std::min(ideal * std::max(0.0f, 1.0f + x0), maxIncrement), std::min(ideal * std::max(0.0f, 1.0f + x1), maxIncrement),
+                     std::min(ideal * factor, maxIncrement) };
         }
-        const float from = pitch + low, span = high - low;
-        if (from >= log2MaxIncrement)
-            return tracked(maxIncrement);
-        // The part of the sample before the limit is reached. The span is not taken from the sums with the pitch,
-        // which are too coarse for it.
-        const float part = pitch + high > log2MaxIncrement ? std::min((log2MaxIncrement - from) / span, 1.0f) : 1.0f;
-        const float x = span * part * 2.0f * halfLn2;
-        const float rising = std::exp2(from) * (x > 1.0e-3f ? std::expm1(x) / x : 1.0f + 0.5f * x);
-        return tracked(rising * part + maxIncrement * (1.0f - part));
+        // Half the span in units of e. It is not taken from the sums with the pitch, which are too coarse for it.
+        const float x = halfLn2 * (x1 - x0);
+        if (pitch + std::max(x0, x1) >= log2MaxIncrement || std::abs(x) > 2.0f)
+            return { at(x0), at(x1), wideMean(x0, x1) };
+        // The mean is the value in the middle times sinh(x) / x.
+        alignas(16) float r[4];
+        exp2(simd::four(pitch + x0, pitch + x1, pitch + 0.5f * (x0 + x1), 0.0f)).store(r);
+        const float x2 = x * x;
+        const float bulge = 1.0f + x2 * (1.0f / 6.0f + x2 * (1.0f / 120.0f + x2 * (1.0f / 5040.0f + x2 * (1.0f / 362880.0f))));
+        return { tracked(r[0]), tracked(r[1]), tracked(r[2] * bulge) };
     }
 
-    /** Mean increment of a whole sample. */
-    float mean(const ModulationCourse& course) const
+    /** Those of the pieces of a course. Returns the mean of the whole sample. */
+    float follow(const ModulationCourse& course, Rates* pieces) const
     {
         float sum = 0;
         for (int i = 0; i < course.count; ++i)
         {
             const auto& p = course.pieces[static_cast<size_t>(i)];
-            if (p.begin > p.end)
-                sum += (p.begin - p.end) * mean(p.from, p.to);
+            pieces[i] = rates(p.from, p.to);
+            sum += (p.begin - p.end) * pieces[i].mean;
         }
         return sum;
+    }
+
+private:
+    /** Exponential modulation at one instant, x octaves from the pitch. */
+    float at(float x) const { return tracked(std::exp2(std::min(pitch + x, log2MaxIncrement))); }
+
+    /** The mean for a frequency that reaches its limit or moves by many octaves. */
+    float wideMean(float x0, float x1) const
+    {
+        const float low = std::min(x0, x1), high = std::max(x0, x1);
+        const float from = pitch + low, span = high - low;
+        if (from >= log2MaxIncrement)
+            return tracked(maxIncrement);
+        // The part of the sample before the limit is reached
+        const float part = pitch + high > log2MaxIncrement ? std::min((log2MaxIncrement - from) / span, 1.0f) : 1.0f;
+        const float x = span * part * 2.0f * halfLn2;
+        const float rising = std::exp2(from) * (x > 1.0e-3f ? std::expm1(x) / x : 1.0f + 0.5f * x);
+        return tracked(rising * part + maxIncrement * (1.0f - part));
     }
 };
 
@@ -156,9 +171,9 @@ struct Stretch
 class EdgeWriter
 {
 public:
-    /** With `ring` null only the trace is written. The trace also takes the discontinuities, for what this
-        oscillator modulates. */
-    EdgeWriter(Ring* target, int samplePosition, int laneOfVoice, int waveBits, const WaveLevels& levels, bool isHigh,
+    /** If there is a trace, it takes the discontinuities of the waveforms at full level, for what this oscillator
+        modulates. */
+    EdgeWriter(Ring& target, int samplePosition, int laneOfVoice, int waveBits, const WaveLevels& levels, bool isHigh,
                Trace* writtenTrace)
         : high(isHigh), ring(target), position(samplePosition), lane(laneOfVoice), waves(waveBits), level(levels),
           trace(writtenTrace)
@@ -169,10 +184,12 @@ public:
     float wrapTime = 0; ///< of the last wrap
     bool wrapped = false;
 
-    void step(float t, float height)
+    /** The pulse goes up or down. */
+    void flip(float t)
     {
-        if (ring != nullptr)
-            addStep(*ring, position, lane, t, height);
+        high = !high;
+        const float height = high ? 2.0f : -2.0f;
+        addStep(ring, position, lane, t, height * level.pulse);
         if (trace != nullptr)
             trace->add(t, height, 0);
     }
@@ -185,52 +202,57 @@ public:
         const float c = 0.5f * (s.rate0 - s.rate1) * length;
         const auto timeOf = [&](float u) { return unit(s.begin - u * length); };
         const auto rateOf = [&](float u) { return s.rate0 + (s.rate1 - s.rate0) * u; };
-        const bool wraps = xb >= 1.0f;
-        const float wrap = wraps ? crossing(xa - 1.0f, xb - 1.0f, c) : 1.0f;
-        if (wraps)
-        {
-            wrapTime = timeOf(wrap);
-            wrapped = true;
-        }
-
-        if ((waves & WaveSaw) != 0 && wraps)
-            step(wrapTime, -2.0f * level.saw);
-
         if ((waves & WaveTri) != 0)
         {
             const auto corner = [&](float x)
             {
-                const float u = crossing(xa - x, xb - x, c);
-                bend(timeOf(u), -8.0f * rateOf(u) * level.tri);
+                const float u = crossing(xa - x, xb - x, c), t = timeOf(u), slope = -8.0f * rateOf(u);
+                addTaps(ring, position, lane, residual(slopeResidual, t) * (slope * level.tri));
+                if (trace != nullptr)
+                    trace->add(t, 0, slope);
             };
             if (xa < 0.5f && xb >= 0.5f)
                 corner(0.5f);
-            if (wraps)
-            {
-                bend(wrapTime, 8.0f * rateOf(wrap) * level.tri);
-                if (xb >= 1.5f)
-                    corner(1.5f);
-            }
+            if (xb >= 1.5f)
+                corner(1.5f);
         }
 
-        if ((waves & WavePulse) == 0)
-            return;
-        // The comparator sees the phase above the duty cycle, which moves too.
+        // The comparator of the pulse sees the phase above the duty cycle, which moves too.
         const float bow = c - s.dutyBow;
-        if (!wraps)
+        if (xb < 1.0f)
         {
-            compare(xa - s.duty0, xb - s.duty1, bow, s.begin, s.end);
+            if ((waves & WavePulse) != 0)
+                compare(xa - s.duty0, xb - s.duty1, bow, s.begin, s.end);
             return;
         }
-        const float rest = 1.0f - wrap;
-        const float duty = s.duty0 + (s.duty1 - s.duty0) * wrap + s.dutyBow * wrap * rest;
-        compare(xa - s.duty0, 1.0f - duty, bow * wrap * wrap, s.begin, wrapTime);
-        if (!high && duty > 0.0f)
+        const float wrap = crossing(xa - 1.0f, xb - 1.0f, c), rest = 1.0f - wrap;
+        wrapTime = timeOf(wrap);
+        wrapped = true;
+        // Everything that happens at the wrap, once at the levels of the waveforms and once at full level
+        float step = 0, fullStep = 0;
+        if ((waves & WaveSaw) != 0)
         {
-            step(wrapTime, 2.0f * level.pulse);
-            high = true;
+            step = -2.0f * level.saw;
+            fullStep = -2.0f;
         }
-        compare(-duty, xb - 1.0f - s.duty1, bow * rest * rest, wrapTime, s.end);
+        float duty = 0;
+        if ((waves & WavePulse) != 0)
+        {
+            duty = s.duty0 + (s.duty1 - s.duty0) * wrap + s.dutyBow * wrap * rest;
+            compare(xa - s.duty0, 1.0f - duty, bow * wrap * wrap, s.begin, wrapTime);
+            if (!high && duty > 0.0f)
+            {
+                step += 2.0f * level.pulse;
+                fullStep += 2.0f;
+                high = true;
+            }
+        }
+        const float slope = (waves & WaveTri) != 0 ? 8.0f * rateOf(wrap) : 0.0f;
+        write(wrapTime, step, slope * level.tri, 0);
+        if (trace != nullptr)
+            trace->add(wrapTime, fullStep, slope);
+        if ((waves & WavePulse) != 0)
+            compare(-duty, xb - 1.0f - s.duty1, bow * rest * rest, wrapTime, s.end);
     }
 
     /** Between two stretches, with the phase x, the frequency and the duty cycle jump. */
@@ -238,70 +260,80 @@ public:
     {
         const float t = after.begin, rate = after.rate0 - before.rate1;
         const float rateSlope = after.rateSlope() - before.rateSlope();
-        float slope = 0, curvature = 0;
+        float slope = 0, fullSlope = 0, curvature = 0;
+        const auto add = [&](float perCycle, float waveLevel)
+        {
+            slope += perCycle * waveLevel;
+            fullSlope += perCycle;
+        };
         if ((waves & WaveSaw) != 0)
-            slope += 2.0f * level.saw;
+            add(2.0f, level.saw);
         if ((waves & WaveTri) != 0)
-            slope += (x < 0.5f ? 4.0f : -4.0f) * level.tri;
+            add(x < 0.5f ? 4.0f : -4.0f, level.tri);
         if ((waves & WaveSine) != 0)
         {
-            slope += level.sine * twoPi * std::sin(twoPi * x);
+            add(twoPi * std::sin(twoPi * x), level.sine);
             curvature = level.sine * twoPi * twoPi * std::cos(twoPi * x)
                         * (after.rate0 * after.rate0 - before.rate1 * before.rate1);
         }
-        if (slope * rate != 0)
-            bend(t, slope * rate);
-        curvature += slope * rateSlope;
-        if (curvature != 0 && ring != nullptr)
-            addCurve(*ring, position, lane, t, curvature);
+        write(t, 0, slope * rate, curvature + slope * rateSlope);
+        if (trace != nullptr)
+            trace->add(t, 0, fullSlope * rate);
         if ((waves & WavePulse) != 0 && (x < after.duty0) != high)
-        {
-            high = !high;
-            step(t, high ? 2.0f * level.pulse : -2.0f * level.pulse);
-        }
+            flip(t);
     }
 
     /** Hard sync: the phase x (0..1) jumps to 0, `t` samples before the current one. */
     void reset(float x, float t, float rate, float duty)
     {
-        float height = 0, slope = 0;
-        if ((waves & WaveSaw) != 0)
-            height += level.saw * (-2.0f * x);
-        if ((waves & WaveTri) != 0)
+        float height = 0, fullHeight = 0, slope = 0, fullSlope = 0, curvature = 0;
+        const auto add = [&](float step, float perCycle, float waveLevel)
         {
-            height += level.tri * (-2.0f + 4.0f * std::abs(x - 0.5f));
-            slope += x < 0.5f ? 0.0f : level.tri * 8.0f;
-        }
+            height += step * waveLevel;
+            fullHeight += step;
+            slope += perCycle * waveLevel;
+            fullSlope += perCycle;
+        };
+        if ((waves & WaveSaw) != 0)
+            add(-2.0f * x, 0, level.saw);
+        if ((waves & WaveTri) != 0)
+            add(-2.0f + 4.0f * std::abs(x - 0.5f), x < 0.5f ? 0.0f : 8.0f, level.tri);
         if ((waves & WaveSine) != 0)
         {
-            height += level.sine * (std::cos(twoPi * x) - 1.0f);
-            slope -= level.sine * (twoPi * std::sin(twoPi * x));
-            if (ring != nullptr)
-                addCurve(*ring, position, lane, t,
-                         level.sine * twoPi * twoPi * rate * rate * (1.0f - std::cos(twoPi * x)));
+            const float cosine = std::cos(twoPi * x);
+            add(cosine - 1.0f, -twoPi * std::sin(twoPi * x), level.sine);
+            curvature = level.sine * twoPi * twoPi * rate * rate * (1.0f - cosine);
         }
         if ((waves & WavePulse) != 0)
         {
             const bool now = duty > 0.0f;
             if (now != high)
-                height += level.pulse * (now ? 2.0f : -2.0f);
+                add(now ? 2.0f : -2.0f, 0, level.pulse);
             high = now;
         }
-        if (height != 0)
-            step(t, height);
-        if (slope != 0)
-            bend(t, slope * rate);
+        write(t, height, slope * rate, curvature);
+        if (trace != nullptr)
+            trace->add(t, fullHeight, fullSlope * rate);
     }
 
 private:
     static float unit(float x) { return std::clamp(x, 0.0f, 1.0f); }
 
-    void bend(float t, float slope)
+    /** A step, a change of the slope and one of the curvature at the same instant. */
+    void write(float t, float step, float slope, float curvature)
     {
-        if (ring != nullptr)
-            addSlope(*ring, position, lane, t, slope);
-        if (trace != nullptr)
-            trace->add(t, 0, slope);
+        if (slope == 0 && curvature == 0)
+        {
+            if (step != 0)
+                addStep(ring, position, lane, t, step);
+            return;
+        }
+        Taps sum = residual(slopeResidual, t) * slope;
+        if (step != 0)
+            sum = sum + residual(stepResidual, t) * step;
+        if (curvature != 0)
+            sum = sum + residual(curveResidual, t) * curvature;
+        addTaps(ring, position, lane, sum);
     }
 
     /** Where e0 + (e1 - e0) u + c u (1 - u) crosses zero, 0..1. */
@@ -324,14 +356,11 @@ private:
     /** The comparator of the pulse while the phase runs from e0 above the duty cycle to e1 above it. */
     void compare(float e0, float e1, float c, float begin, float end)
     {
-        const bool now = e1 < 0;
-        if (now == high)
-            return;
-        step(unit(begin + crossing(e0, e1, c) * (end - begin)), now ? 2.0f * level.pulse : -2.0f * level.pulse);
-        high = now;
+        if ((e1 < 0) != high)
+            flip(unit(begin + crossing(e0, e1, c) * (end - begin)));
     }
 
-    Ring* ring;
+    Ring& ring;
     int position, lane, waves;
     const WaveLevels& level;
     Trace* trace;
@@ -342,6 +371,7 @@ struct ModulatedSample
 {
     const ModulationCourse& course;
     const PitchModulation* pitch; ///< null: `plain` holds the rate
+    const PitchModulation::Rates* rates; ///< of the pieces of the course
     const WidthModulation* width; ///< null: `plain` holds the duty cycle
     Stretch plain;
 
@@ -362,7 +392,8 @@ struct ModulatedSample
             const float b = std::min(begin, piece.begin), e = std::max(end, piece.end);
             if (b <= e)
                 continue;
-            const float slope = (piece.to - piece.from) / (piece.begin - piece.end);
+            const bool isWhole = b == piece.begin && e == piece.end;
+            const float slope = isWhole ? 0.0f : (piece.to - piece.from) / (piece.begin - piece.end);
             const float s0 = piece.from + slope * (piece.begin - b), s1 = piece.to - slope * (e - piece.end);
             Stretch now = plain;
             now.begin = b;
@@ -370,9 +401,10 @@ struct ModulatedSample
             float mean = plain.rate0;
             if (pitch != nullptr)
             {
-                now.rate0 = pitch->at(s0) * toCycles;
-                now.rate1 = pitch->at(s1) * toCycles;
-                mean = pitch->mean(s0, s1) * toCycles;
+                const auto r = isWhole ? rates[k] : pitch->rates(s0, s1);
+                now.rate0 = r.first * toCycles;
+                now.rate1 = r.last * toCycles;
+                mean = r.mean * toCycles;
             }
             if (width != nullptr)
             {
@@ -463,29 +495,31 @@ public:
     }
 
 private:
-    struct Point
+    /** g at two cutoffs, and its slopes for cutoffs that move by so many octaves per sample. */
+    struct Points
     {
-        float g, slope;
+        alignas(16) float g[4], slope[4];
     };
-    /** At the cutoff `log2`, which moves by `slope` octaves per sample. */
-    Point at(float log2, float slope) const
+    Points at(float first, float firstSlope, float second, float secondSlope) const
     {
-        const float clamped = std::clamp(log2, lowest, highest);
-        const float angle = std::numbers::pi_v<float> * std::exp2(clamped);
-        const float g = std::tan(angle);
-        return { g, clamped == log2 ? (1.0f + g * g) * angle * 2.0f * halfLn2 * slope : 0.0f };
+        using simd::F4;
+        const F4 low(lowest), high(highest), x = simd::four(first, second, first, second);
+        const F4 angle = F4(std::numbers::pi_v<float>) * exp2(min(max(x, low), high));
+        const F4 g = tan(angle);
+        const F4 slope = (F4(1.0f) + g * g) * angle * F4(2.0f * halfLn2) * simd::four(firstSlope, secondSlope, 0, 0);
+        Points p;
+        g.store(p.g);
+        select((x < low) | (high < x), F4(0.0f), slope).store(p.slope);
+        return p;
+    }
+    void add(int position, int lane, float t, float step, float slope)
+    {
+        const float time = std::clamp(t, 0.0f, 1.0f);
+        addTaps(ring, position, lane, residual(softStepResidual, time) * step + residual(softSlopeResidual, time) * slope);
     }
     void correct(int position, int lane, float base, float depth, const ModulationCourse& course)
     {
-        const auto add = [&](float t, float step, float slope)
-        {
-            const float time = std::clamp(t, 0.0f, 1.0f);
-            if (step != 0)
-                addResidual(softStepResidual, ring, position, lane, time, step);
-            if (slope != 0)
-                addResidual(softSlopeResidual, ring, position, lane, time, slope);
-        };
-        Point before {};
+        float before = 0, slopeBefore = 0;
         for (int k = 0; k < course.count; ++k)
         {
             const auto& piece = course.pieces[static_cast<size_t>(k)];
@@ -494,18 +528,19 @@ private:
             const float x0 = base + depth * piece.from, x1 = base + depth * piece.to;
             if (k > 0)
             {
-                const Point after = at(x0, slope);
-                add(piece.begin, after.g - before.g, after.slope - before.slope);
+                const auto p = at(before, slopeBefore, x0, slope);
+                add(position, lane, piece.begin, p.g[1] - p.g[0], p.slope[1] - p.slope[0]);
             }
             // Corners where the cutoff reaches or leaves its limits
             for (const float edge : { lowest, highest })
                 if ((x0 < edge) != (x1 < edge))
                 {
                     const bool enters = (edge == lowest) == (x1 > x0);
-                    const float inside = at(edge, slope).slope;
-                    add(piece.begin - length * (edge - x0) / (x1 - x0), 0, enters ? inside : -inside);
+                    const float inside = at(edge, slope, edge, 0).slope[0];
+                    add(position, lane, piece.begin - length * (edge - x0) / (x1 - x0), 0, enters ? inside : -inside);
                 }
-            before = at(x1, slope);
+            before = x1;
+            slopeBefore = slope;
         }
     }
 
