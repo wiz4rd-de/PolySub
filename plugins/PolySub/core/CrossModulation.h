@@ -99,7 +99,9 @@ struct PitchModulation
     /** Mean increment while the source moves in a straight line from s0 to s1. */
     float mean(float s0, float s1) const
     {
-        const auto [low, high] = std::minmax({ depth * s0, depth * s1 });
+        // Not std::minmax: its list version can stay a function of its own, which AC-N1.7 forbids.
+        const float first = depth * s0, last = depth * s1;
+        const float low = last < first ? last : first, high = last < first ? first : last;
         if (linear)
         {
             const float a = 1.0f + low, b = 1.0f + high;

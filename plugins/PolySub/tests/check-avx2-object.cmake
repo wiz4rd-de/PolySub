@@ -14,6 +14,8 @@ foreach(object IN LISTS OBJECTS)
     foreach(symbol IN LISTS symbols)
         if(symbol MATCHES "renderEight")
             set(own TRUE)
+        elseif(symbol MATCHES " V DW\\.ref\\.__gxx_personality_v0$")
+            # Data, not code: the pointer to the exception routine of the C++ library, in sanitizer builds.
         elseif(NOT symbol MATCHES "7polysub4avx2")
             message(SEND_ERROR "shared with code for other processors: ${symbol}")
         endif()
