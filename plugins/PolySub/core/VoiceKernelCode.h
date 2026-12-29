@@ -614,7 +614,7 @@ void POLYSUB_RENDER_GROUP(const KernelParams& p, const KernelGroup& group, float
 
     alignas(32) Floats mix[maxStepSamples];
     Floats g[maxStepSamples], gHighpass[maxStepSamples]; // coefficients of both filters per sample
-    Floats cutoffReach; // log2(fc / fo) of the modulated filter at the highest value of the source
+    Floats cutoffReach(0.0f); // log2(fc / fo) of the modulated filter at the highest value of the source
     Floats sine[maxStepSamples];
     Floats noiseMix[maxStepSamples]; // joins behind the clipping of the mixer
     const bool mixerClips = p.mixerLimit > 0, doubled = p.filterRate == 2;
