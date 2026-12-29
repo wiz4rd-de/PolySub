@@ -143,16 +143,35 @@ struct Clip
 constexpr float stateLimit = 64.0f;
 /** The filter at twice the rate moves so little from sample to sample that one Newton step is enough. Above this g,
     15 kHz at 192 kHz, a second one keeps a filter near the edge of oscillation from whistling. */
-constexpr float oneIterationUpTo = 0.25f;
+constexpr float oneStepUpTo = 0.25f, oneStepUpToLog2 = -3.68077f; // log2(atan(0.25) / pi)
+/** How much feedback Core A may have to get along with less at every g. Four sections oscillate at 4. With one step the
+    levels of the highest overtones change by less than 0.5 dB, with the correction they stay, and so does the
+    aliasing. */
+constexpr float oneStepUpToFeedback = 2.0f, correctedUpToFeedback = 3.0f;
 /** Uniform noise of this amplitude has an RMS of 1e-5. */
 constexpr float noiseFloor = 1.7320508e-5f;
+
+/** How Core A solves its loop for one sample. */
+enum class Solver
+{
+    OneStep,   ///< one Newton step from a start in the direction of the last sample
+    Corrected, ///< the same, followed by a second step that uses the slopes and the hyperbolic tangents of the first
+    TwoSteps   ///< two full steps from the last sample
+};
+
+/** What tanh(x + d) has more than its tangent at x, for t = tanh(x) and slope = 1 - t^2. */
+inline Floats beyondTangent(Floats t, Floats slope, Floats d)
+{
+    const Floats x = clamp(d, Floats(-1.0f), Floats(1.0f));
+    return slope * x * x * ((t * t - Floats(1.0f / 3.0f)) * x - t);
+}
 
 /** Core A. Zero-delay feedback with trapezoidal integrators; Newton steps on the whole loop.
     `Averaged` (OTA form without asymmetry only): the feedback drives the first section far into its saturation,
     and the overtones of that fold back onto the tone of a self-oscillating filter. The section then takes the mean
     of its current while its voltage moves in a straight line from sample to sample (Gauss, three points) instead of
     the mean of the two ends. For small signals both are the same. */
-template <int Iterations, bool Ladder, bool Averaged = false>
+template <Solver How, bool Ladder, bool Averaged = false>
 void runCascade(const KernelParams& p, Lanes& v, int n, const Floats* in, const Floats* gs, Floats k, Floats kStep, Floats* out)
 {
     Floats s1 = v.f[VoiceDsp::FsS1], s2 = v.f[VoiceDsp::FsS2], s3 = v.f[VoiceDsp::FsS3], s4 = v.f[VoiceDsp::FsS4];
@@ -161,6 +180,8 @@ void runCascade(const KernelParams& p, Lanes& v, int n, const Floats* in, const 
     const Floats a0(p.weights[0]), a1(p.weights[1]), a2(p.weights[2]), a3(p.weights[3]), a4(p.weights[4]);
     const Floats limit(stateLimit);
     static_assert(!(Ladder && Averaged));
+    // The averaged form: points on the line, and their weights times 2
+    constexpr float first = 0.112701665f, last = 1.0f - first, outer = 5.0f / 9.0f, middle = 8.0f / 9.0f;
     Floats across = v.f[VoiceDsp::FsD1], gBefore = v.f[VoiceDsp::FsG1];
     // Asymmetric cells: tanh(z + bias) - tanh(bias). The constant parts are added to the states and to u.
     const Floats biasS(p.biasS), biasF(p.biasF), restS(p.vs * std::tanh(p.biasS)), restF(p.vf * std::tanh(p.biasF));
@@ -177,7 +198,7 @@ void runCascade(const KernelParams& p, Lanes& v, int n, const Floats* in, const 
         const Floats start = y1, gMean = Floats(0.5f) * (gBefore + g); // the mean g of the averaged form
         Floats y0;
         const Floats last1 = y1, last2 = y2, last3 = y3, last4 = y4;
-        if constexpr (Iterations == 1)
+        if constexpr (How != Solver::TwoSteps)
         {
             // A start in the direction of the last sample replaces the second step.
             y1 += y1 - before1;
@@ -190,7 +211,7 @@ void runCascade(const KernelParams& p, Lanes& v, int n, const Floats* in, const 
         before3 = last3;
         before4 = last4;
 
-        for (int iteration = 0; iteration < Iterations; ++iteration)
+        for (int iteration = 0; iteration < (How == Solver::TwoSteps ? 2 : 1); ++iteration)
         {
             const Floats tf = tanh(y4 * ivf + biasF);
             const Floats df = one - tf * tf;
@@ -200,10 +221,14 @@ void runCascade(const KernelParams& p, Lanes& v, int n, const Floats* in, const 
             Floats slope1, slope2, slope3, slope4; // g * derivative of the section current for its own output
             Floats b1, b2, b3, b4;                 // constant part of each section
             Floats drive1, drive2, drive3, drive4; // g * derivative for the section's input
+            Floats ta, tb, tc, t0, t1, t2, t3, t4;
             if constexpr (Ladder)
             {
-                const Floats t0 = tanh(y0 * ivs), t1 = tanh(y1 * ivs), t2 = tanh(y2 * ivs), t3 = tanh(y3 * ivs),
-                         t4 = tanh(y4 * ivs);
+                t0 = tanh(y0 * ivs);
+                t1 = tanh(y1 * ivs);
+                t2 = tanh(y2 * ivs);
+                t3 = tanh(y3 * ivs);
+                t4 = tanh(y4 * ivs);
                 drive1 = g * (one - t0 * t0);
                 slope1 = drive2 = g * (one - t1 * t1);
                 slope2 = drive3 = g * (one - t2 * t2);
@@ -218,17 +243,16 @@ void runCascade(const KernelParams& p, Lanes& v, int n, const Floats* in, const 
             else
             {
                 const Floats d1 = y0 - y1, d2 = y1 - y2, d3 = y2 - y3, d4 = y3 - y4;
-                const Floats t2 = tanh(d2 * ivs + biasS), t3 = tanh(d3 * ivs + biasS), t4 = tanh(d4 * ivs + biasS);
+                t2 = tanh(d2 * ivs + biasS);
+                t3 = tanh(d3 * ivs + biasS);
+                t4 = tanh(d4 * ivs + biasS);
                 const Floats gvs = g * vs;
                 if constexpr (Averaged)
                 {
-                    // Points on the line, and their weights times 2
-                    constexpr float first = 0.112701665f, last = 1.0f - first;
-                    constexpr float outer = 5.0f / 9.0f, middle = 8.0f / 9.0f;
                     const Floats path = d1 - across;
-                    const Floats ta = tanh((across + Floats(first) * path) * ivs);
-                    const Floats tb = tanh((across + Floats(0.5f) * path) * ivs);
-                    const Floats tc = tanh((across + Floats(last) * path) * ivs);
+                    ta = tanh((across + Floats(first) * path) * ivs);
+                    tb = tanh((across + Floats(0.5f) * path) * ivs);
+                    tc = tanh((across + Floats(last) * path) * ivs);
                     slope1 = gMean
                              * (Floats(first * outer) * (one - ta * ta) + Floats(0.5f * middle) * (one - tb * tb)
                                 + Floats(last * outer) * (one - tc * tc));
@@ -236,7 +260,7 @@ void runCascade(const KernelParams& p, Lanes& v, int n, const Floats* in, const 
                 }
                 else
                 {
-                    const Floats t1 = tanh(d1 * ivs + biasS);
+                    t1 = tanh(d1 * ivs + biasS);
                     slope1 = g * (one - t1 * t1);
                     b1 = e1 + gvs * t1 - slope1 * d1;
                 }
@@ -259,12 +283,59 @@ void runCascade(const KernelParams& p, Lanes& v, int n, const Floats* in, const 
             const Floats loop = A1 * A2 * A3 * A4;
             const Floats rest = ((B1 * A2 + B2) * A3 + B3) * A4 + B4;
             const Floats offset = u - k * (fb - df * y4);
-            const Floats y4n = (loop * offset + rest) / (one + loop * k * df);
-            y0 = offset - k * df * y4n;
+            const Floats old0 = y0, old1 = y1, old2 = y2, old3 = y3, old4 = y4;
+            if constexpr (How != Solver::Corrected)
+                y4 = (loop * offset + rest) / (one + loop * k * df);
+            const Floats perLoop = How == Solver::Corrected ? one / (one + loop * k * df) : one;
+            if constexpr (How == Solver::Corrected)
+                y4 = (loop * offset + rest) * perLoop;
+            y0 = offset - k * df * y4;
             y1 = A1 * y0 + B1;
             y2 = A2 * y1 + B2;
             y3 = A3 * y2 + B3;
-            y4 = y4n;
+            if constexpr (How == Solver::Corrected)
+            {
+                // The step was exact but for the bend of the hyperbolic tangents. That adds to the constant parts, and
+                // the outputs follow through the same linear equations.
+                const Floats m0 = (y0 - old0) * ivs, m1 = (y1 - old1) * ivs, m2 = (y2 - old2) * ivs,
+                             m3 = (y3 - old3) * ivs, m4 = (y4 - old4) * ivs;
+                Floats c1, c2, c3, c4;
+                if constexpr (Ladder)
+                {
+                    const Floats gvs = g * vs;
+                    const Floats x0 = beyondTangent(t0, one - t0 * t0, m0), x1 = beyondTangent(t1, one - t1 * t1, m1),
+                                 x2 = beyondTangent(t2, one - t2 * t2, m2), x3 = beyondTangent(t3, one - t3 * t3, m3),
+                                 x4 = beyondTangent(t4, one - t4 * t4, m4);
+                    c1 = gvs * (x0 - x1);
+                    c2 = gvs * (x1 - x2);
+                    c3 = gvs * (x2 - x3);
+                    c4 = gvs * (x3 - x4);
+                }
+                else
+                {
+                    if constexpr (Averaged)
+                    {
+                        const Floats m = m0 - m1;
+                        c1 = gMean * vs
+                             * (Floats(outer) * (beyondTangent(ta, one - ta * ta, Floats(first) * m) + beyondTangent(tc, one - tc * tc, Floats(last) * m))
+                                + Floats(middle) * beyondTangent(tb, one - tb * tb, Floats(0.5f) * m));
+                    }
+                    else
+                        c1 = vs * beyondTangent(t1, slope1, m0 - m1);
+                    c2 = vs * beyondTangent(t2, slope2, m1 - m2);
+                    c3 = vs * beyondTangent(t3, slope3, m2 - m3);
+                    c4 = vs * beyondTangent(t4, slope4, m3 - m4);
+                }
+                const Floats C1 = c1 * r1, C2 = c2 * r2, C3 = c3 * r3, C4 = c4 * r4;
+                const Floats more = Floats(0.0f) - k * vf * beyondTangent(tf, df, (y4 - old4) * ivf);
+                const Floats z4 = (loop * more + ((C1 * A2 + C2) * A3 + C3) * A4 + C4) * perLoop;
+                const Floats z0 = more - k * df * z4, z1 = A1 * z0 + C1, z2 = A2 * z1 + C2;
+                y0 = y0 + z0;
+                y1 = y1 + z1;
+                y2 = y2 + z2;
+                y3 = y3 + A3 * z2 + C3;
+                y4 = y4 + z4;
+            }
         }
 
         // The current of a section cannot exceed its saturation, whatever the iteration has left over.
@@ -477,22 +548,23 @@ void runOutputStage(const KernelParams& p, Lanes& v, int n, Floats* x)
     v.f[VoiceDsp::FsOutputDc] = dc;
 }
 
-template <int Iterations>
+template <Solver How>
 void runFilter(const KernelParams& p, Lanes& v, int n, const Floats* in, const Floats* g, Floats k, Floats kStep, Floats* out)
 {
+    constexpr int steps = How == Solver::OneStep ? 1 : 2;
     switch (p.core)
     {
         case FilterCore::Ota:
             if (p.threeSections)
-                runShortCascade<Iterations>(p, v, n, in, g, k, kStep, out);
+                runShortCascade<steps>(p, v, n, in, g, k, kStep, out);
             else if (p.averaged)
-                runCascade<Iterations, false, true>(p, v, n, in, g, k, kStep, out);
+                runCascade<How, false, true>(p, v, n, in, g, k, kStep, out);
             else
-                runCascade<Iterations, false>(p, v, n, in, g, k, kStep, out);
+                runCascade<How, false>(p, v, n, in, g, k, kStep, out);
             break;
-        case FilterCore::Ladder: runCascade<Iterations, true>(p, v, n, in, g, k, kStep, out); break;
-        case FilterCore::Svf: runSvf<Iterations>(p, v, n, in, g, k, kStep, out); break;
-        case FilterCore::SallenKey: runSallenKey<Iterations>(p, v, n, in, g, k, kStep, out); break;
+        case FilterCore::Ladder: runCascade<How, true>(p, v, n, in, g, k, kStep, out); break;
+        case FilterCore::Svf: runSvf<steps>(p, v, n, in, g, k, kStep, out); break;
+        case FilterCore::SallenKey: runSallenKey<steps>(p, v, n, in, g, k, kStep, out); break;
     }
     if (p.clip > 0)
         runOutputStage(p, v, n, out);
@@ -542,6 +614,7 @@ void POLYSUB_RENDER_GROUP(const KernelParams& p, const KernelGroup& group, float
 
     alignas(32) Floats mix[maxStepSamples];
     Floats g[maxStepSamples], gHighpass[maxStepSamples]; // coefficients of both filters per sample
+    Floats cutoffReach; // log2(fc / fo) of the modulated filter at the highest value of the source
     Floats sine[maxStepSamples];
     Floats noiseMix[maxStepSamples]; // joins behind the clipping of the mixer
     const bool mixerClips = p.mixerLimit > 0, doubled = p.filterRate == 2;
@@ -582,7 +655,6 @@ void POLYSUB_RENDER_GROUP(const KernelParams& p, const KernelGroup& group, float
 
         // ---- The source of the cross-modulation ----
         const int source = p.xmodSource, sourceWaves = p.waves[p.xmodSource];
-        static constexpr WaveLevels fullLevels;
         std::array<Trace, lanes> traces;
         // The straight line between two points of a sine lies inside its bend. With this factor on both points the
         // mean of the line is that of the sine: tan(x) / x, x being half the angle of one sample.
@@ -635,7 +707,32 @@ void POLYSUB_RENDER_GROUP(const KernelParams& p, const KernelGroup& group, float
             sourceFrom = select(Ints::load(none), sourceNow.all, sourceFrom);
             sourceTo = select(Ints::load(none), sourceNow.all, sourceTo);
             if (cutoffMoves)
+            {
                 cutoff.load(v.f + VoiceDsp::FsCutoff);
+                // The waveforms have their extremes at the ends and in the middle of the cycle and at the edge of the pulse.
+                const Floats duty = dutyLast[source];
+                Floats most = forced, least = forced;
+                if (moveMask(forcedMask) == 0)
+                {
+                    most = Floats(-8.0f);
+                    least = Floats(8.0f);
+                    const auto visit = [&](Floats x, Ints isHigh)
+                    {
+                        const Floats y = sourceAt(toIntTrunc(x * Floats(2147483520.0f)) + toIntTrunc(x * Floats(2147483520.0f)), isHigh).all;
+                        most = max(most, y);
+                        least = min(least, y);
+                    };
+                    const Ints up(~0u), down(0u);
+                    visit(zero, up);
+                    visit(duty, up);
+                    visit(duty, down);
+                    visit(half, half < duty);
+                    visit(one, down);
+                }
+                const auto ahead = [&](int c) { return value[c] + Floats(static_cast<float>(n)) * step[c]; };
+                const Floats depth0 = Floats(5.0f) * value[ChXmod], depth1 = Floats(5.0f) * ahead(ChXmod);
+                cutoffReach = max(logFc, ahead(ChLogFc)) + max(max(depth0 * most, depth0 * least), max(depth1 * most, depth1 * least));
+            }
             if (highpassMoves)
                 highpassCutoff.load(v.f + VoiceDsp::FsCutoffHighpass);
         }
@@ -677,6 +774,7 @@ void POLYSUB_RENDER_GROUP(const KernelParams& p, const KernelGroup& group, float
                 const bool widthMoves = o < 2 && p.xmodOn && p.xmodWidth[o] && (p.waves[o] & WavePulse) != 0;
                 const bool moves = pitchMoves || widthMoves;
                 Floats pitch = zero, depth = zero;
+                PitchModulation::Rates rates[lanes][ModulationCourse::maxPieces]; // of the pieces of `courses`
                 if (pitchMoves)
                 {
                     value[ChPitch1 + o] += step[ChPitch1 + o];
@@ -714,8 +812,8 @@ void POLYSUB_RENDER_GROUP(const KernelParams& p, const KernelGroup& group, float
                             if ((affected & (1 << l)) == 0)
                                 continue;
                             const PitchModulation m { p.xmodLinear, pitchLane[l], depthLane[l], p.tracking[o] };
-                            mean[l] = (jumps & (1 << l)) != 0 ? m.mean(courses[static_cast<size_t>(l)])
-                                                              : m.mean(fromLane[l], toLane[l]);
+                            mean[l] = (jumps & (1 << l)) != 0 ? m.follow(courses[static_cast<size_t>(l)], rates[l])
+                                                              : m.rates(fromLane[l], toLane[l]).mean;
                         }
                         increment = Floats::load(mean);
                     }
@@ -801,63 +899,57 @@ void POLYSUB_RENDER_GROUP(const KernelParams& p, const KernelGroup& group, float
                         const bool isReset = isSlave && syncLane[l] != 0;
                         const float since = masterTime[l];
                         const Stretch whole { 1.0f, 0.0f, rate, rate, dutyOldLane[l], dutyLane[l] };
-                        float phaseAfterReset = 0, wrapTime = 0;
+                        float phaseAfterReset = 0;
 
-                        /** Corrections of the whole sample. Returns the state of the pulse. */
-                        const auto correct = [&](Ring* target, const WaveLevels& level, Trace* trace)
+                        EdgeWriter writer(ring[o], i, l, waves, p.levels[o], highLane[l] != 0,
+                                          p.xmodOn && o == source ? &traces[lane] : nullptr);
+                        if (moves)
                         {
-                            EdgeWriter writer(target, i, l, waves, level, highLane[l] != 0, trace);
-                            if (moves)
+                            const PitchModulation byPitch { p.xmodLinear, pitchLane[l], depthLane[l], p.tracking[o] };
+                            const WidthModulation byWidth { dutyBaseLane[l], dutyDepthLane[l], p.dutyMin[o] };
+                            if ((jumps & (1 << l)) == 0)
                             {
-                                const PitchModulation byPitch { p.xmodLinear, pitchLane[l], depthLane[l], p.tracking[o] };
-                                const WidthModulation byWidth { dutyBaseLane[l], dutyDepthLane[l], p.dutyMin[o] };
-                                if ((jumps & (1 << l)) == 0)
-                                    setCourse(courses[lane], fromLane[l], toLane[l], bowLane[l]);
-                                const ModulatedSample sample { courses[lane], pitchMoves ? &byPitch : nullptr,
-                                                               widthMoves ? &byWidth : nullptr, whole };
-                                if (isReset)
-                                {
-                                    const auto until = sample.follow(writer, from, 1.0f, since, -1);
-                                    writer.reset(until.phase, since, until.rate, until.duty);
-                                    phaseAfterReset = sample.follow(writer, 0.0f, since, 0.0f, -1).phase;
-                                }
-                                else
-                                    sample.follow(writer, from, 1.0f, 0.0f, to);
+                                setCourse(courses[lane], fromLane[l], toLane[l], bowLane[l]);
+                                if (pitchMoves)
+                                    rates[l][0] = byPitch.rates(fromLane[l], toLane[l]);
                             }
-                            else if (isReset)
+                            const ModulatedSample sample { courses[lane], pitchMoves ? &byPitch : nullptr, rates[l],
+                                                           widthMoves ? &byWidth : nullptr, whole };
+                            if (isReset)
                             {
-                                const float duty1 = whole.duty1 + (whole.duty0 - whole.duty1) * since;
-                                const float until = from + rate * (1.0f - since);
-                                phaseAfterReset = rate * since;
-                                writer.segment(from, until, { 1.0f, since, rate, rate, whole.duty0, duty1 });
-                                writer.reset(until >= 1.0f ? until - 1.0f : until, since, rate, duty1);
-                                writer.segment(0.0f, phaseAfterReset, { since, 0.0f, rate, rate, duty1, whole.duty1 });
+                                const auto until = sample.follow(writer, from, 1.0f, since, -1);
+                                writer.reset(until.phase, since, until.rate, until.duty);
+                                phaseAfterReset = sample.follow(writer, 0.0f, since, 0.0f, -1).phase;
                             }
                             else
-                                writer.segment(from, to, whole);
-                            if (!isReset && (waves & WavePulse) != 0 && writer.high != (highNowLane[l] != 0))
-                            {
-                                // Rounding disagreement at the very edge: follow the integer comparison.
-                                writer.step(0.0f, level.pulse * (writer.high ? -2.0f : 2.0f));
-                            }
-                            wrapTime = writer.wrapTime;
-                            return writer.high;
-                        };
-                        const bool highAfter = correct(&ring[o], p.levels[o], nullptr);
-                        if (p.xmodOn && o == source)
-                            correct(nullptr, fullLevels, &traces[lane]);
+                                sample.follow(writer, from, 1.0f, 0.0f, to);
+                        }
+                        else if (isReset)
+                        {
+                            const float duty1 = whole.duty1 + (whole.duty0 - whole.duty1) * since;
+                            const float until = from + rate * (1.0f - since);
+                            phaseAfterReset = rate * since;
+                            writer.segment(from, until, { 1.0f, since, rate, rate, whole.duty0, duty1 });
+                            writer.reset(until >= 1.0f ? until - 1.0f : until, since, rate, duty1);
+                            writer.segment(0.0f, phaseAfterReset, { since, 0.0f, rate, rate, duty1, whole.duty1 });
+                        }
+                        else
+                            writer.segment(from, to, whole);
+                        // Rounding disagreement at the very edge: follow the integer comparison.
+                        if (!isReset && (waves & WavePulse) != 0 && writer.high != (highNowLane[l] != 0))
+                            writer.flip(0.0f);
 
                         if (isReset)
                         {
                             nowLane[l] = static_cast<std::uint32_t>(
                                 moves ? static_cast<double>(phaseAfterReset) * 4294967296.0
                                       : static_cast<double>(advanceLane[l]) * static_cast<double>(since));
-                            highNowLane[l] = highAfter ? ~0u : 0u;
+                            highNowLane[l] = writer.high ? ~0u : 0u;
                             continue;
                         }
                         if (isMaster && wrapLane[l] != 0)
                             masterTime[l] = std::min(
-                                0.999999f, moves ? wrapTime
+                                0.999999f, moves ? writer.wrapTime
                                                  : static_cast<float>(nowLane[l]) / static_cast<float>(advanceLane[l]));
                     }
                     now = Ints::load(nowLane);
@@ -1143,21 +1235,36 @@ void POLYSUB_RENDER_GROUP(const KernelParams& p, const KernelGroup& group, float
             gDoubled[2 * i + 1] = before = g[i];
         }
         v.f[VoiceDsp::FsLastG] = before;
-        Floats highest = gDoubled[0];
-        for (int i = 0; i < n; ++i)
-            highest = max(highest, g[i]);
+        // The ways to solve the loop leave different errors behind, so changing between them at audio rate would be
+        // heard as aliasing. That is why a modulated cutoff counts with the highest value it can reach.
+        Ints isHigh;
+        if (cutoffMoves)
+            isHigh = Floats(oneStepUpToLog2) < cutoffReach;
+        else
+            isHigh = Floats(oneStepUpTo) < max(g[0], g[n - 1]);
+        auto solver = moveMask(isHigh) == 0 ? Solver::OneStep : Solver::TwoSteps;
+        if (solver == Solver::TwoSteps && (p.core == FilterCore::Ota || p.core == FilterCore::Ladder) && !p.threeSections)
+        {
+            const Floats feedback = max(value[ChRes], value[ChRes] + Floats(static_cast<float>(n)) * step[ChRes]);
+            const auto exceeds = [&](float limit) { return moveMask(isHigh & (Floats(limit) < feedback)) != 0; };
+            if (!exceeds(correctedUpToFeedback))
+                solver = exceeds(oneStepUpToFeedback) ? Solver::Corrected : Solver::OneStep;
+        }
         atTwiceTheRate(v, VoiceDsp::FsUp, VoiceDsp::FsDown, mix, n, out,
                        [&](const Floats* in, Floats* filtered)
                        {
                            const Floats kStep = Floats(0.5f) * step[ChRes];
-                           if (moveMask(Floats(oneIterationUpTo) < highest) == 0)
-                               runFilter<1>(p, v, 2 * n, in, gDoubled, value[ChRes], kStep, filtered);
+                           const auto run = [&]<Solver How>() { runFilter<How>(p, v, 2 * n, in, gDoubled, value[ChRes], kStep, filtered); };
+                           if (solver == Solver::OneStep)
+                               run.template operator()<Solver::OneStep>();
+                           else if (solver == Solver::Corrected)
+                               run.template operator()<Solver::Corrected>();
                            else
-                               runFilter<2>(p, v, 2 * n, in, gDoubled, value[ChRes], kStep, filtered);
+                               run.template operator()<Solver::TwoSteps>();
                        });
     }
     else
-        runFilter<2>(p, v, n, mix, g, value[ChRes], step[ChRes], out);
+        runFilter<Solver::TwoSteps>(p, v, n, mix, g, value[ChRes], step[ChRes], out);
     if (group.anyProbe)
         tap(group, &KernelProbe::filter, out, n);
 

@@ -1468,6 +1468,7 @@ void Layer::render(float* out, const StepClock& clock)
         VoiceDsp spare[KernelGroup::capacity];
         Channels zero {};
         zero[ChHpfDamp] = 1;
+        zero[ChLogFc] = zero[ChLogFh] = -20; // a low cutoff, so that an empty lane asks for nothing special
         for (int first = 0, size = 4; first < count; first += size)
         {
             KernelGroup group;

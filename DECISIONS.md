@@ -313,7 +313,7 @@ the simplest behaviour that fits the spec where the spec leaves room.
 189. **Four sounds per original** (Appendix A.12): the well-known sounds follow published descriptions of the settings where there are any. Name and comment give only loose hints until the owner has clarified whether the source may be named.
 190. **A file of its own for the bank**: with 64 presets the bank moved from `core/Patch.cpp` to `core/FactoryBank.cpp`.
 191. **`Tokyo sparks` stays 4 dB quieter** (Appendix A.13): with eight notes at full velocity its first milliseconds would reach the limiter.
-192. **Up to 40 % with high notes** (§9.1): on the i7-4770 the owner measured 28 % with low and 38 % with high notes held, and 40 % while sliding over the keys, all with the full load. The limit of 33 % stays: it is for the notes of the benchmark. Making high notes cheaper is issue #83, for a later version.
+192. **Up to 40 % with high notes** (§9.1): on the i7-4770 the owner measured 28 % with low and 38 % with high notes held, and 40 % while sliding over the keys, all with the full load. The limit of 33 % stays: it is for the notes of the benchmark. Making high notes cheaper was issue #83, see 200 to 203.
 
 ## Changes of 1.2.1
 
@@ -324,3 +324,7 @@ the simplest behaviour that fits the spec where the spec leaves room.
 197. **A preset goes into the selected layer while two layers play** (F-2, issue #87): no extra switch or menu entry, because the layer selector already says which layer the player works on. The exception for a preset with two layers of its own keeps browsing through such presets possible.
 198. **Layer A of a preset, always** (F-2): a layer has room for one, and layer A is the main sound of all factory presets with two layers.
 199. **Loudness by the layer level** (F-2): without it a preset loaded into a layer would be up to 12 dB too loud or too quiet, because the loudness of the presets is set with the patch volume.
+200. **Work per edge cut down** (§9.1, issue #83): pitch and cutoff at both ends of a piece come from one SIMD operation instead of six calls of the C library, are computed once per sample instead of twice, everything that happens at the same instant goes into the pending samples together, and a sawtooth that falls where the pulse rises needs no correction at all. The formulas are the same, so the sound is too.
+201. **One Newton step above 15 kHz as well, if the feedback is low** (§9.1): with half of the feedback that oscillates, the second step changes the overtones by less than 0.5 dB and the aliasing not at all. Up to three quarters a correction with the slopes of the first step does the same as a second full step for about half of its work.
+202. **No change of the solver at audio rate** (§9.1): version 1.2.0 chose between one and two steps by the cutoff it had in each control step. With cross-modulation of the filter and more than four voices this changed all the time and was heard as aliasing, up to −58 dB with OB at 80 % resonance. AC-N1.5 did not see it, because the empty lanes behind a single voice asked for two steps all the time. It has cases with eight voices now.
+203. **Tried and left out** (issue #83): sorting the voices by cutoff (no gain), and choosing the solver every four samples (aliasing, see 202).

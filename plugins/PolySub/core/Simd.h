@@ -282,6 +282,16 @@ void storeColumns(const Floats* in, const Row& row)
 
 #endif
 
+/** Four numbers, without a detour through the memory. */
+inline F4 four(float a, float b, float c, float d)
+{
+#if POLYSUB_NEON
+    const float values[4] = { a, b, c, d };
+    return vld1q_f32(values);
+#else
+    return _mm_setr_ps(a, b, c, d);
+#endif
+}
 inline F4& operator+=(F4& a, F4 b) { return a = a + b; }
 #if defined(POLYSUB_KERNEL_AVX2)
 inline Floats& operator+=(Floats& a, Floats b) { return a = a + b; }
@@ -291,12 +301,14 @@ inline Floats clamp(Floats x, Floats lo, Floats hi) { return min(max(x, lo), hi)
 
 // ---- Approximations -----------------------------------------------------------------------------------
 
-/** 2^x for |x| < 120, relative error below 2e-7. */
-inline Floats exp2(Floats x)
+/** 2^x for |x| < 120, relative error below 2e-7. `Floats` is any of the vectors: F4 also exists where the lanes are
+    those of F8. */
+template <typename Floats>
+Floats exp2(Floats x)
 {
     // Split into an integer (nearest, by the bias trick) and a remainder in [-0.5, 0.5].
     const Floats biased = x + Floats(12582912.0f); // 1.5 * 2^23
-    const Ints whole = asInt(biased);
+    const auto whole = asInt(biased);
     const Floats r = x - (biased - Floats(12582912.0f));
     const Floats poly =
         Floats(1.0f)
@@ -318,7 +330,8 @@ inline Floats tanh(Floats x)
 }
 
 /** tan for 0 <= x <= 1.5. */
-inline Floats tan(Floats x)
+template <typename Floats>
+Floats tan(Floats x)
 {
     // tan(x) = 2t / (1 - t^2) with t = tan(x/2): the half angle keeps the series short.
     const Floats h = x * Floats(0.5f);
