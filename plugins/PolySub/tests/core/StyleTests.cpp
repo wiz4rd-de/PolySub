@@ -185,7 +185,7 @@ TEST_CASE("AC-N1.3 skipping what is not heard does not change a sample")
 TEST_CASE("AC-N6.1 random values every block for 60 s")
 {
     const int part = GENERATE(range(0, 6)); // 10 s each
-    const double seconds = sanitized ? 1 : 10;
+    const double seconds = sanitized ? 3 : 10; // the CS-80 part stays quiet for the first two
     Rig r;
     r.patch = bench::fullLoad(static_cast<Style>(part)).patch;
     r.start();
