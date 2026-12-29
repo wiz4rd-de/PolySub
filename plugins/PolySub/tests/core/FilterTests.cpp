@@ -78,8 +78,8 @@ bool isShort(int mode)
 
 TEST_CASE("AC-E9.1 the Matrix-12 resonates with three sections in seven modes")
 {
-    const int m12 = static_cast<int>(Style::M12);
-    const auto rig = [m12](int mode, double reso)
+    static constexpr int m12 = static_cast<int>(Style::M12);
+    const auto rig = [](int mode, double reso)
     {
         auto r = std::make_unique<Rig>();
         r->set("a.flt.style", m12).set("a.flt.mode", mode).set("a.flt.reso", reso).set("a.flt.cutoff", 1000);
