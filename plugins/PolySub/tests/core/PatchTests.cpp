@@ -4,6 +4,8 @@
 #include "Rig.h"
 #include "Upgrade.h"
 
+#include <set>
+
 using namespace polysub;
 using namespace polysub::test;
 
@@ -47,7 +49,7 @@ double sideBySide(const Patch& p)
 }
 } // namespace
 
-TEST_CASE("AC-P3.1 the factory bank holds the sixty-four presets")
+TEST_CASE("AC-P3.1 the factory bank holds the sixty-five presets")
 {
     const std::vector<std::pair<std::string, std::string>> presets {
         { "Init", "Other" },
@@ -114,6 +116,7 @@ TEST_CASE("AC-P3.1 the factory bank holds the sixty-four presets")
         { "PS wooden keys", "Keys" },
         { "Tokyo sparks", "Pluck" },
         { "Speaking resonators", "Pad" },
+        { "Grand tour", "Pad" },
     };
     REQUIRE(factoryBank().size() == presets.size());
     for (size_t i = 0; i < presets.size(); ++i)
@@ -797,4 +800,30 @@ TEST_CASE("AC-F2.3 a preset in one layer is as loud as it is alone")
                         CHECK(p.sound.positions[at] == before.positions[at]);
                 }
             }
+}
+
+TEST_CASE("AC-P3.5 one chord of Grand tour uses everything")
+{
+    const Patch p = sound("Grand tour");
+    std::set<int> styles;
+    for (const int layer : { 0, 1 })
+    {
+        for (const int i : styleParams())
+            styles.insert(p.choice(layerParam(layer, i)));
+        for (int n = 0; n < numSlots; ++n)
+        {
+            CAPTURE(layer, n);
+            CHECK(p.choice(layerParam(layer, lp::mx(n, lp::SlotSrc))) != SrcNone);
+            CHECK(p.choice(layerParam(layer, lp::mx(n, lp::SlotDst))) != DstNone);
+        }
+    }
+    CHECK(styles.size() == static_cast<size_t>(numStyles));
+
+    Rig r;
+    r.patch = p.sound;
+    r.start();
+    for (const int key : { 48, 55, 60, 64 })
+        r.on(key, 100);
+    r.run(5);
+    CHECK(r.engine->numSounding() == 32);
 }

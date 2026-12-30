@@ -2,7 +2,7 @@
 
 **"The One!"** One software synthesizer that holds the features of nine classic polyphonic analog synthesizers, with freely combinable oscillator, filter and envelope styles.
 
-Status: reviewed, complete and built. It is kept in step with the plugin: a change is written here first and then built. It describes version 1.2.1. `DECISIONS.md` lists what was decided while building where this document left room. Changed from 1.0.0 to 1.1.0: the filter section (decision 16), the limiter at the output (decision 17) and the aliasing of the four-pole filters (decision 18). Changed from 1.1.0 to 1.2.0: the levels, filters, envelopes, LFOs and effects of the nine styles were brought closer to the service manuals; the aliasing is below −90 dB in every case of AC-N1.5 (R-E4, R-E7, R-E9); the voice kernel uses AVX2 where the processor has it (§9.1); new are the voice mode Shared, the Juno high-pass, the constant oscillator sum, the common motion of the Juno chorus and the mono output of the Polysix effects; the factory bank has 48 more sounds, among them four for each of the nine synths, and all of them are equally loud (Appendix A). Changed from 1.2.0 to 1.2.1: an LFO moves the pulse width of J8, J6 and P6 to one side only, as in the originals (R-E4, R-P1a); while the key mode plays two layers, a preset goes into the selected one (F-2); high notes need less CPU, and chords through a filter with cross-modulation alias less (§9.1). Every item is either a decision of the owner or marked D.
+Status: reviewed, complete and built. It is kept in step with the plugin: a change is written here first and then built. It describes version 1.2.1. `DECISIONS.md` lists what was decided while building where this document left room. Changed from 1.0.0 to 1.1.0: the filter section (decision 16), the limiter at the output (decision 17) and the aliasing of the four-pole filters (decision 18). Changed from 1.1.0 to 1.2.0: the levels, filters, envelopes, LFOs and effects of the nine styles were brought closer to the service manuals; the aliasing is below −90 dB in every case of AC-N1.5 (R-E4, R-E7, R-E9); the voice kernel uses AVX2 where the processor has it (§9.1); new are the voice mode Shared, the Juno high-pass, the constant oscillator sum, the common motion of the Juno chorus and the mono output of the Polysix effects; the factory bank has 48 more sounds, among them four for each of the nine synths, and all of them are equally loud (Appendix A). Changed from 1.2.0 to 1.2.1: an LFO moves the pulse width of J8, J6 and P6 to one side only, as in the originals (R-E4, R-P1a); while the key mode plays two layers, a preset goes into the selected one (F-2); high notes need less CPU, and chords through a filter with cross-modulation alias less (§9.1); the factory bank has `Grand tour` (Appendix A.14). Every item is either a decision of the owner or marked D.
 
 **How to read the source tags.** Every value that describes a reference synth names its source with one of these tags, so that nobody takes a design choice for a fact from a manual. A number without a tag is D:
 
@@ -362,7 +362,7 @@ Stored in the patch, not automatable:
 
 - A preset file has the extension `.polysub` and holds one patch as UTF-8 JSON: `{"format": "polysub-patch", "version": 2, "meta": {name, category, author, comment}, "params": {"<id>": <value>, …}, "chord": {"a": […], "b": […]}}`. Parameter values are stored as the values of §4.1: numbers in the unit of §4.2 with nine significant digits (a position where §4.1 says so), choices as their label text (for `flt.mode` the short label, such as "LP4"), switches as `true`/`false`. A preset written and read again gives every position within 10⁻⁶.
 - Loading: an unknown parameter ID is ignored; a missing ID takes its default; a number outside its range is clamped; an unknown choice label takes the default. A file that is not valid JSON, has another `format`, or a `version` above 2 is rejected with the message of §5.9 and the current patch stays.
-- **Factory bank**: 64 read-only presets compiled into the plugin: `Init`, the nine pure recipes of Appendix A, the six hybrids of Appendix A.10, the twelve further sounds of Appendix A.11 and the 36 sounds per original of Appendix A.12. Every category has at least one sound (the owner's decision of 28 December 2026). All sounds are equally loud (Appendix A.13).
+- **Factory bank**: 65 read-only presets compiled into the plugin: `Init`, the nine pure recipes of Appendix A, the six hybrids of Appendix A.10, the twelve further sounds of Appendix A.11, the 36 sounds per original of Appendix A.12 and `Grand tour` of Appendix A.14. Every category has at least one sound (the owner's decision of 28 December 2026). All sounds are equally loud (Appendix A.13).
 - **User presets** are files in the user preset folder: `~/Library/Audio/Presets/Marco Funk/PolySub/` (macOS), `%APPDATA%\Marco Funk\PolySub\Presets\` (Windows), `~/.config/Marco Funk/PolySub/Presets/` (Linux). Sub-folders are not scanned. At most 2,000 files are listed; further files are ignored and the browser shows "Showing the first 2,000 presets".
 - A user preset's identity is its file name, which is the patch name with the characters `\ / : * ? " < > |` replaced by `_`, trailing dots and spaces removed, a `_` put in front of a name that Windows reserves (CON, PRN, AUX, NUL, COM1–9, LPT1–9), plus `.polysub`. These rules hold on all systems. Saving under an existing file name asks before overwriting (F-3).
 
@@ -1652,10 +1652,11 @@ Every criterion is an automated test whose name contains its ID. Engine criteria
 | AC-P1.2 | Given a preset file and a plugin state of version 1 with one of the ranges named in R-P1a at positions 0.3, 0.5 and 0.8, when it is loaded, then the time, rate or speed is that of version 1.1.0 within 0.01 %; for M12 a stored attack of 20 s becomes 16 s and a rate of 40 Hz becomes 25 Hz, for OB a stored attack of 1 ms becomes 1.7 ms and a stored decay or release of 2 ms becomes 6 ms, the ends of today's ranges; a file or state of version 2 is taken as it is; Poly, Solo and Unison of version 1 stay what they are |
 | AC-P1.3 | Given a preset file or a state of version 1 or 2 with an oscillator of J8, J6 or P6 whose pulse width follows an LFO, when it is loaded, then `pw` and `pwmDepth` have the stored values; `J6 Pure` has those of version 1.2.0 |
 | AC-P2.1 | Given a modified patch with chord, CC map and settings, when the state is saved and loaded into a new instance, then all positions and data are equal and a 5 s render is identical sample for sample |
-| AC-P3.1 | Given the factory bank, then it holds the 64 presets of §4.5 with the values of Appendix A, and every category has a preset; saving as "Init" creates a user file and leaves the factory preset unchanged |
+| AC-P3.1 | Given the factory bank, then it holds the 65 presets of §4.5 with the values of Appendix A, and every category has a preset; saving as "Init" creates a user file and leaves the factory preset unchanged |
 | AC-P3.2 | Given each factory preset except `Init`, when four notes (one in Solo) are held at velocity 100, then its loudness is within 0.7 dB of Appendix A.13; with eight notes at velocity 127 the limiter has nothing to do |
 | AC-P3.3 | Given the further sounds of Appendix A.11, then `Cross-mod bell` is within 3 cents of its key from C3 to C6, `Polysix arpeggio` plays one note at a time over two octaves, `Solo glide bass` sounds one voice for three keys, `Shared unison lead` eight voices for one key, and `Split bass and pad` plays layer B below C4 and layer A from C4 upwards |
 | AC-P3.4 | Given the 36 sounds of Appendix A.12, then all stages of each layer that sounds have the character of its original; `Go-getter sync` and the last part of `Poly-Mod clang` are within 3 cents of their key; `Expanding stack` sounds six voices for one key |
+| AC-P3.5 | Given `Grand tour` and one held chord of four keys, then all 32 voices sound after 5 s, all nine styles are in use, and no slot of the matrix is empty in either layer |
 | AC-P4.1 | Given a changed setting, then `settings.json` holds it within 1 s; a new instance starts with it; a damaged file gives defaults without a message |
 | AC-P5.1 | Given 2,001 user preset files, then the browser lists 2,000 plus the notice, and a search keystroke is answered within 100 ms |
 
@@ -1734,7 +1735,7 @@ Not latitude: parameters, laws, constants, rules, texts quoted in §5, file form
 - **Build and test** as in the template's README: `cmake --preset linux-release`, `cmake --build --preset linux-release`, `ctest --preset linux-release` (and the macOS and Windows presets). The README gets a PolySub section with these commands, the location of the built plugins and the standalone, and how to run `polysub_bench`.
 - **Products:** VST3, AU (macOS), LV2 (Linux), Standalone, plus the formats the template adds, built by the template's CI on all three systems.
 - **Repository content at the end:** the plugin in `plugins/PolySub/` (engine library, plugin, editor, tests, factory presets), the example plugins removed, `docs/PARAMETERS.md` (generated), `docs/LICENSES.md`, `DECISIONS.md`, `PLAN.md`, `REPORT.md`.
-- **Seed data:** the 64 factory presets of Appendix A.
+- **Seed data:** the 65 factory presets of Appendix A.
 - **Checks that stay with the owner after the build:** (1) the three benchmarks on the Core i7-4770; (2) listening to the nine pure combinations and saying which stage misses its reference most; (3) loading the plugin in the owner's host.
 
 ## Appendix A. Pure recipes and factory presets
@@ -1886,7 +1887,7 @@ What makes the last sound of each group its own: the cross-modulation of the Jup
 | --- | --- |
 | +6 dB | `Polysix arpeggio`, `Solo glide bass` |
 | +5.5 dB | `Wolf run`, `Six-octave growl` |
-| +5 dB | `Thyme stab` |
+| +5 dB | `Thyme stab`, `Grand tour` |
 | +4.5 dB | `Prophet clav`, `Tokyo sparks` |
 | +4 dB | `P5 Pure`, `Cross-mod bell`, `Shared unison lead` |
 | +3.5 dB | `J8 Pure`, `Twin DCO`, `J8 poly keys`, `J6 stab`, `P6 brass`, `PS wooden keys` |
@@ -1907,6 +1908,21 @@ What makes the last sound of each group its own: the cross-modulation of the Jup
 | −5 dB | `Juno organ`, `After hours pad`, `Pressure choir` |
 | −5.5 dB | `Go-getter sync` |
 | −6 dB | `Two-pole bloom` |
+
+### A.14 `Grand tour` — category Pad
+
+The showpiece of the bank (the owner's decision of 30 December 2026): every section of PolySub is on in both layers and all nine characters are in use, so it also puts nearly the full load of §9.1 on a computer. One held chord keeps all 32 voices busy. Comment: "Hold one chord: all 32 voices play. Layer A shares 16 among your keys, layer B lets an arpeggio ring. Wheel: growl. Pressure: brighter, louder."
+
+| | Layer A: slow, wide pad | Layer B: ringing arpeggio, one octave higher |
+| --- | --- | --- |
+| Oscillators 1 to 3 | MM, OB (a fifth higher, synced), CS | J8, P5 (an octave higher, synced), PS at 4′ |
+| Filter | MM, 800 Hz, `flt.reso` 0.15 | P6, 650 Hz, `flt.reso` 0.38 |
+| Envelopes 1 to 5 | CS, OB, M12, PS, P6 | J6, M12, J8, P5, MM |
+| LFOs 1 to 5 | J8, M12, P5, J6, OB | P6, CS, J8, M12, PS |
+| Voices | 16, Shared, glide 0.22 s | 16, Poly, chord of an octave |
+| Effects | P6 Ensemble, CS Chorus, delay 1/4 dotted | P6 Phase, J6 Chorus II, delay 1/8 dotted |
+
+`p.keyMode` Layer, `p.volume` +5 dB, `p.tempo` 100 BPM; the arpeggiator plays layer B in Up/Down exclusive over two octaves in 1/16 at a gate of 70 %. Cross-modulation, sub-oscillator, noise, high-pass, ring modulator, resonators and all 20 matrix slots are in use in both layers. The other values are those of `grandTour()` in `core/FactoryBank.cpp`.
 
 ## Appendix B. Stage by synth
 

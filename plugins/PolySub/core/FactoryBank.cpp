@@ -38,7 +38,7 @@ struct LayerWriter
     }
     LayerWriter& slot(int n, int source, int destination, double amount)
     {
-        const std::string id = "mx0" + std::to_string(n) + ".";
+        const std::string id = (n < 10 ? "mx0" : "mx") + std::to_string(n) + ".";
         return set(id + "src", source).set(id + "dst", destination).set(id + "amt", amount).set(id + "curve", 0);
     }
 };
@@ -976,6 +976,133 @@ Patch speakingResonators()
     a.set("res.depth", 0.9);
     return p;
 }
+
+/** Every character and every section at once, and still a sound to play: one chord keeps all 32 voices busy. */
+Patch grandTour()
+{
+    auto p = named("Grand tour", "Pad");
+    p.comment = "Hold one chord: all 32 voices play. Layer A shares 16 among your keys, layer B lets an arpeggio ring. "
+                "Wheel: growl. Pressure: brighter, louder.";
+    p.set("p.keyMode", 1);
+    p.set("p.volume", 5);
+    p.set("p.tempo", 100);
+    p.set("p.arp.on", 1);
+    p.set("p.arp.mode", 2);
+    p.set("p.arp.range", 2);
+    p.set("p.arp.gate", 70);
+    p.set("p.arp.target", 1);
+    p.sound.chords[1] = makeChord({ 0, 12 });
+    // Five destinations per envelope: delay, attack, decay, release, amount.
+    constexpr int env1Decay = DstEnv1Delay + 2, env2Attack = DstEnv1Delay + 6, env2Decay = DstEnv1Delay + 7,
+                  env2Release = DstEnv1Delay + 8;
+    LayerWriter a { p, "a." }, b { p, "b." };
+    a.set("osc.sync", 1).set("osc.lfoDepth", 0.17);
+    a.set("osc1.style", styleValue(Style::MM)).set("osc1.pulse", 1).set("osc1.pw", 0.25).set("osc1.pwmSrc", 2);
+    a.set("osc1.pwmDepth", 0.25).set("osc1.level", 0.85);
+    a.set("osc2.style", styleValue(Style::OB)).set("osc2.semi", 7).set("osc2.pulse", 1).set("osc2.pw", 0.2);
+    a.set("osc2.pwmSrc", 2).set("osc2.pwmDepth", 0.3).set("osc2.level", 0.2);
+    a.set("osc3.style", styleValue(Style::CS)).set("osc3.fine", 8).set("osc3.tri", 1).set("osc3.level", 0.6);
+    a.set("sub.level", 0.12);
+    a.set("noise.level", 0.012).set("noise.color", 1);
+    a.set("xmod.src", 1).set("xmod.oscAmt", 0.006).set("xmod.lin", 1).set("xmod.toOsc1", 1).set("xmod.toFlt", 1);
+    a.set("hpf.mode", 1).set("hpf.cutoff", 28).set("hpf.reso", 0.15).set("hpf.link", 1);
+    a.set("flt.style", styleValue(Style::MM)).set("flt.cutoff", 800).set("flt.reso", 0.15).set("flt.envAmt", 2.5);
+    a.set("flt.lfoDepth", 0.12).set("flt.keyTrack", 60).set("flt.velAmt", 0.8);
+    a.set("amp.level", 1).set("amp.lfoDepth", 0.1).set("amp.velAmt", 0.4).set("amp.spread", 0.85);
+    a.set("amp.sine", 0.12);
+    a.set("env1.style", styleValue(Style::CS)).x("env1.attack", 0.9484).x("env1.decay", 0.8844);
+    a.set("env1.sustain", 0.45).x("env1.release", 0.8674).set("env1.init", 0.25);
+    a.set("env2.style", styleValue(Style::OB)).x("env2.attack", 0.5552).x("env2.decay", 0.6502);
+    a.set("env2.sustain", 0.85).x("env2.release", 0.6926);
+    a.set("env3.style", styleValue(Style::M12)).x("env3.attack", 0.4041).x("env3.decay", 0.7626);
+    a.set("env3.sustain", 0).x("env3.release", 0.7018);
+    a.set("env4.style", styleValue(Style::PS)).x("env4.attack", 0.9186).x("env4.decay", 0.9328);
+    a.set("env4.sustain", 0.4).x("env4.release", 0.7883);
+    a.set("env5.style", styleValue(Style::P6)).x("env5.attack", 0.3115).x("env5.decay", 0.6463);
+    a.set("env5.sustain", 0.12).x("env5.release", 0.6653);
+    a.x("lfo1.rate", 0.3269).set("lfo1.scope", 0).set("lfo2.style", styleValue(Style::M12)).x("lfo2.rate", 0.3863);
+    a.set("lfo2.scope", 0).set("lfo3.style", styleValue(Style::P5)).x("lfo3.rate", 0.2328).set("lfo3.scope", 0);
+    a.set("lfo4.style", styleValue(Style::J6)).x("lfo4.rate", 0.0227).set("lfo4.wave", 1).set("lfo4.scope", 0);
+    a.set("lfo5.style", styleValue(Style::OB)).x("lfo5.rate", 0.1572).set("lfo5.wave", 5).set("lfo5.scope", 0);
+    a.set("lfo5.lag", 1);
+    a.set("vib.rate", 5.2).set("vib.wheel", 0.24).set("vib.press", 0.12).set("vib.rise", 0.6);
+    a.set("bend.down", 12).set("bend.flt", 0.5);
+    a.set("press.cutoff", 1.8).set("press.level", 0.35);
+    a.set("voice.count", 16).set("voice.mono", 3).set("voice.uniDetune", 11).set("voice.variation", 60);
+    a.set("glide.mode", 1).set("glide.time", 0.22);
+    a.set("ramp1.time", 2.5).set("ramp2.time", 6);
+    a.set("trk1.p2", 0.1).set("trk1.p3", 1).set("trk1.p4", 0.4).set("trk1.p5", 0).set("trk2.src", SrcVelocity);
+    a.set("trk2.p2", 0).set("trk2.p3", 0.1).set("trk2.p4", 0.5);
+    a.set("lag.src", SrcWheel).set("lag.rate", 0.4);
+    a.set("ring.on", 1).set("ring.depth", 0.18).set("ring.speed", 0.35).set("ring.envDepth", 4);
+    a.set("ring.attack", 0.9).set("ring.decay", 4);
+    a.set("res.on", 1).set("res.mix", 0.22).set("res.f1", 420).set("res.f2", 1300).set("res.f3", 3400);
+    a.set("res.rate", 0.13).set("res.depth", 0.6);
+    a.set("fx1.type", FxP6Ensemble).x("fx1.speed", 0.5232).set("fx1.depth", 0.6).set("fx1.mix", 0.75);
+    a.set("fx2.type", FxCsChorus).x("fx2.speed", 0.4182).set("fx2.mix", 0.5);
+    a.set("dly.on", 1).set("dly.sync", 1).set("dly.note", 0).set("dly.feel", 2).set("dly.feedback", 38);
+    a.set("dly.decay", 0.45).set("dly.mix", 0.14);
+    a.slot(1, SrcEnv3, DstOsc2Pitch, 0.3).slot(2, SrcLfo3, DstOsc2Pitch, 0.06).slot(3, SrcRamp2, DstOsc2Level, 0.1);
+    a.slot(4, SrcEnv4, DstXmod, 0.02).slot(5, SrcLag, DstXmod, 0.12).slot(6, SrcLag, DstCutoff, 0.4);
+    a.slot(7, SrcLag, DstResonance, 0.05).slot(8, SrcEnv5, DstNoiseLevel, 0.05).slot(9, SrcTrack1, DstSubLevel, 0.3);
+    a.slot(10, SrcTrack2, DstOsc1Level, 0.12).slot(11, SrcLfo4, DstPan, 0.35).slot(12, SrcLfo5, DstCutoff, 0.07);
+    a.slot(13, SrcLfo3, DstOsc2Pw, 0.2).slot(14, SrcLag, DstAmp, 0.25).slot(15, SrcLfo5, DstHpf, 0.1);
+    a.slot(16, SrcRamp1, DstLfo1Rate, 0.45).slot(17, SrcKey, DstResonance, -0.12);
+    a.slot(18, SrcReleaseVelocity, env2Release, 0.12).slot(19, SrcPedal1, env2Attack, 0.35);
+    a.slot(20, SrcEnv2, DstAmp, 0.75);
+    b.set("osc.sync", 1);
+    b.set("osc1.saw", 0).set("osc1.pulse", 1).set("osc1.tri", 1).set("osc1.pw", 0.1).set("osc1.level", 0.4);
+    b.set("osc2.style", styleValue(Style::P5)).set("osc2.semi", 12).set("osc2.pulse", 1).set("osc2.pw", 0.3);
+    b.set("osc2.pwmSrc", 2).set("osc2.pwmDepth", 0.4).set("osc2.level", 0.1);
+    b.set("osc3.style", styleValue(Style::PS)).set("osc3.feet", feet4).set("osc3.saw", 0).set("osc3.tri", 1);
+    b.set("osc3.sine", 1).set("osc3.level", 0.2);
+    b.set("sub.level", 0.05);
+    b.set("noise.level", 0.003);
+    b.set("xmod.src", 1).set("xmod.oscAmt", 0.004).set("xmod.lin", 1).set("xmod.toOsc1", 1).set("xmod.toFlt", 1);
+    b.set("hpf.mode", 1).set("hpf.cutoff", 90).set("hpf.reso", 0.1).set("hpf.link", 1);
+    b.set("flt.style", styleValue(Style::P6)).set("flt.cutoff", 650).set("flt.reso", 0.38).set("flt.envAmt", 2.6);
+    b.set("flt.lfoDepth", 0.3).set("flt.keyTrack", 65).set("flt.velAmt", 1.5);
+    b.set("amp.level", 0.8).set("amp.velAmt", 0.65).set("amp.spread", 0.3).set("amp.sine", 0.08);
+    b.set("env1.style", styleValue(Style::J6)).x("env1.decay", 0.2497).set("env1.sustain", 0);
+    b.x("env1.release", 0.2497);
+    b.set("env2.style", styleValue(Style::M12)).x("env2.decay", 0.6823).set("env2.sustain", 0);
+    b.x("env2.release", 0.6823);
+    b.x("env3.decay", 0.6237).set("env3.sustain", 0).x("env3.release", 0.6237);
+    b.set("env4.style", styleValue(Style::P5)).x("env4.decay", 0.4252).set("env4.sustain", 0);
+    b.x("env4.release", 0.4252);
+    b.set("env5.style", styleValue(Style::MM)).x("env5.decay", 0.3495).set("env5.sustain", 0);
+    b.x("env5.release", 0.3495);
+    b.set("lfo1.style", styleValue(Style::P6)).x("lfo1.rate", 0.1644).set("lfo1.scope", 0);
+    b.set("lfo2.style", styleValue(Style::CS)).x("lfo2.rate", 0.159).set("lfo2.scope", 0).x("lfo3.rate", 0.3644);
+    b.set("lfo3.wave", 5).set("lfo3.retrig", 2).set("lfo3.scope", 0).set("lfo3.phase", 0.99).set("lfo3.lag", 1);
+    b.set("lfo4.style", styleValue(Style::M12)).x("lfo4.rate", 0.8011).set("lfo4.sync", 1).set("lfo4.div", 14);
+    b.set("lfo4.wave", 7).set("lfo4.sampleSrc", SrcLfo5).set("lfo4.scope", 0).set("lfo5.style", styleValue(Style::PS));
+    b.x("lfo5.rate", 0.1721).set("lfo5.wave", 1).set("lfo5.scope", 0);
+    b.set("vib.rate", 5.6).set("vib.wheel", 0.2).set("vib.rise", 0.6);
+    b.set("bend.down", 12);
+    b.set("press.cutoff", 1).set("press.level", 0.2);
+    b.set("voice.count", 16).set("voice.variation", 45).set("voice.chord", 1);
+    b.set("ramp1.time", 1.5);
+    b.set("trk1.p2", 0.1).set("trk1.p3", 0.35).set("trk1.p4", 0.7);
+    b.set("lag.src", SrcWheel).set("lag.rate", 0.4);
+    b.set("ring.on", 1).set("ring.depth", 0.2).set("ring.speed", 5.2);
+    b.set("res.on", 1).set("res.mix", 0.15).set("res.f1", 700).set("res.f2", 1900).set("res.f3", 4600);
+    b.set("res.rate", 0.21).set("res.depth", 0.5);
+    b.set("fx1.type", FxP6Phase).x("fx1.speed", 0.1276).set("fx1.depth", 0.55).set("fx1.mix", 0.6);
+    b.set("fx2.type", FxJ6Chorus2).set("fx2.mix", 0.7);
+    b.set("dly.on", 1).set("dly.sync", 1).set("dly.feel", 2).set("dly.feedback", 45).set("dly.decay", 0.35);
+    b.set("dly.mix", 0.22);
+    b.set("layer.level", 0.58).set("layer.transpose", 12).set("layer.detune", 3);
+    b.slot(1, SrcEnv3, DstXmod, 0.11).slot(2, SrcVelocity, DstXmod, 0.02).slot(3, SrcEnv4, DstOsc2Pitch, 0.25);
+    b.slot(4, SrcEnv5, DstNoiseLevel, 0.12).slot(5, SrcLfo3, DstPan, 0.75).slot(6, SrcLfo4, DstCutoff, 0.09);
+    b.slot(7, SrcLfo5, DstOsc1Pw, 0.25).slot(8, SrcTrack1, env2Decay, -0.2);
+    b.slot(9, SrcTrack1, DstOsc3Level, -0.12).slot(10, SrcLag, DstCutoff, 0.22).slot(11, SrcLag, DstXmod, 0.08);
+    b.slot(12, SrcLag, env1Decay, 0.35).slot(13, SrcLfo3, env1Decay, 0.08);
+    b.slot(14, SrcLfo5, DstResonance, 0.12).slot(15, SrcKey, DstAmp, -0.25).slot(16, SrcLfo2, DstOsc2Level, 0.05);
+    b.slot(17, SrcLfo4, DstHpf, 0.05).slot(18, SrcEnv1, DstOsc2Level, 0.08).slot(19, SrcRamp1, DstLfo1Rate, 0.1);
+    b.slot(20, SrcLfo3, DstOsc2Pw, 0.15);
+    return p;
+}
 } // namespace
 
 const std::vector<Patch>& factoryBank()
@@ -1052,6 +1179,7 @@ const std::vector<Patch>& factoryBank()
                              pressureChoir, mmStrings, mmBrass, pastelNight, tripleOverdrive, p6Brass, p6PhaserKeys,
                              thymeStab, oneOscillatorOrchestra, psStrings, psKeys, tokyoSparks, speakingResonators })
             b.push_back(sound());
+        b.push_back(grandTour());
         return b;
     }();
     return bank;
