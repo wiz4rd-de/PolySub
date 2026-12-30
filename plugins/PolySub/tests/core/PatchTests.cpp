@@ -560,7 +560,7 @@ TEST_CASE("AC-P1.1 reading preset files")
     CHECK(read("[1, 2,]") == PresetResult::NotAPreset);
     CHECK(read(R"({"format": "other", "version": 1})") == PresetResult::NotAPreset);
     CHECK(read(R"({"format": "polysub-patch"})") == PresetResult::NotAPreset);
-    CHECK(read(R"({"format": "polysub-patch", "version": 4})") == PresetResult::Newer);
+    CHECK(read(R"({"format": "polysub-patch", "version": 3})") == PresetResult::Newer);
     CHECK(read("{\"format\": \"polysub-patch\", \"version\": 1, \"x\": \"\xff\"}") == PresetResult::NotAPreset);
     CHECK(p.sound.positions == before);
 }
@@ -748,52 +748,22 @@ TEST_CASE("AC-D1.3 texts of a patch and file names")
     CHECK(presetFileName("...") == "_.polysub");
 }
 
-TEST_CASE("AC-P1.3 the pulse-width modulation of files up to version 2")
+TEST_CASE("AC-P1.3 stored pulse widths are played as they were set")
 {
-    struct Row
-    {
-        const char *style, *source, *lfoStyle, *wave;
-        double width, depth, level;
-        double newWidth, newDepth;
-        const char* more = "";
-    };
-    const Row rows[] = {
-        { "J6", "LFO 1", "J6", "Triangle", 0.5, 0.4, 1, 0.1, 0.8 },
-        { "J8", "LFO 2", "J8", "Sine", 0.5, 0.5, 1, 0, 1 },
-        { "P6", "LFO 1", "P6", "Triangle", 0.3, 0.4, 0.5, 0.1, 0.8 },
-        { "J6", "LFO 1", "MM", "Square", 0.2, 0.3, 1, 0.2, 0.6 },  // 0 to 2
-        { "J6", "LFO 1", "OB", "Square", 0.2, 0.3, 1, 0.2, 0.3 },  // 0 to 1
-        { "J6", "LFO 1", "J6", "Triangle", 0, 0.5, 1, 0, 0.5 },    // crossed the square
-        { "J6", "LFO 1", "J6", "Triangle", 0.8, 0.6, 1, 0.8, 0.6 }, // reached the limit
-        { "J6", "Env 1", "J6", "Triangle", 0.5, 0.4, 1, 0.5, 0.4 },
-        { "J6", "Off", "J6", "Triangle", 0.5, 0.4, 1, 0.5, 0.4 },
-        { "P5", "LFO 1", "P5", "Triangle", 0.5, 0.4, 1, 0.5, 0.4 },
-        { "J6", "LFO 1", "J6", "Triangle", 0.5, 0.4, 0.2, 0.5, 0.4,
-          R"(, "b.mx03.src": "Mod wheel", "b.mx03.dst": "LFO 1 Amp", "b.mx03.amt": 0.5)" },
-    };
-    for (const auto& row : rows)
-    {
-        INFO(row.style << " from " << row.source << ", " << row.lfoStyle << " " << row.wave << ", " << row.width << " " << row.depth);
-        const auto number = [](double x) { return std::to_string(x); };
-        const std::string lfo = std::string("b.lfo") + (std::string(row.source) == "LFO 2" ? "2" : "1") + ".";
-        const auto file = [&](int version)
-        {
-            return "{\"format\": \"polysub-patch\", \"version\": " + std::to_string(version) + ", \"params\": {\"b.osc2.style\": \"" + row.style
-                   + "\", \"b.osc2.pwmSrc\": \"" + row.source + "\", \"b.osc2.pw\": " + number(row.width) + ", \"b.osc2.pwmDepth\": "
-                   + number(row.depth) + ", \"" + lfo + "style\": \"" + row.lfoStyle + "\", \"" + lfo + "wave\": \"" + row.wave + "\", \""
-                   + lfo + "amp\": " + number(row.level) + row.more + "}}";
-        };
-        Patch p;
+    // Version 1.2.1 corrected the sweep of J8, J6 and P6. Neither files nor factory presets make up for it.
+    for (const char* style : { "J8", "J6", "P6" })
         for (const int version : { 1, 2 })
         {
-            REQUIRE(readPreset(file(version), p) == PresetResult::Loaded);
-            CHECK(valueOf(p, "b.osc2.pw") == Approx(row.newWidth).margin(1e-6));
-            CHECK(valueOf(p, "b.osc2.pwmDepth") == Approx(row.newDepth).margin(1e-6));
+            CAPTURE(style, version);
+            Patch p;
+            const auto file = "{\"format\": \"polysub-patch\", \"version\": " + std::to_string(version) + ", \"params\": {\"b.osc2.style\": \""
+                              + style + "\", \"b.osc2.pwmSrc\": \"LFO 1\", \"b.osc2.pw\": 0.5, \"b.osc2.pwmDepth\": 0.4}}";
+            REQUIRE(readPreset(file, p) == PresetResult::Loaded);
+            CHECK(valueOf(p, "b.osc2.pw") == Approx(0.5));
+            CHECK(valueOf(p, "b.osc2.pwmDepth") == Approx(0.4));
         }
-        REQUIRE(readPreset(file(3), p) == PresetResult::Loaded);
-        CHECK(valueOf(p, "b.osc2.pw") == Approx(row.width).margin(1e-6));
-        CHECK(valueOf(p, "b.osc2.pwmDepth") == Approx(row.depth).margin(1e-6));
-    }
+    CHECK(valueOf(recipe(static_cast<int>(Style::J6)), "a.osc1.pw") == Approx(0.5));
+    CHECK(valueOf(recipe(static_cast<int>(Style::J6)), "a.osc1.pwmDepth") == Approx(0.4));
 }
 
 TEST_CASE("AC-F2.3 a preset in one layer is as loud as it is alone")

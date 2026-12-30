@@ -77,7 +77,7 @@ Patch j6()
     auto p = named("J6 Pure", "Pad");
     p.set("p.volume", -3.5);
     LayerWriter a { p, "a." };
-    a.styles(Style::J6).set("osc1.pulse", 1).set("osc1.pw", 0.1).set("osc1.pwmSrc", 1).set("osc1.pwmDepth", 0.8);
+    a.styles(Style::J6).set("osc1.pulse", 1).set("osc1.pw", 0.5).set("osc1.pwmSrc", 1).set("osc1.pwmDepth", 0.4);
     a.set("sub.level", 0.5).set("flt.cutoff", 1200).set("flt.reso", 0.15).set("flt.envAmt", 3).set("flt.keyTrack", 50);
     for (const std::string e : { "env1.", "env2." })
         a.x(e + "attack", 0.1).x(e + "decay", 0.5).set(e + "sustain", 0.6).x(e + "release", 0.4);
