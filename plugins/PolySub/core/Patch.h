@@ -71,8 +71,8 @@ int commonStyle(const PositionSource& all, int layer);
 /** "all J6" or the distinct labels in order of appearance (§5.2). */
 std::string characterSummary(const EnginePatch& patch);
 
-/** The 64 factory presets: Init, the nine recipes in the order of the styles, six hybrids, twelve further sounds, four sounds
-    per style. */
+/** The 65 factory presets: Init, the nine recipes in the order of the styles, six hybrids, twelve further sounds, four sounds
+    per style, Grand tour. */
 const std::vector<Patch>& factoryBank();
 /** The recipe of one style (Appendix A.1 to A.9). */
 inline const Patch& recipe(int style) { return factoryBank()[static_cast<size_t>(1 + style)]; }

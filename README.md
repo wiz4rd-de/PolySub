@@ -29,6 +29,9 @@ Formats: **VST3** and **Standalone** everywhere, **AU** on macOS, **LV2** on Lin
   goes. A sound that plays both layers itself is still replaced as a whole while layer A is selected.
 - **Less CPU for high notes:** the extra work that high notes cause is down by about two fifths.
 - **Less aliasing** when more than four voices go through a filter with cross-modulation.
+- **New factory preset *Grand tour*:** one held chord plays a wide pad and a ringing arpeggio with all nine characters, every
+  section and all 32 voices at once. It needs a lot of CPU, so it also serves as a stress test. The numbers for MIDI
+  program changes behind it have shifted by one.
 
 All presets keep their settings, the factory presets as well as your own. Those with pulse-width modulation of these three
 synths sound calmer now, for example *J6 Pure* and *Juno strings*. Presets can be exchanged with version 1.2.0 in both
