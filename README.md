@@ -30,10 +30,9 @@ Formats: **VST3** and **Standalone** everywhere, **AU** on macOS, **LV2** on Lin
 - **Less CPU for high notes:** the extra work that high notes cause is down by about two fifths.
 - **Less aliasing** when more than four voices go through a filter with cross-modulation.
 
-Your own presets and projects keep their pulse-width modulation: it is converted when they are loaded. Where the old
-sweep has no counterpart, for example with the width at 0, they become calmer too, like the factory presets *Juno
-strings*, *After hours pad* and *P6 phaser keys*. Recorded automation of the width and its modulation is not converted.
-Version 1.2.0 cannot open presets that were saved with 1.2.1.
+All presets keep their settings, the factory presets as well as your own. Those with pulse-width modulation of these three
+synths sound calmer now, for example *J6 Pure* and *Juno strings*. Presets can be exchanged with version 1.2.0 in both
+directions.
 
 ## New in 1.2.0
 

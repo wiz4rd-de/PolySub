@@ -165,19 +165,6 @@ std::string writePreset(const Patch& patch)
     return s + "]}\n}\n";
 }
 
-namespace
-{
-class SoundPositions final : public PositionSource
-{
-public:
-    explicit SoundPositions(const EnginePatch& patch) : sound(patch) {}
-    double position(int index) const override { return sound.positions[static_cast<size_t>(index)]; }
-
-private:
-    const EnginePatch& sound;
-};
-} // namespace
-
 PresetResult readPreset(std::string_view text, Patch& patch)
 {
     using Type = JsonValue::Type;
@@ -238,10 +225,6 @@ PresetResult readPreset(std::string_view text, Patch& patch)
                     auto& x = p.sound.positions[static_cast<size_t>(i)];
                     x = positionFromVersion1(i, x, p.choice(law));
                 }
-        if (version->number < 3)
-        {
-            upgradePulseWidths(SoundPositions(p.sound), [&p](int i, double x) { p.sound.positions[static_cast<size_t>(i)] = x; });
-        }
     }
     if (const auto* chords = root->find("chord"))
         for (size_t l = 0; l < 2; ++l)

@@ -113,36 +113,4 @@ double positionFromVersion1(int index, double x, int lawChoice)
     return x;
 }
 
-void upgradePulseWidths(const PositionSource& all, const std::function<void(int, double)>& set)
-{
-    for (int l = 0; l < numLayers; ++l)
-    {
-        const auto at = [l](int local) { return layerParam(l, local); };
-        const auto isLevelModulated = [&](int lfo)
-        {
-            for (int n = 0; n < numSlots; ++n)
-                if (all.choice(at(lp::mx(n, lp::SlotDst))) == DstLfo1Rate + 2 * lfo + 1
-                    && all.choice(at(lp::mx(n, lp::SlotSrc))) != SrcNone && all.value(at(lp::mx(n, lp::SlotAmt))) != 0)
-                    return true;
-            return false;
-        };
-        for (int o = 0; o < 3; ++o)
-        {
-            const int source = all.choice(at(lp::osc(o, lp::OscPwmSrc)));
-            if ((source != 1 && source != 2) || !oscStyle(all.choice(at(lp::osc(o, lp::OscStyle)))).lfoWidens)
-                continue;
-            const int lfo = source - 1;
-            const double width = all.value(at(lp::osc(o, lp::OscPw))), depth = all.value(at(lp::osc(o, lp::OscPwmDepth)));
-            const double peak = lfoPeak(all.choice(at(lp::lfo(lfo, lp::LfoStyle))), all.choice(at(lp::lfo(lfo, lp::LfoWave))));
-            // A waveform that only pushes upwards started at the set width already.
-            const double below = peak > 0 ? 0.0 : depth * all.value(at(lp::lfo(lfo, lp::LfoAmp)));
-            const double sweep = depth * (peak > 0 ? peak : 2.0);
-            if (depth == 0 || width < below || sweep > 1 || isLevelModulated(lfo))
-                continue;
-            set(at(lp::osc(o, lp::OscPw)), paramInfo(at(lp::osc(o, lp::OscPw))).positionOf(width - below));
-            set(at(lp::osc(o, lp::OscPwmDepth)), paramInfo(at(lp::osc(o, lp::OscPwmDepth))).positionOf(sweep));
-        }
-    }
-}
-
 } // namespace polysub
