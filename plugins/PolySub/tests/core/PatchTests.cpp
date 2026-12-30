@@ -4,6 +4,8 @@
 #include "Rig.h"
 #include "Upgrade.h"
 
+#include <set>
+
 using namespace polysub;
 using namespace polysub::test;
 
@@ -47,7 +49,7 @@ double sideBySide(const Patch& p)
 }
 } // namespace
 
-TEST_CASE("AC-P3.1 the factory bank holds the sixty-four presets")
+TEST_CASE("AC-P3.1 the factory bank holds the sixty-five presets")
 {
     const std::vector<std::pair<std::string, std::string>> presets {
         { "Init", "Other" },
@@ -114,6 +116,7 @@ TEST_CASE("AC-P3.1 the factory bank holds the sixty-four presets")
         { "PS wooden keys", "Keys" },
         { "Tokyo sparks", "Pluck" },
         { "Speaking resonators", "Pad" },
+        { "Grand tour", "Pad" },
     };
     REQUIRE(factoryBank().size() == presets.size());
     for (size_t i = 0; i < presets.size(); ++i)
@@ -746,4 +749,81 @@ TEST_CASE("AC-D1.3 texts of a patch and file names")
     CHECK(presetFileName("Lpt1") == "_Lpt1.polysub");
     CHECK(presetFileName("COM0") == "COM0.polysub");
     CHECK(presetFileName("...") == "_.polysub");
+}
+
+TEST_CASE("AC-P1.3 stored pulse widths are played as they were set")
+{
+    // Version 1.2.1 corrected the sweep of J8, J6 and P6. Neither files nor factory presets make up for it.
+    for (const char* style : { "J8", "J6", "P6" })
+        for (const int version : { 1, 2 })
+        {
+            CAPTURE(style, version);
+            Patch p;
+            const auto file = "{\"format\": \"polysub-patch\", \"version\": " + std::to_string(version) + ", \"params\": {\"b.osc2.style\": \""
+                              + style + "\", \"b.osc2.pwmSrc\": \"LFO 1\", \"b.osc2.pw\": 0.5, \"b.osc2.pwmDepth\": 0.4}}";
+            REQUIRE(readPreset(file, p) == PresetResult::Loaded);
+            CHECK(valueOf(p, "b.osc2.pw") == Approx(0.5));
+            CHECK(valueOf(p, "b.osc2.pwmDepth") == Approx(0.4));
+        }
+    CHECK(valueOf(recipe(static_cast<int>(Style::J6)), "a.osc1.pw") == Approx(0.5));
+    CHECK(valueOf(recipe(static_cast<int>(Style::J6)), "a.osc1.pwmDepth") == Approx(0.4));
+}
+
+TEST_CASE("AC-F2.3 a preset in one layer is as loud as it is alone")
+{
+    // What reaches the output of a layer: its own level and that of the patch, in dB.
+    const auto loudness = [](const EnginePatch& p, int layer)
+    { return 20 * std::log10(Positions(p).value(layerParam(layer, lp::layerLevel))) + Positions(p).value(patchParam(pp::volume)); };
+    for (const auto& preset : factoryBank())
+        for (const double volume : { -14.0, 0.0, 5.0 })
+            for (const int layer : { 0, 1 })
+            {
+                CAPTURE(preset.name, volume, layer);
+                Rig r;
+                r.set("p.keyMode", 1).set("p.volume", volume).set("a.layer.level", 0.5).set("b.layer.level", 0.5);
+                Patch p;
+                p.sound = r.patch;
+                p.sound.chords[static_cast<size_t>(1 - layer)] = makeChord({ 0, 7 });
+                const auto before = p.sound;
+                placeInLayer(p.sound, preset.sound, layer);
+                CHECK(loudness(p.sound, layer) == Approx(loudness(preset.sound, 0)).margin(1e-3));
+                CHECK(loudness(p.sound, 1 - layer) == Approx(loudness(before, 1 - layer)).margin(1e-3));
+                CHECK(p.sound.chords[static_cast<size_t>(1 - layer)] == before.chords[static_cast<size_t>(1 - layer)]);
+                for (int i = 0; i < numParams; ++i)
+                {
+                    const auto at = static_cast<size_t>(i);
+                    if (localOf(i) == lp::layerLevel && layerOf(i) < 2)
+                        continue;
+                    if (layerOf(i) == layer)
+                        CHECK(p.sound.positions[at] == preset.sound.positions[static_cast<size_t>(layerParam(0, localOf(i)))]);
+                    else if (i != patchParam(pp::volume))
+                        CHECK(p.sound.positions[at] == before.positions[at]);
+                }
+            }
+}
+
+TEST_CASE("AC-P3.5 one chord of Grand tour uses everything")
+{
+    const Patch p = sound("Grand tour");
+    std::set<int> styles;
+    for (const int layer : { 0, 1 })
+    {
+        for (const int i : styleParams())
+            styles.insert(p.choice(layerParam(layer, i)));
+        for (int n = 0; n < numSlots; ++n)
+        {
+            CAPTURE(layer, n);
+            CHECK(p.choice(layerParam(layer, lp::mx(n, lp::SlotSrc))) != SrcNone);
+            CHECK(p.choice(layerParam(layer, lp::mx(n, lp::SlotDst))) != DstNone);
+        }
+    }
+    CHECK(styles.size() == static_cast<size_t>(numStyles));
+
+    Rig r;
+    r.patch = p.sound;
+    r.start();
+    for (const int key : { 48, 55, 60, 64 })
+        r.on(key, 100);
+    r.run(5);
+    CHECK(r.engine->numSounding() == 32);
 }

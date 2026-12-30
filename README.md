@@ -19,6 +19,24 @@ Formats: **VST3** and **Standalone** everywhere, **AU** on macOS, **LV2** on Lin
 | [docs/PARAMETERS.md](docs/PARAMETERS.md) | all 832 parameters (generated) |
 | [docs/LICENSES.md](docs/LICENSES.md) | licences of everything that is shipped |
 
+## New in 1.2.1
+
+- **Calmer pulse-width modulation on low notes:** with Jupiter-8, Juno and Polysix an LFO moved the pulse width twice as
+  far as on the originals, which detuned low notes too much. It now only widens the pulse, from the set width upwards,
+  and starts at once, whatever the delay of the LFO is.
+- **Presets load into the selected layer:** in the key modes Layer and Split a preset replaces only layer A or B, whichever
+  is selected in the header. The other layer, the split and the rest of the patch stay. The browser shows where a preset
+  goes. A sound that plays both layers itself is still replaced as a whole while layer A is selected.
+- **Less CPU for high notes:** the extra work that high notes cause is down by about two fifths.
+- **Less aliasing** when more than four voices go through a filter with cross-modulation.
+- **New factory preset *Grand tour*:** one held chord plays a wide pad and a ringing arpeggio with all nine characters, every
+  section and all 32 voices at once. It needs a lot of CPU, so it also serves as a stress test. The numbers for MIDI
+  program changes behind it have shifted by one.
+
+All presets keep their settings, the factory presets as well as your own. Those with pulse-width modulation of these three
+synths sound calmer now, for example *J6 Pure* and *Juno strings*. Presets can be exchanged with version 1.2.0 in both
+directions.
+
 ## New in 1.2.0
 
 **The nine characters are closer to the originals.** Levels, filters, envelopes, LFOs and effects were compared with the
@@ -103,7 +121,8 @@ Every "Full build" run on GitHub also offers the plugins of all three systems as
 
 **Benchmarks** (SPEC.md §9.1). The limits are meant for a Core i7-4770: 33 % of one core for 32 voices with everything
 switched on. The second line of the output says whether the engine uses AVX2. High notes need more than
-the benchmark: on that machine the CPU display of the plugin went up to 40 % with this load.
+the benchmark: on that machine the CPU display of version 1.2.0 went up to 40 % with this load, and 1.2.1 needs about a
+seventh less for them on the build machine.
 
 ```bash
 cmake --build --preset linux-release --target polysub_bench
@@ -141,8 +160,8 @@ A release:
 
    ```bash
    git fetch origin
-   git tag v1.2.0 origin/main
-   git push origin v1.2.0
+   git tag v1.2.1 origin/main
+   git push origin v1.2.1
    ```
 
 The next `develop/…` branch starts from the new `main`. Don't go on with the old one: it has the single commits,
@@ -306,7 +325,7 @@ Jedes Plugin wird mit **einem** Aufruf konfiguriert:
 ```cmake
 add_template_plugin(PolySub
     PRODUCT_NAME "PolySub"        # Name im Host
-    VERSION      1.2.0
+    VERSION      1.2.1
     PLUGIN_CODE  Psub             # 4 Zeichen, genau ein Großbuchstabe, eindeutig
     TYPE         instrument       # instrument | effect | midi_effect
     SOURCES      source/PluginProcessor.cpp source/PluginProcessor.h …)

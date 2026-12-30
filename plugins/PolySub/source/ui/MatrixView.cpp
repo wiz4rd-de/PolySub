@@ -177,28 +177,31 @@ std::vector<MatrixView::PanelEntry> MatrixView::panelEntries() const
 {
     std::vector<PanelEntry> entries;
     auto& s = ui.session;
-    const auto add = [&](int local, const juce::String& source, const juce::String& destination)
+    // `peak`: 0 for a source that swings both ways, the highest value of one that only pushes upwards; -1 for all others.
+    const auto add = [&](int local, const juce::String& source, const juce::String& destination, double peak = -1)
     {
         const int index = ui.at(local);
         if (juce::exactlyEqual(s.value(index), 0.0))
             return;
-        const int curve = paramInfo(index).curveParam; // only depths of LFOs and vibrato have one: they swing both ways ...
-        const double peak = local == lp::oscLfoDepth || local == lp::fltLfoDepth ? lfoPeak(choice(lp::lfo(0, lp::LfoStyle)), choice(lp::lfo(0, lp::LfoWave))) : 0;
+        const int curve = paramInfo(index).curveParam;
         auto text = source + " " + toJuce(arrow) + " " + destination + ", ";
-        if (peak > 0) // ... except for the waveforms that only push upwards
-            text += "0 to +" + toJuce(depthText(index, s.position(index), s.values(), peak));
+        if (peak > 0)
+            text += "0 to +" + toJuce(curve >= 0 ? depthText(index, s.position(index), s.values(), peak) : number3(100 * peak * s.value(index)) + " %");
         else
-            text += (curve >= 0 ? toJuce(plusMinus) : juce::String()) + toJuce(valueText(index, s.position(index), s.values()));
+            text += (peak == 0 ? toJuce(plusMinus) : juce::String()) + toJuce(valueText(index, s.position(index), s.values()));
         if (curve >= 0)
             text += " (" + toJuce(curveLabels()[static_cast<size_t>(s.choice(curve))]) + ")";
         entries.push_back({ local, text });
     };
-    add(lp::oscLfoDepth, "LFO 1", "Pitch");
+    const auto peakOf = [this](int lfo) { return lfoPeak(choice(lp::lfo(lfo, lp::LfoStyle)), choice(lp::lfo(lfo, lp::LfoWave))); };
+    const auto widthPeak = [&](int oscillator, int lfo) { return oscStyle(choice(lp::osc(oscillator, lp::OscStyle))).lfoWidens ? 1.0 : peakOf(lfo); };
+    add(lp::oscLfoDepth, "LFO 1", "Pitch", peakOf(0));
     add(lp::oscEnvDepth, "Env 1", "Pitch");
     constexpr const char* pwmSources[] = { "", "LFO 1", "LFO 2", "Env 1" };
     for (int n = 0; n < 3; ++n)
         if (const int source = choice(lp::osc(n, lp::OscPwmSrc)); source > 0 && isOn(lp::osc(n, lp::OscPulse)))
-            add(lp::osc(n, lp::OscPwmDepth), pwmSources[source], "Osc " + juce::String(n + 1) + " pulse width");
+            add(lp::osc(n, lp::OscPwmDepth), pwmSources[source], "Osc " + juce::String(n + 1) + " pulse width",
+                source == 3 ? -1.0 : widthPeak(n, source - 1));
     juce::StringArray targets;
     for (const auto& [parameter, name] : { std::pair { lp::xmodToOsc1, "Osc 1 pitch" }, { lp::xmodToOsc2, "Osc 2 pitch" }, { lp::xmodToPw1, "Osc 1 pulse width" }, { lp::xmodToPw2, "Osc 2 pulse width" }, { lp::xmodToFlt, "Cutoff" } })
         if (isOn(parameter))
@@ -209,14 +212,14 @@ std::vector<MatrixView::PanelEntry> MatrixView::panelEntries() const
         add(lp::xmodEnvAmt, "Env 1", targets.joinIntoString(", "));
     }
     add(lp::fltEnvAmt, isOn(lp::fltEnvSrc) ? "Env 2" : "Env 1", "Cutoff");
-    add(lp::fltLfoDepth, "LFO 1", "Cutoff");
+    add(lp::fltLfoDepth, "LFO 1", "Cutoff", peakOf(0));
     add(lp::fltKeyTrack, "Key", "Cutoff");
     add(lp::fltVelAmt, "Velocity", "Cutoff");
-    add(lp::ampLfoDepth, "LFO 1", "Level");
+    add(lp::ampLfoDepth, "LFO 1", "Level", 0);
     add(lp::ampVelAmt, "Velocity", "Level");
-    add(lp::vibDepth, "Vibrato", "Pitch");
-    add(lp::vibWheel, "Mod wheel", "Vibrato");
-    add(lp::vibPress, "Pressure", "Vibrato");
+    add(lp::vibDepth, "Vibrato", "Pitch", 0);
+    add(lp::vibWheel, "Mod wheel", "Vibrato", 0);
+    add(lp::vibPress, "Pressure", "Vibrato", 0);
     add(lp::bendFlt, "Bend", "Cutoff");
     add(lp::pressCutoff, "Pressure", "Cutoff");
     add(lp::pressLevel, "Pressure", "Level");

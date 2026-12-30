@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(PolySub
-    VERSION 1.2.0
+    VERSION 1.2.1
     DESCRIPTION "PolySub, a polyphonic virtual-analog synthesizer"
     LANGUAGES C CXX)
 

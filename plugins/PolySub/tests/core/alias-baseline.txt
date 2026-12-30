@@ -197,7 +197,7 @@ driven filters: PS three sawtooths note 84, 2x	-99.6
 driven filters: PS three sawtooths note 84, 4x	-99.7
 modulated filters: J8 cutoff by sawtooth, 2x	-98.1
 modulated filters: J8 cutoff by sawtooth, 4x	-97.4
-modulated filters: J6 cutoff by sawtooth, 2x	-97.8
+modulated filters: J6 cutoff by sawtooth, 2x	-97.9
 modulated filters: J6 cutoff by sawtooth, 4x	-97.3
 modulated filters: P5 cutoff by sawtooth, 2x	-97.9
 modulated filters: P5 cutoff by sawtooth, 4x	-97.9
@@ -210,9 +210,27 @@ modulated filters: CS cutoff by sawtooth, 4x	-98.6
 modulated filters: MM cutoff by sawtooth, 2x	-97.7
 modulated filters: MM cutoff by sawtooth, 4x	-98.3
 modulated filters: P6 cutoff by sawtooth, 2x	-97.8
-modulated filters: P6 cutoff by sawtooth, 4x	-97.9
+modulated filters: P6 cutoff by sawtooth, 4x	-97.8
 modulated filters: PS cutoff by sawtooth, 2x	-98.6
 modulated filters: PS cutoff by sawtooth, 4x	-98.6
+modulated filters: J8 cutoff by sawtooth, eight voices, 2x	-94.3
+modulated filters: J8 cutoff by sawtooth, eight voices, 4x	-94.3
+modulated filters: J6 cutoff by sawtooth, eight voices, 2x	-94.3
+modulated filters: J6 cutoff by sawtooth, eight voices, 4x	-94.3
+modulated filters: P5 cutoff by sawtooth, eight voices, 2x	-94.3
+modulated filters: P5 cutoff by sawtooth, eight voices, 4x	-94.4
+modulated filters: OB cutoff by sawtooth, eight voices, 2x	-94.3
+modulated filters: OB cutoff by sawtooth, eight voices, 4x	-94.4
+modulated filters: M12 cutoff by sawtooth, eight voices, 2x	-94.3
+modulated filters: M12 cutoff by sawtooth, eight voices, 4x	-94.3
+modulated filters: CS cutoff by sawtooth, eight voices, 2x	-94.3
+modulated filters: CS cutoff by sawtooth, eight voices, 4x	-94.4
+modulated filters: MM cutoff by sawtooth, eight voices, 2x	-94.3
+modulated filters: MM cutoff by sawtooth, eight voices, 4x	-94.4
+modulated filters: P6 cutoff by sawtooth, eight voices, 2x	-94.3
+modulated filters: P6 cutoff by sawtooth, eight voices, 4x	-94.3
+modulated filters: PS cutoff by sawtooth, eight voices, 2x	-94.3
+modulated filters: PS cutoff by sawtooth, eight voices, 4x	-94.4
 output: J8 complete voice note 60, 2x	-98.4
 output: J8 complete voice note 60, 4x	-98.4
 output: J6 complete voice note 60, 2x	-98.4

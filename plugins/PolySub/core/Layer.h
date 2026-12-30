@@ -72,6 +72,7 @@ struct Voice
     /** Source values of R-M1 of the last control step. */
     std::array<double, numSources> sources {};
     double tremolo = 0; ///< LFO 1 between -1 and +1 in every style (R-E10)
+    std::array<double, 2> widening {}; ///< LFO 1 and 2 between 0 and their level, without the delay (R-E4)
 
     // ---- Fixed deviations of R-E20 ----
     double spread[3] {}, cutoffDeviation = 0, resonanceDeviation = 0, timeDeviation = 0, levelDeviation = 0;

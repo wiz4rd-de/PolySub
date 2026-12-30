@@ -22,11 +22,18 @@ struct PatchTexts
     bool operator==(const PatchTexts&) const = default;
 };
 
-/** The preset a patch came from. */
+/** The preset a patch or one of its layers came from. */
 struct PatchOrigin
 {
     juce::String name = "Init";
     bool isUser = false;
+    bool operator==(const PatchOrigin&) const = default;
+};
+
+struct PatchOrigins
+{
+    std::array<PatchOrigin, 2> layers {}; ///< the first one is that of the patch as well
+    bool isPair = false; ///< both layers and the key mode come from the same preset, one that plays both layers
 };
 
 /** A complete sound with all that belongs to it. */
@@ -34,7 +41,7 @@ struct PatchSnapshot
 {
     polysub::EnginePatch sound;
     PatchTexts texts;
-    PatchOrigin origin;
+    PatchOrigins origins;
     bool isModified = false;
 };
 
@@ -87,7 +94,8 @@ public:
     const PatchTexts& texts() const { return patchTexts; }
     void setTexts(PatchTexts newTexts);
     const std::array<polysub::Chord, 2>& chords() const { return patchChords; }
-    const PatchOrigin& origin() const { return patchOrigin; }
+    /** What the next preset takes the place of: that of the layer it goes to, or that of the patch. */
+    const PatchOrigin& origin() const { return origins.layers[loadTarget() == 1 ? 1 : 0]; }
     bool isModified() const { return modifiedFlag || store.changes() != unmodifiedAt; }
 
     void initPatch();
@@ -99,9 +107,12 @@ public:
 
     // ---- Presets --------------------------------------------------------------------------------------------------
     PresetLibrary& presets() { return library; }
-    /** Loads an entry of the list; false when its file is not readable any more. */
-    polysub::PresetResult loadPreset(const PresetEntry& entry);
-    polysub::PresetResult importPreset(const juce::File& file);
+    /** Where a preset goes that the player picks now (F-2): 0 or 1 for a layer, or wholePatch. */
+    int loadTarget() const;
+    static constexpr int wholePatch = -1;
+    /** Loads an entry of the list; the result is not Loaded when its file is not readable any more. */
+    polysub::PresetResult loadPreset(const PresetEntry& entry) { return loadPreset(entry, loadTarget()); }
+    polysub::PresetResult importPreset(const juce::File& file) { return importPreset(file, loadTarget()); }
     bool exportPreset(const juce::File& file);
     /** Previous (-1) or next (+1) in the current result list. The entry to load, or null. */
     const PresetEntry* neighbour(int direction);
@@ -177,7 +188,7 @@ private:
     struct Stored
     {
         PatchTexts texts;
-        PatchOrigin origin;
+        PatchOrigins origins;
         std::array<polysub::Chord, 2> chords {};
         Settings settings;
         int layer = 0;
@@ -190,6 +201,9 @@ private:
     HostParameter& parameter(int index) { return processor.parameter(index); }
     PatchSnapshot snapshot() const;
     static PatchSnapshot fromPatch(const polysub::Patch& patch, bool isUser);
+    polysub::PresetResult loadPreset(const PresetEntry& entry, int target);
+    polysub::PresetResult importPreset(const juce::File& file, int target);
+    void place(const polysub::Patch& patch, bool isUser, int target);
     /** The procedure of F-2. */
     void load(const PatchSnapshot& snapshot);
     void loadAsStep(const PatchSnapshot& snapshot);
@@ -208,7 +222,7 @@ private:
     PresetLibrary library;
 
     PatchTexts patchTexts;
-    PatchOrigin patchOrigin;
+    PatchOrigins origins;
     std::array<polysub::Chord, 2> patchChords {};
     bool modifiedFlag = false;
     std::uint32_t unmodifiedAt = 0;
